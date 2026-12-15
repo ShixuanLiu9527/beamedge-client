@@ -1,10 +1,10 @@
-#ifndef VUPRS_CLIENT_APP_CONFIG_H
-#define VUPRS_CLIENT_APP_CONFIG_H
+#ifndef BEAMEDGE_CLIENT_APP_CONFIG_H
+#define BEAMEDGE_CLIENT_APP_CONFIG_H
 
 #include <QtGlobal>
 #include <QString>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -37,7 +37,7 @@ namespace vuprs
         /** Basic host validation for user-supplied addresses. */
         bool isValidHost(const QString &host);
 
-        /** Per-user config path, e.g. %LOCALAPPDATA%/VUPRS/VUPRS Client/client_config.json. */
+        /** Per-user config path, e.g. %LOCALAPPDATA%/BeamEdge/BeamEdge Client/client_config.json. */
         QString appConfigFilePath();
         QString defaultRecordingDirectory();
 

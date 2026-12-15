@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_HEMISPHERE_WIDGET_H
-#define VUPRS_CLIENT_HEMISPHERE_WIDGET_H
+#ifndef BEAMEDGE_CLIENT_HEMISPHERE_WIDGET_H
+#define BEAMEDGE_CLIENT_HEMISPHERE_WIDGET_H
 
 #include <QColor>
 #include <QImage>
@@ -10,7 +10,7 @@
 #include "core/beam_frame.h"
 #include "core/fibonacci.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

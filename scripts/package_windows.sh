@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build and package VUPRS Client as a portable Windows folder and zip.
+# Build and package BeamEdge Client as a portable Windows folder and zip.
 #
 # This is the shell counterpart of the old PowerShell packaging script. It is
 # intended for Git Bash on Windows and is also used by GitHub Actions.
 #
 # Output:
-#   <out-dir>/VUPRS-Client/               portable folder
-#   <out-dir>/VUPRS-Client-portable.zip   zip of that folder
+#   <out-dir>/BeamEdge-Client/               portable folder
+#   <out-dir>/BeamEdge-Client-portable.zip   zip of that folder
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -109,13 +109,13 @@ cache_value()
 find_client_exe()
 {
     local candidate
-    for candidate in "${BUILD_DIR}/vuprs_client.exe" "${BUILD_DIR}/Release/vuprs_client.exe"; do
+    for candidate in "${BUILD_DIR}/beamedge_client.exe" "${BUILD_DIR}/Release/beamedge_client.exe"; do
         if [ -f "${candidate}" ]; then
             printf '%s' "${candidate}"
             return 0
         fi
     done
-    find "${BUILD_DIR}" -name vuprs_client.exe -type f -print -quit 2>/dev/null || true
+    find "${BUILD_DIR}" -name beamedge_client.exe -type f -print -quit 2>/dev/null || true
 }
 
 if [ ! -f "${BUILD_DIR}/CMakeCache.txt" ]; then
@@ -124,12 +124,12 @@ fi
 
 EXE="$(find_client_exe)"
 if [ "${SKIP_BUILD}" -eq 0 ]; then
-    echo "Building vuprs_client (Release)..."
-    cmake --build "$(to_native "${BUILD_DIR}")" --target vuprs_client --config Release --parallel "${JOBS}"
+    echo "Building beamedge_client (Release)..."
+    cmake --build "$(to_native "${BUILD_DIR}")" --target beamedge_client --config Release --parallel "${JOBS}"
     EXE="$(find_client_exe)"
 fi
 if [ -z "${EXE}" ] || [ ! -f "${EXE}" ]; then
-    fail "vuprs_client.exe was not found in '${BUILD_DIR}'. Build it first or use --skip-build only when it exists."
+    fail "beamedge_client.exe was not found in '${BUILD_DIR}'. Build it first or use --skip-build only when it exists."
 fi
 
 if [ -z "${WIN_DEPLOY_QT}" ]; then
@@ -156,7 +156,7 @@ fi
 echo "Executable: ${EXE}"
 echo "windeployqt: ${WIN_DEPLOY_QT}"
 
-STAGE="${OUT_DIR}/VUPRS-Client"
+STAGE="${OUT_DIR}/BeamEdge-Client"
 case "${STAGE}" in
     ""|"/"|"${ROOT_DIR}")
         fail "Refusing unsafe output directory: '${OUT_DIR}'"
@@ -167,15 +167,15 @@ if [ -d "${STAGE}" ]; then
     rm -rf -- "${STAGE}"
 fi
 mkdir -p "${STAGE}"
-cp -f "${EXE}" "${STAGE}/vuprs_client.exe"
-for icon in file_vbf.ico file_vscn.ico; do
+cp -f "${EXE}" "${STAGE}/beamedge_client.exe"
+for icon in file_ebf.ico file_escn.ico; do
     cp -f "${ROOT_DIR}/ui/icons/${icon}" "${STAGE}/${icon}"
 done
 
 echo "Deploying Qt runtime..."
 "${WIN_DEPLOY_QT}" --release --compiler-runtime --no-translations \
     --no-opengl-sw --no-system-d3d-compiler \
-    --dir "$(to_native "${STAGE}")" "$(to_native "${STAGE}/vuprs_client.exe")"
+    --dir "$(to_native "${STAGE}")" "$(to_native "${STAGE}/beamedge_client.exe")"
 
 compiler="$(cache_value CMAKE_CXX_COMPILER)"
 if [ -n "${compiler}" ]; then
@@ -187,35 +187,35 @@ if [ -n "${compiler}" ]; then
     done
 fi
 
-for item in vuprs_client.exe Qt6Core.dll platforms/qwindows.dll; do
+for item in beamedge_client.exe Qt6Core.dll platforms/qwindows.dll; do
     if [ ! -f "${STAGE}/${item}" ]; then
         fail "Deployment is incomplete: missing ${item}"
     fi
 done
 
 cat > "${STAGE}/README.txt" <<EOF
-VUPRS Client - portable Windows build
+BeamEdge Client - portable Windows build
 
 Requirements:
 - Windows 10/11, 64-bit (x64)
-- A desktop session and network access to the VUPRS board
+- A desktop session and network access to the BeamEdge board
 
-Run vuprs_client.exe. Keep this whole folder together: the Qt DLLs,
+Run beamedge_client.exe. Keep this whole folder together: the Qt DLLs,
 platforms/qwindows.dll and the MinGW runtime DLLs are required.
 
-Configuration is written to %LOCALAPPDATA%\\VUPRS\\VUPRS Client.
+Configuration is written to %LOCALAPPDATA%\\BeamEdge\\BeamEdge Client.
 Recordings are written to the folder configured in Settings.
 
 Packed: $(date '+%Y-%m-%d %H:%M:%S')
 EOF
 
 if [ "${NO_ZIP}" -eq 0 ]; then
-    ZIP="${OUT_DIR}/VUPRS-Client-portable.zip"
+    ZIP="${OUT_DIR}/BeamEdge-Client-portable.zip"
     rm -f -- "${ZIP}"
     echo "Creating ${ZIP}..."
     (
         cd "${OUT_DIR}"
-        cmake -E tar cf "VUPRS-Client-portable.zip" --format=zip "VUPRS-Client"
+        cmake -E tar cf "BeamEdge-Client-portable.zip" --format=zip "BeamEdge-Client"
     )
     echo "Portable zip: ${ZIP} ($(du -h "${ZIP}" | cut -f1))"
 fi

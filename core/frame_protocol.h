@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_FRAME_PROTOCOL_H
-#define VUPRS_CLIENT_FRAME_PROTOCOL_H
+#ifndef BEAMEDGE_CLIENT_FRAME_PROTOCOL_H
+#define BEAMEDGE_CLIENT_FRAME_PROTOCOL_H
 
 #include <functional>
 #include <QtGlobal>
@@ -8,7 +8,7 @@
 #include <QString>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

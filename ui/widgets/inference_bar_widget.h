@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_INFERENCE_BAR_WIDGET_H
-#define VUPRS_CLIENT_INFERENCE_BAR_WIDGET_H
+#ifndef BEAMEDGE_CLIENT_INFERENCE_BAR_WIDGET_H
+#define BEAMEDGE_CLIENT_INFERENCE_BAR_WIDGET_H
 
 #include <QVector>
 #include <QWidget>
@@ -7,7 +7,7 @@
 
 class QMouseEvent;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

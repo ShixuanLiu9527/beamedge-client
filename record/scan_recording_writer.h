@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_SCAN_RECORDING_WRITER_H
-#define VUPRS_CLIENT_SCAN_RECORDING_WRITER_H
+#ifndef BEAMEDGE_CLIENT_SCAN_RECORDING_WRITER_H
+#define BEAMEDGE_CLIENT_SCAN_RECORDING_WRITER_H
 
 #include <atomic>
 #include <condition_variable>
@@ -11,12 +11,12 @@
 #include <QString>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
         /**
-         * @brief Writes spatial-scan power frames to a self-describing .vscn file.
+         * @brief Writes spatial-scan power frames to a self-describing .escn file.
          *
          * Only power is stored, as int32 milli-dB. Linear values are derived on display.
          */

@@ -56,7 +56,7 @@ if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "Invalid tag '${TAG}'. Expected the form v<major>.<minor>.<patch>, for example v1.0.0."
 fi
 
-VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*vuprs_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
+VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*beamedge_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
 if [ -z "${VERSION}" ]; then
     fail "Cannot read the project version from CMakeLists.txt."
 fi

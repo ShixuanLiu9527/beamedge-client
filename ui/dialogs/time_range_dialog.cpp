@@ -9,7 +9,7 @@
 #include <QVBoxLayout>
 #include "ui/i18n.h"
 
-vuprs::client::TimeRangeDialog::TimeRangeDialog(double durationSeconds,
+beamedge::client::TimeRangeDialog::TimeRangeDialog(double durationSeconds,
                                                 double startSeconds,
                                                 double endSeconds,
                                                 QWidget *parent)
@@ -67,17 +67,17 @@ vuprs::client::TimeRangeDialog::TimeRangeDialog(double durationSeconds,
     connect(buttons, &QDialogButtonBox::rejected, this, &TimeRangeDialog::reject);
 }
 
-double vuprs::client::TimeRangeDialog::startSeconds() const
+double beamedge::client::TimeRangeDialog::startSeconds() const
 {
     return this->startSpin_->value();
 }
 
-double vuprs::client::TimeRangeDialog::endSeconds() const
+double beamedge::client::TimeRangeDialog::endSeconds() const
 {
     return this->endSpin_->value();
 }
 
-void vuprs::client::TimeRangeDialog::accept()
+void beamedge::client::TimeRangeDialog::accept()
 {
     if (this->endSpin_->value() <= this->startSpin_->value())
     {

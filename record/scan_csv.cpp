@@ -3,7 +3,7 @@
 #include <QSaveFile>
 #include "core/fibonacci.h"
 
-bool vuprs::client::exportScanFrameToCsv(const ScanFrame &frame,
+bool beamedge::client::exportScanFrameToCsv(const ScanFrame &frame,
                                          const QString &csvPath,
                                          QString *error)
 {

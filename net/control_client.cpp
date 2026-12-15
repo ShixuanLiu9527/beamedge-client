@@ -8,7 +8,7 @@
 #include <QThread>
 #include <QTimer>
 
-vuprs::client::ControlClient::ControlClient(std::shared_ptr<FrameQueue<BeamFrame>> beamQueue,
+beamedge::client::ControlClient::ControlClient(std::shared_ptr<FrameQueue<BeamFrame>> beamQueue,
                                              std::shared_ptr<FrameQueue<ScanFrame>> scanQueue,
                                              std::shared_ptr<FrameQueue<InferenceFrame>> inferenceQueue,
                                              int commandTimeoutMs,
@@ -30,13 +30,13 @@ vuprs::client::ControlClient::ControlClient(std::shared_ptr<FrameQueue<BeamFrame
         { this->onParserError(error); });
 }
 
-vuprs::client::ControlClient::~ControlClient()
+beamedge::client::ControlClient::~ControlClient()
 {
     if (this->socket_ != nullptr)
         this->socket_->abort();
 }
 
-void vuprs::client::ControlClient::initialize()
+void beamedge::client::ControlClient::initialize()
 {
     if (this->initialized_)
         return;
@@ -70,7 +70,7 @@ void vuprs::client::ControlClient::initialize()
     QObject::connect(this->heartbeatTimer_, &QTimer::timeout, this, &ControlClient::onHeartbeatTimer);
 }
 
-void vuprs::client::ControlClient::connectToServer(const QString &host, quint16 port, int timeoutMs)
+void beamedge::client::ControlClient::connectToServer(const QString &host, quint16 port, int timeoutMs)
 {
     if (QThread::currentThread() != this->thread())
     {
@@ -81,7 +81,7 @@ void vuprs::client::ControlClient::connectToServer(const QString &host, quint16 
     this->doConnect(host, port, timeoutMs);
 }
 
-void vuprs::client::ControlClient::disconnectFromServer()
+void beamedge::client::ControlClient::disconnectFromServer()
 {
     if (QThread::currentThread() != this->thread())
     {
@@ -92,7 +92,7 @@ void vuprs::client::ControlClient::disconnectFromServer()
     this->doDisconnect();
 }
 
-void vuprs::client::ControlClient::sendCommand(const QString &cmd, const QJsonObject &params)
+void beamedge::client::ControlClient::sendCommand(const QString &cmd, const QJsonObject &params)
 {
     if (QThread::currentThread() != this->thread())
     {
@@ -103,19 +103,19 @@ void vuprs::client::ControlClient::sendCommand(const QString &cmd, const QJsonOb
     this->doSendCommand(cmd, params);
 }
 
-void vuprs::client::ControlClient::setRecorder(const std::shared_ptr<RecordingWriter> &recorder)
+void beamedge::client::ControlClient::setRecorder(const std::shared_ptr<RecordingWriter> &recorder)
 {
     std::lock_guard<std::mutex> lock(this->recorderMutex_);
     this->recorder_ = recorder;
 }
 
-void vuprs::client::ControlClient::setScanRecorder(const std::shared_ptr<ScanRecordingWriter> &recorder)
+void beamedge::client::ControlClient::setScanRecorder(const std::shared_ptr<ScanRecordingWriter> &recorder)
 {
     std::lock_guard<std::mutex> lock(this->recorderMutex_);
     this->scanRecorder_ = recorder;
 }
 
-void vuprs::client::ControlClient::doShutdown()
+void beamedge::client::ControlClient::doShutdown()
 {
     this->doDisconnect();
     this->stopHeartbeat();
@@ -130,7 +130,7 @@ void vuprs::client::ControlClient::doShutdown()
         this->parser_->reset();
 }
 
-void vuprs::client::ControlClient::doConnect(const QString &host, quint16 port, int timeoutMs)
+void beamedge::client::ControlClient::doConnect(const QString &host, quint16 port, int timeoutMs)
 {
     this->initialize();
     this->stopHeartbeat();
@@ -161,7 +161,7 @@ void vuprs::client::ControlClient::doConnect(const QString &host, quint16 port, 
     emit this->connectionChanged(false, QStringLiteral("连接中..."));
 }
 
-void vuprs::client::ControlClient::doDisconnect()
+void beamedge::client::ControlClient::doDisconnect()
 {
     this->stopHeartbeat();
     if (this->socket_ != nullptr && this->socket_->state() != QAbstractSocket::UnconnectedState)
@@ -181,7 +181,7 @@ void vuprs::client::ControlClient::doDisconnect()
         emit this->connectionChanged(false, QStringLiteral("未连接"));
 }
 
-void vuprs::client::ControlClient::doSendCommand(const QString &cmd, const QJsonObject &params)
+void beamedge::client::ControlClient::doSendCommand(const QString &cmd, const QJsonObject &params)
 {
     this->initialize();
     quint32 request_id = this->nextRequestId_++;
@@ -200,7 +200,7 @@ void vuprs::client::ControlClient::doSendCommand(const QString &cmd, const QJson
     this->sendNext();
 }
 
-void vuprs::client::ControlClient::onConnected()
+void beamedge::client::ControlClient::onConnected()
 {
     this->connected_ = true;
     if (this->connectTimer_ != nullptr)
@@ -212,7 +212,7 @@ void vuprs::client::ControlClient::onConnected()
     this->sendNext();
 }
 
-void vuprs::client::ControlClient::onDisconnected()
+void beamedge::client::ControlClient::onDisconnected()
 {
     this->connected_ = false;
     this->stopHeartbeat();
@@ -230,7 +230,7 @@ void vuprs::client::ControlClient::onDisconnected()
     emit this->connectionChanged(false, QStringLiteral("连接已断开"));
 }
 
-void vuprs::client::ControlClient::onReadyRead()
+void beamedge::client::ControlClient::onReadyRead()
 {
     if (this->socket_ == nullptr)
         return;
@@ -241,7 +241,7 @@ void vuprs::client::ControlClient::onReadyRead()
     this->parser_->append(data);
 }
 
-void vuprs::client::ControlClient::onSocketError(QAbstractSocket::SocketError error)
+void beamedge::client::ControlClient::onSocketError(QAbstractSocket::SocketError error)
 {
     Q_UNUSED(error);
     if (this->socket_ == nullptr)
@@ -255,7 +255,7 @@ void vuprs::client::ControlClient::onSocketError(QAbstractSocket::SocketError er
         qWarning() << "[client]" << detail;
 }
 
-void vuprs::client::ControlClient::onFrame(const FrameHeader &header, const QByteArray &payload)
+void beamedge::client::ControlClient::onFrame(const FrameHeader &header, const QByteArray &payload)
 {
     QString error;
     if (header.type == MessageType::ControlResponse)
@@ -342,12 +342,12 @@ void vuprs::client::ControlClient::onFrame(const FrameHeader &header, const QByt
     }
 }
 
-void vuprs::client::ControlClient::onParserError(const QString &error)
+void beamedge::client::ControlClient::onParserError(const QString &error)
 {
     this->abortWithError(error);
 }
 
-void vuprs::client::ControlClient::sendNext()
+void beamedge::client::ControlClient::sendNext()
 {
     if (this->busy_ || !this->connected_.load() || this->commandQueue_.isEmpty() || this->socket_ == nullptr)
         return;
@@ -367,7 +367,7 @@ void vuprs::client::ControlClient::sendNext()
         this->commandTimer_->start(this->commandTimeoutMs_ <= 0 ? 5000 : this->commandTimeoutMs_);
 }
 
-void vuprs::client::ControlClient::finishCurrent(bool ok, int error, const QString &info, const QJsonObject &params)
+void beamedge::client::ControlClient::finishCurrent(bool ok, int error, const QString &info, const QJsonObject &params)
 {
     if (!this->busy_)
         return;
@@ -380,7 +380,7 @@ void vuprs::client::ControlClient::finishCurrent(bool ok, int error, const QStri
     this->sendNext();
 }
 
-void vuprs::client::ControlClient::abortWithError(const QString &error)
+void beamedge::client::ControlClient::abortWithError(const QString &error)
 {
     this->connected_ = false;
     this->stopHeartbeat();
@@ -401,7 +401,7 @@ void vuprs::client::ControlClient::abortWithError(const QString &error)
     emit this->connectionChanged(false, error);
 }
 
-void vuprs::client::ControlClient::startHeartbeat()
+void beamedge::client::ControlClient::startHeartbeat()
 {
     this->heartbeatPending_ = false;
     this->heartbeatRequestId_ = 0;
@@ -412,7 +412,7 @@ void vuprs::client::ControlClient::startHeartbeat()
     this->sendHeartbeat();
 }
 
-void vuprs::client::ControlClient::stopHeartbeat()
+void beamedge::client::ControlClient::stopHeartbeat()
 {
     if (this->heartbeatTimer_ != nullptr)
         this->heartbeatTimer_->stop();
@@ -420,7 +420,7 @@ void vuprs::client::ControlClient::stopHeartbeat()
     this->heartbeatRequestId_ = 0;
 }
 
-void vuprs::client::ControlClient::sendHeartbeat()
+void beamedge::client::ControlClient::sendHeartbeat()
 {
     if (!this->connected_.load() || this->socket_ == nullptr ||
         this->heartbeatPending_ || this->heartbeatIntervalMs_ <= 0)
@@ -442,7 +442,7 @@ void vuprs::client::ControlClient::sendHeartbeat()
     this->heartbeatSentClock_.start();
 }
 
-void vuprs::client::ControlClient::onHeartbeatTimer()
+void beamedge::client::ControlClient::onHeartbeatTimer()
 {
     if (!this->connected_.load())
     {

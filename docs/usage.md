@@ -1,20 +1,20 @@
-# VUPRS Client Usage Guide
+# BeamEdge Client Usage Guide
 
 [← Back to home](../README.md)
 
 <b>English</b> &nbsp;|&nbsp; <a href="./usage_cn.md">简体中文</a>
 
-This document is intended for client users and explains connection, control, display, recording, playback and settings. For compilation, environment dependencies and the build script, see [README.md](../README.md) in the repository root. For the `.vbf` file format, see [vbf_format.md](vbf_format.md); for scan recordings see [scan_format.md](scan_format.md). For the network protocol, see [protocol_cmd.md](protocol_cmd.md).
+This document is intended for client users and explains connection, control, display, recording, playback and settings. For compilation, environment dependencies and the build script, see [README.md](../README.md) in the repository root. For the `.ebf` file format, see [vbf_format.md](vbf_format.md); for scan recordings see [scan_format.md](scan_format.md). For the network protocol, see [protocol_cmd.md](protocol_cmd.md).
 
 ## 1. Launching the Program
 
 After building, run:
 
 ```bash
-./build/vuprs_client.exe
+./build/beamedge_client.exe
 ```
 
-When `vuprs_client.exe` is double-clicked directly in File Explorer, the system must be able to find the Qt DLLs. You can run `windeployqt` to deploy the dependencies, or add `D:/QT6.11/6.11.0/mingw_64/bin` to the system `PATH`. For details, see [README.md](../README.md).
+When `beamedge_client.exe` is double-clicked directly in File Explorer, the system must be able to find the Qt DLLs. You can run `windeployqt` to deploy the dependencies, or add `D:/QT6.11/6.11.0/mingw_64/bin` to the system `PATH`. For details, see [README.md](../README.md).
 
 ### 1.1 Command-Line Arguments
 
@@ -23,8 +23,8 @@ When `vuprs_client.exe` is double-clicked directly in File Explorer, the system 
 | `--host <host>` | Used with `--connect`; specifies the server address |
 | `--port <port>` | Used with `--connect`; specifies the server port |
 | `--connect` | Connect automatically after startup. Uses `127.0.0.1` if `--host` is not given, and `18080` if `--port` is not given or invalid |
-| `--playback <file>` | Open the specified `.vbf` or `.part` file after startup and enter BF playback |
-| `--scan-playback <file>` | Open the specified `.vscn` scan recording after startup and enter scan playback |
+| `--playback <file>` | Open the specified `.ebf` or `.part` file after startup and enter BF playback |
+| `--scan-playback <file>` | Open the specified `.escn` scan recording after startup and enter scan playback |
 | `--tab <index>` | Switch to the specified tab after startup: `0` for output waveform, `1` for spatial scan, `2` for system status |
 | `--screenshot <file>` | Wait for a period, save the main window as an image and exit; used for UI automation |
 | `--screenshot-delay <ms>` | Milliseconds to wait before the screenshot, default `1500`, minimum `100` |
@@ -35,16 +35,16 @@ Example:
 
 ```bash
 # DHCP direct connection to the board
-./build/vuprs_client.exe --connect --host 192.168.50.10 --port 8080
+./build/beamedge_client.exe --connect --host 192.168.50.10 --port 8080
 
 # Connect to the local mock
-./build/vuprs_client.exe --connect --host 127.0.0.1 --port 18080
+./build/beamedge_client.exe --connect --host 127.0.0.1 --port 18080
 
 # Open a recording file for playback
-./build/vuprs_client.exe --playback recordings/task1234_id1.vbf
+./build/beamedge_client.exe --playback recordings/task1234_id1.ebf
 
 # Capture the spatial scan tab
-./build/vuprs_client.exe --tab 1 --screenshot hemi.png --screenshot-delay 2000
+./build/beamedge_client.exe --tab 1 --screenshot hemi.png --screenshot-delay 2000
 ```
 
 Note: when `--connect` is passed on the command line without `--host`, the mock address `127.0.0.1:18080` is used. The `Connect board` button uses the board host/port saved in Settings (default `192.168.50.10:8080`).
@@ -62,7 +62,7 @@ The `?` help icon in the `Beam control` and `Spatial scan` headers shows the cor
 
 The right side contains tabs:
 
-- `Output waveform`: real-time BF waveform or `.vbf` playback.
+- `Output waveform`: real-time BF waveform or `.ebf` playback.
 - `Spatial scan`: spatial scan heat map and inference result bar chart.
 - `System status`: runtime status and the `Log` card with control commands, responses, connection and error logs.
 
@@ -87,7 +87,7 @@ The top `File`, `Tools`, `Settings` and `Help` buttons provide common actions:
 | Quit | File -> Quit | `Ctrl+Q` |
 | User guide / licenses | Help | - |
 
-`File -> Recent recordings` keeps the last 10 completed `.vbf`/`.vscn` files and opens the matching playback when clicked. Missing paths are skipped; `Clear recent list` empties the list.
+`File -> Recent recordings` keeps the last 10 completed `.ebf`/`.escn` files and opens the matching playback when clicked. Missing paths are skipped; `Clear recent list` empties the list.
 
 ## 3. Connecting to the Server
 
@@ -186,7 +186,7 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 ### 5.4 BF Recording
 
-`Start recording` below `Apply pointing` records the BF stream to `.vbf`. A server connection is required. `Open playback...` next to it opens a `.vbf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
+`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required. `Open playback...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
 
 ## 6. Spatial Scan
 
@@ -204,15 +204,15 @@ Heat map notes:
 - Hovering the mouse shows the nearest `alt`, `az` and dB value.
 - The map marks the peak energy point and the current beam pointing.
 - Double-clicking the heat map fills that position's `alt` and `az` into the beam control on the left; `redirect` is only sent after clicking `Apply pointing`.
-- Scan data is not written to `.vbf` recording files; use the separate `.vscn` scan recording instead.
+- Scan data is not written to `.ebf` recording files; use the separate `.escn` scan recording instead.
 
 <img src="images/client_heat.png" width="900" alt="Spatial scan heat map example" />
 
 ### 6.1 Scan Recording, Playback and CSV
 
 - The display-mode selector above the heat map switches between `Power (dB)` and `Linear (a.u.)`. The server sends power in the form `10*log10(power)`; linear mode computes `10^(dB/10)` only for display.
-- `Start recording` in the `Spatial scan` group records the scan power stream as `task<task ID>_scan<index>.vscn`. Only power is stored, as int32 milli-dB; the linear values are derived for display. While recording, the button becomes a blue `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
-- `Open playback...` opens a `.vscn`/`.part` file. The heat map page then shows the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
+- `Start recording` in the `Spatial scan` group records the scan power stream as `task<task ID>_scan<index>.escn`. Only power is stored, as int32 milli-dB; the linear values are derived for display. While recording, the button becomes a blue `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,power_db`. This is always power in dB; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
@@ -259,7 +259,7 @@ The upper-left corner of the waveform shows the current sample rate, display win
 - `Zero-center fixed`: keeps the zero line centered with a fixed `+/-a` range.
 - `Zero-center adaptive`: keeps the zero line centered while following the largest absolute amplitude.
 
-The default for both live display and `.vbf` playback is `Zero-center adaptive`. Y-axis tick labels use scientific notation, and `Ctrl + wheel` switches to a fixed range that is reflected in the controls.
+The default for both live display and `.ebf` playback is `Zero-center adaptive`. Y-axis tick labels use scientific notation, and `Ctrl + wheel` switches to a fixed range that is reflected in the controls.
 
 `Fixed range` and `Zero-center fixed` show an `Apply` button: edit the range values and click `Apply`; the Y axis does not change while typing. The two adaptive modes take effect immediately and do not show an Apply button.
 
@@ -287,14 +287,14 @@ A server connection is required before recording. When not connected, clicking `
 - Enter the path directly or click `Choose directory...`, then click the blue `Apply` button to save it to `client_config.json`.
 - Subsequent BF/scan recordings and the BF/scan playback file dialogs use this directory. You can change it in Settings at any time.
 - Relative paths are resolved against the current user's `Documents` folder.
-- The default value in the configuration template is `recordings`, usually resolved to `Documents/recordings`. If the configuration has no recording directory, the client falls back to `Documents/VUPRS/recordings`.
+- The default value in the configuration template is `recordings`, usually resolved to `Documents/recordings`. If the configuration has no recording directory, the client falls back to `Documents/BeamEdge/recordings`.
 
 ### 8.2 File Naming
 
 - The client generates a task ID on each startup: the last 4 decimal digits of the Unix seconds timestamp, left-padded with zeros when shorter than 4 digits, e.g. `task0427`.
-- The file name format is `task<task ID>_id<index>.vbf`, with the index starting at 1.
+- The file name format is `task<task ID>_id<index>.ebf`, with the index starting at 1.
 - Before starting recording, the client scans the directory for existing files with the same task ID, including `.part` files, and takes the maximum index plus 1. This prevents overwriting existing files after a client restart or when task IDs repeat.
-- If the target `.vbf` already exists, recording fails to start and a message is shown.
+- If the target `.ebf` already exists, recording fails to start and a message is shown.
 
 ### 8.3 Starting and Stopping
 
@@ -311,9 +311,9 @@ Recording stops automatically when the connection is disconnected. A normal prog
 
 ### 8.4 Abnormal Exit
 
-If the program crashes or is forcibly terminated, an incomplete `.vbf.part` file remains in the directory. This file has no footer, but its complete records can still be played back or exported to CSV. At startup the client scans the recording directory and logs how many `.part` files it finds. During playback, it logs "file end incomplete" or "missing footer" hints.
+If the program crashes or is forcibly terminated, an incomplete `.ebf.part` file remains in the directory. This file has no footer, but its complete records can still be played back or exported to CSV. At startup the client scans the recording directory and logs how many `.part` files it finds. During playback, it logs "file end incomplete" or "missing footer" hints.
 
-Only BF waveforms are recorded in `.vbf`. Spatial scan power is stored separately in `.vscn` files; inference tensors are not written to either format. The legacy inference fields in the BF record header are retained for compatibility; newly recorded real-time frames write `flags=0` and `inference_identity=-1`; old recording files can still be played back and exported.
+Only BF waveforms are recorded in `.ebf`. Spatial scan power is stored separately in `.escn` files; inference tensors are not written to either format. The legacy inference fields in the BF record header are retained for compatibility; newly recorded real-time frames write `flags=0` and `inference_identity=-1`; old recording files can still be played back and exported.
 
 ## 9. Playback
 
@@ -327,7 +327,7 @@ Playback can be opened through the following entry points:
 
 The file dialog starts in the recording directory configured in Settings.
 
-The file dialog supports `.vbf` and `.part`. When loading:
+The file dialog supports `.ebf` and `.part`. When loading:
 
 - The client reads the entire file into memory; if the file is larger than 512 MiB, it first asks for confirmation.
 - The sample rate is taken from the first BF record; if that frame's sample rate is 0, the `sample_rate_millihz` from the header JSON is used.
@@ -374,19 +374,19 @@ During playback, holding the right mouse button and dragging pans the view. In t
 
 Click `Export CSV...` in the playback control bar:
 
-- Output defaults to the same directory as the source `.vbf`, with the file name `<source file name>.csv`.
-- The output path must not be the same as the `.vbf` source file.
-- The entire `.vbf` file is exported, not the currently selected time range.
+- Output defaults to the same directory as the source `.ebf`, with the file name `<source file name>.csv`.
+- The output path must not be the same as the `.ebf` source file.
+- The entire `.ebf` file is exported, not the currently selected time range.
 - The export process shows progress and can be cancelled.
 - If the source file end is incomplete or the footer is missing, only complete frames are exported, and a hint is logged.
 
 CSV is UTF-8 and starts with 4 comment lines:
 
 ```text
-# VUPRS BF CSV
+# BeamEdge BF CSV
 # source=<absolute path of the source file>
 # exported_utc=<export time, ISO 8601 UTC>
-# metadata=<.vbf header JSON>
+# metadata=<.ebf header JSON>
 ```
 
 This is followed by the header:
@@ -411,9 +411,9 @@ frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_
 | `inference_identity` | Inference result ID in old recording files; `-1` for real-time recordings with the new protocol |
 | `inference_valid` | Inference valid flag in old recording files; `0` for real-time recordings with the new protocol |
 
-CSV has one row per sample, so its size is usually much larger than the original `.vbf` file.
+CSV has one row per sample, so its size is usually much larger than the original `.ebf` file.
 
-In the new protocol, inference tensors are pushed separately and are not written to `.vbf`, so the inference columns in CSV are only meaningful for old recording files.
+In the new protocol, inference tensors are pushed separately and are not written to `.ebf`, so the inference columns in CSV are only meaningful for old recording files.
 
 ## 10. Software Settings
 
@@ -452,7 +452,7 @@ Algorithm values are kept in memory and are not written to `client_config.json`.
 Configuration file location:
 
 ```text
-%LOCALAPPDATA%/VUPRS/VUPRS Client/client_config.json
+%LOCALAPPDATA%/BeamEdge/BeamEdge Client/client_config.json
 ```
 
 On first startup, if this file does not exist, the client creates it from `client_config.json` in the executable directory or from the [client_config.json](client_config.json) template. After that, all reads and writes use the file in AppData.
@@ -508,7 +508,7 @@ The status bar temporarily shows the result of the most recent operation. For de
 The same log is also written to:
 
 ```text
-%LOCALAPPDATA%/VUPRS/VUPRS Client/logs/client.log
+%LOCALAPPDATA%/BeamEdge/BeamEdge Client/logs/client.log
 ```
 
 Logs rotate automatically at 5 MB during a session, and the previous `client.log` is archived as `client-YYYYMMDD-HHmmss-zzz.log` at startup. Up to 10 archived logs are kept; older archives are deleted automatically. Use `File/Tools -> Open log folder`. Check this folder first when diagnosing connection problems.
@@ -517,7 +517,7 @@ Logs rotate automatically at 5 MB during a session, and the previous `client.log
 
 `Tools -> Check for updates...` (`Ctrl+U`) queries the latest GitHub release. If a newer version exists, the version, release notes and an `Open release page` button are shown; otherwise the client reports that it is up to date. `Settings -> Software` contains `Check for updates at startup`, enabled by default; it checks 3 seconds after startup and only writes failures to the log.
 
-To upgrade, download `VUPRS-Client-<version>-x64-setup.exe` from the release page, close the client and run the installer over the existing installation. User configuration, recordings and logs stay in AppData/Documents and are preserved. The portable build can be extracted over the old folder. The release page also provides SHA256 checksums.
+To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release page, close the client and run the installer over the existing installation. User configuration, recordings and logs stay in AppData/Documents and are preserved. The portable build can be extracted over the old folder. The release page also provides SHA256 checksums.
 
 ### 11.2 Help and licenses
 
@@ -530,14 +530,14 @@ The client sends a `ping` heartbeat every 2 seconds. If no reply arrives for 8 s
 First build and start the mock in the server repository:
 
 ```bash
-cd ../vuprs-server
+cd ../beamedge-server
 cmake -S . -B build -G "MinGW Makefiles" \
   -DCMAKE_PREFIX_PATH="D:/QT6.11/6.11.0/mingw_64" \
   -DCMAKE_MAKE_PROGRAM="D:/QT6.11/Tools/mingw1310_64/bin/mingw32-make.exe" \
   -DCMAKE_C_COMPILER="D:/QT6.11/Tools/mingw1310_64/bin/gcc.exe" \
   -DCMAKE_CXX_COMPILER="D:/QT6.11/Tools/mingw1310_64/bin/g++.exe"
-cmake --build build --target vuprs_mock_server -j
-./build/vuprs_mock_server --bind 127.0.0.1 --port 18080 --rate 2
+cmake --build build --target beamedge_mock_server -j
+./build/beamedge_mock_server --bind 127.0.0.1 --port 18080 --rate 2
 ```
 
 Then start the client:
@@ -550,7 +550,7 @@ Then start the client:
 You can also connect directly from the command line:
 
 ```bash
-./build/vuprs_client.exe --connect --host 127.0.0.1 --port 18080
+./build/beamedge_client.exe --connect --host 127.0.0.1 --port 18080
 ```
 
 ## 13. FAQ
@@ -560,19 +560,19 @@ You can also connect directly from the command line:
 When run by double-clicking, the system needs to find the Qt DLLs. Run:
 
 ```bash
-D:/QT6.11/6.11.0/mingw_64/bin/windeployqt.exe build/vuprs_client.exe
+D:/QT6.11/6.11.0/mingw_64/bin/windeployqt.exe build/beamedge_client.exe
 ```
 
 Or add `D:/QT6.11/6.11.0/mingw_64/bin` to the system `PATH`.
 
 ### No response after clicking connect, or the connection fails
 
-- Confirm that the board's `vuprs-server.service` or `run_server.sh` is running.
+- Confirm that the board's `beamedge-server.service` or `run_server.sh` is running.
 - The Windows Ethernet adapter must use automatic DHCP; use `ipconfig /all` to check whether it obtained `192.168.50.100-200` and whether the DHCP server is `192.168.50.10`.
 - Use `Test-NetConnection 192.168.50.10 -Port 8080` to check TCP port 8080.
 - Confirm the board address and port in Settings; update them if the board IP or port has changed.
 - Confirm that the Windows firewall allows the port.
-- Without a board, start `vuprs_mock_server` first, then use Settings -> `Developer` -> `Local Mock`.
+- Without a board, start `beamedge_mock_server` first, then use Settings -> `Developer` -> `Local Mock`.
 
 ### Connected successfully but there is no waveform
 
@@ -602,13 +602,13 @@ Or add `D:/QT6.11/6.11.0/mingw_64/bin` to the system `PATH`.
 
 ### Playback cannot be opened
 
-- The file must be a `.vbf` from this client or an incomplete `.vbf.part`.
+- The file must be a `.ebf` from this client or an incomplete `.ebf.part`.
 - Errors are shown when the header is corrupted, the version is unsupported, the metadata is invalid or there is no BF data.
 - Very large files require a lot of memory; a confirmation dialog appears before loading.
 
 ### The CSV file is too large
 
-- CSV has one row per sample. Long recordings produce very large CSV files. To save space, keep the original `.vbf` file and process only the needed segments separately.
+- CSV has one row per sample. Long recordings produce very large CSV files. To save space, keep the original `.ebf` file and process only the needed segments separately.
 
 ## Appendix: Data Units
 

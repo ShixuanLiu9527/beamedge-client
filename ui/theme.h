@@ -1,9 +1,9 @@
-#ifndef VUPRS_CLIENT_THEME_H
-#define VUPRS_CLIENT_THEME_H
+#ifndef BEAMEDGE_CLIENT_THEME_H
+#define BEAMEDGE_CLIENT_THEME_H
 
 #include <QString>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

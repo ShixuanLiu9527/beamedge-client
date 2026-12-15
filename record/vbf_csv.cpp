@@ -6,7 +6,7 @@
 #include <QSaveFile>
 #include "record/vbf_reader.h"
 
-bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
+bool beamedge::client::exportVbfToCsv(const QString &vbfPath,
                                    const QString &csvPath,
                                    QString *error,
                                    const VbfCsvProgress &progress,
@@ -36,7 +36,7 @@ bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
     };
 
     QByteArray header;
-    header += "# VUPRS BF CSV\n";
+    header += "# BeamEdge BF CSV\n";
     header += "# source=" + QFileInfo(vbfPath).absoluteFilePath().toUtf8() + "\n";
     header += "# exported_utc=" + QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toUtf8() + "\n";
     header += "# metadata=" + QJsonDocument(reader.metadata()).toJson(QJsonDocument::Compact) + "\n";
@@ -121,7 +121,7 @@ bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
     if (read_result == VbfReader::Result::Error)
     {
         if (error != nullptr && error->isEmpty())
-            *error = QStringLiteral("读取 .vbf 失败");
+            *error = QStringLiteral("读取 .ebf 失败");
         file.cancelWriting();
         return false;
     }

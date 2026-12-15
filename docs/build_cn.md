@@ -1,19 +1,19 @@
 # 构建与打包流程
 
-本文说明 VUPRS Client 从源码到 Windows 安装包的完整流程。
+本文说明 BeamEdge Client 从源码到 Windows 安装包的完整流程。
 
 ## 总流程
 
 ```text
 CMake 配置
       ↓
-编译 / 链接  ->  build/vuprs_client.exe
+编译 / 链接  ->  build/beamedge_client.exe
       ↓
-运行测试     ->  vuprs_client_tests
+运行测试     ->  beamedge_client_tests
       ↓
-windeployqt  ->  build-portable/VUPRS-Client/
+windeployqt  ->  build-portable/BeamEdge-Client/
       ↓
-Inno Setup   ->  dist/VUPRS-Client-<版本>-x64-setup.exe
+Inno Setup   ->  dist/BeamEdge-Client-<版本>-x64-setup.exe
 ```
 
 ## 环境要求
@@ -51,14 +51,14 @@ Qt 或 MinGW 安装在其他位置时, 设置 `QT_ROOT` 和 `MINGW_BIN`.
 2. 从 `CMakeLists.txt` 读取版本号 (当前为 `1.0.0`).
 3. 生成 `app_version.h`.
 4. 生成 Windows 资源文件, 写入 exe 图标和版本信息.
-5. 编译 `vuprs_client_core`, 静态 FFTW3 和 `vuprs_client`.
-6. 编译并运行 `vuprs_client_tests`.
+5. 编译 `beamedge_client_core`, 静态 FFTW3 和 `beamedge_client`.
+6. 编译并运行 `beamedge_client_tests`.
 
 产物:
 
 ```text
-build/vuprs_client.exe
-build/vuprs_client_tests.exe
+build/beamedge_client.exe
+build/beamedge_client_tests.exe
 ```
 
 常用参数:
@@ -90,19 +90,19 @@ bash scripts/package_windows.sh
 
 打包脚本会:
 
-1. 构建 `vuprs_client` (使用 `--skip-build` 时跳过).
-2. 复制 exe 到 `build-portable/VUPRS-Client/`.
+1. 构建 `beamedge_client` (使用 `--skip-build` 时跳过).
+2. 复制 exe 到 `build-portable/BeamEdge-Client/`.
 3. 用 `windeployqt` 部署 Qt DLL 和所需插件.
 4. 补齐 MinGW 运行库.
-5. 检查 `vuprs_client.exe`, `Qt6Core.dll` 和 `platforms\qwindows.dll`.
+5. 检查 `beamedge_client.exe`, `Qt6Core.dll` 和 `platforms\qwindows.dll`.
 6. 写入绿色版 README.
-7. 生成 `build-portable/VUPRS-Client-portable.zip`.
+7. 生成 `build-portable/BeamEdge-Client-portable.zip`.
 
 产物:
 
 ```text
-build-portable/VUPRS-Client/              绿色版目录
-build-portable/VUPRS-Client-portable.zip  绿色版压缩包
+build-portable/BeamEdge-Client/              绿色版目录
+build-portable/BeamEdge-Client-portable.zip  绿色版压缩包
 ```
 
 常用参数:
@@ -133,24 +133,24 @@ bash scripts/build_installer.sh
 1. 从 `CMakeLists.txt` 读取版本号, 也可用 `--version` 覆盖.
 2. 在 `PATH`, `Program Files` 或 `%LOCALAPPDATA%\Programs` 中查找 `ISCC.exe`.
 3. 调用 `package_windows.sh` 生成绿色版; 使用 `--skip-portable` 时跳过.
-4. 把版本号, 绿色版目录和输出目录传给 `installer/windows/vuprs_client.iss`.
+4. 把版本号, 绿色版目录和输出目录传给 `installer/windows/beamedge_client.iss`.
 5. 用 Inno Setup 编译安装包.
 
 产物:
 
 ```text
-dist/VUPRS-Client-<版本>-x64-setup.exe
+dist/BeamEdge-Client-<版本>-x64-setup.exe
 ```
 
 安装包行为:
 
 - 用户级安装, 不需要管理员权限.
-- 默认安装到 `%LOCALAPPDATA%\Programs\VUPRS Client`.
+- 默认安装到 `%LOCALAPPDATA%\Programs\BeamEdge Client`.
 - 中文/英文安装界面.
 - 开始菜单快捷方式, 可选桌面快捷方式.
-- 可选 `.vbf` / `.vscn` 文件关联:
-  - `.vbf` 使用 `--playback` 打开;
-  - `.vscn` 使用 `--scan-playback` 打开.
+- 可选 `.ebf` / `.escn` 文件关联:
+  - `.ebf` 使用 `--playback` 打开;
+  - `.escn` 使用 `--scan-playback` 打开.
 - 在 Windows“应用和功能”中注册卸载程序.
 - 卸载时删除程序和文件关联, 但保留用户配置和录制文件.
 
@@ -158,7 +158,7 @@ dist/VUPRS-Client-<版本>-x64-setup.exe
 
 ```bash
 --skip-build                     # 复用当前 exe
---skip-portable                  # 复用 build-portable/VUPRS-Client
+--skip-portable                  # 复用 build-portable/BeamEdge-Client
 -Version 1.0.0                 # 覆盖版本号
 -InnoSetupCompiler <path>      # 指定 ISCC.exe
 ```
@@ -167,11 +167,11 @@ dist/VUPRS-Client-<版本>-x64-setup.exe
 
 | 路径 | 说明 |
 | :--- | :--- |
-| `build/vuprs_client.exe` | Release 可执行文件 |
+| `build/beamedge_client.exe` | Release 可执行文件 |
 | `build/app_version.h` | 生成的版本头文件 |
-| `build-portable/VUPRS-Client/` | 绿色版目录 |
-| `build-portable/VUPRS-Client-portable.zip` | 绿色版压缩包 |
-| `dist/VUPRS-Client-<版本>-x64-setup.exe` | 安装包 |
+| `build-portable/BeamEdge-Client/` | 绿色版目录 |
+| `build-portable/BeamEdge-Client-portable.zip` | 绿色版压缩包 |
+| `dist/BeamEdge-Client-<版本>-x64-setup.exe` | 安装包 |
 
 `build*` 和 `dist/` 已被 Git 忽略.
 
@@ -180,12 +180,12 @@ dist/VUPRS-Client-<版本>-x64-setup.exe
 版本号只在 `CMakeLists.txt` 中定义:
 
 ```cmake
-project(vuprs_client VERSION 1.0.0 LANGUAGES CXX)
+project(beamedge_client VERSION 1.0.0 LANGUAGES CXX)
 ```
 
 它会同时用于:
 
-- `app_version.h` 和 `vuprs_client.exe --version`;
+- `app_version.h` 和 `beamedge_client.exe --version`;
 - Windows exe 版本资源;
 - 绿色版 README;
 - 安装包文件名和“应用和功能”中的版本.
@@ -322,8 +322,8 @@ GitHub 启动 windows-latest 虚拟机
 
 Release 附件:
 
-- `VUPRS-Client-<版本>-x64-setup.exe`
-- `VUPRS-Client-portable.zip`
+- `BeamEdge-Client-<版本>-x64-setup.exe`
+- `BeamEdge-Client-portable.zip`
 - `SHA256SUMS.txt`
 - `docs/releases/<标签>.md` 中的发布说明
 
@@ -345,7 +345,7 @@ Release 附件:
 
 - **找不到 Qt**: 设置 `QT_ROOT` 为 Qt 的 `mingw_64` 目录.
 - **找不到 MinGW**: 设置 `MINGW_BIN` 为 Qt 的 `Tools/mingw1310_64/bin` 目录.
-- **链接时报 `cannot open output file vuprs_client.exe`**: 先关闭正在运行的 `vuprs_client.exe`.
+- **链接时报 `cannot open output file beamedge_client.exe`**: 先关闭正在运行的 `beamedge_client.exe`.
 - **找不到 `ISCC.exe`**: 安装 Inno Setup 6.5+ 或用 `--iscc` 指定路径.
 - **安装包触发 SmartScreen**: 当前安装包未签名; 代码签名需要证书和 `signtool`.
 - **升级安装时文件被占用**: 先关闭旧版本程序.
@@ -356,5 +356,5 @@ Release 附件:
 2. 运行 `./precheckin.sh`; 它会触发预检查构建和测试, 加 `--package` 可同时打包.
 3. 合入 main 后运行 `./release.sh v<版本>`.
 4. 在干净的 Windows 10/11 x64 虚拟机上以普通用户安装.
-5. 验证快捷方式, 中英文安装界面, `.vbf` / `.vscn` 关联, 回放和卸载.
+5. 验证快捷方式, 中英文安装界面, `.ebf` / `.escn` 关联, 回放和卸载.
 6. 可选: 对 exe 和安装包进行代码签名.

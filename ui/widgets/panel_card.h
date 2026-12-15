@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_PANEL_CARD_H
-#define VUPRS_CLIENT_PANEL_CARD_H
+#ifndef BEAMEDGE_CLIENT_PANEL_CARD_H
+#define BEAMEDGE_CLIENT_PANEL_CARD_H
 
 #include <QFrame>
 #include <QString>
@@ -8,7 +8,7 @@ class QLabel;
 class QToolButton;
 class QVBoxLayout;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

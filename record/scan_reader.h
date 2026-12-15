@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_SCAN_READER_H
-#define VUPRS_CLIENT_SCAN_READER_H
+#ifndef BEAMEDGE_CLIENT_SCAN_READER_H
+#define BEAMEDGE_CLIENT_SCAN_READER_H
 
 #include <QFile>
 #include <QJsonObject>
@@ -7,7 +7,7 @@
 #include "core/beam_frame.h"
 #include "record/scan_format.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

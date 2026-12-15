@@ -91,7 +91,7 @@ namespace
         return QString();
     }
 
-    void ApplyJson(const QJsonObject &root, vuprs::client::AppConfig &config)
+    void ApplyJson(const QJsonObject &root, beamedge::client::AppConfig &config)
     {
         const QJsonObject server = root.value(QStringLiteral("server")).toObject();
         config.host = ReadString(server, QStringLiteral("host"), config.host);
@@ -125,13 +125,13 @@ namespace
         config.scanAlgorithm = ReadString(scan, QStringLiteral("algorithm"), config.scanAlgorithm);
     }
 
-    void Normalize(vuprs::client::AppConfig &config)
+    void Normalize(beamedge::client::AppConfig &config)
     {
         config.host = config.host.trimmed();
-        if (!vuprs::client::isValidHost(config.host))
-            config.host = vuprs::client::defaultServerHost();
+        if (!beamedge::client::isValidHost(config.host))
+            config.host = beamedge::client::defaultServerHost();
         if (config.port == 0)
-            config.port = vuprs::client::defaultServerPort();
+            config.port = beamedge::client::defaultServerPort();
         config.connectTimeoutMs = qBound(500, config.connectTimeoutMs, 30000);
         config.commandTimeoutMs = qBound(500, config.commandTimeoutMs, 30000);
         config.heartbeatIntervalMs = qBound(500, config.heartbeatIntervalMs, 30000);
@@ -150,10 +150,10 @@ namespace
             config.scanAlgorithm = QStringLiteral("cbf");
         config.recordingDirectory = config.recordingDirectory.trimmed();
         if (config.recordingDirectory.isEmpty())
-            config.recordingDirectory = vuprs::client::defaultRecordingDirectory();
+            config.recordingDirectory = beamedge::client::defaultRecordingDirectory();
     }
 
-    QJsonObject ConfigToJson(const vuprs::client::AppConfig &config)
+    QJsonObject ConfigToJson(const beamedge::client::AppConfig &config)
     {
         QJsonObject server;
         server["host"] = config.host;
@@ -197,7 +197,7 @@ namespace
     }
 }
 
-bool vuprs::client::isValidHost(const QString &host)
+bool beamedge::client::isValidHost(const QString &host)
 {
     const QString value = host.trimmed();
     if (value.isEmpty() || value.size() > 253)
@@ -226,7 +226,7 @@ bool vuprs::client::isValidHost(const QString &host)
     return true;
 }
 
-QString vuprs::client::appConfigFilePath()
+QString beamedge::client::appConfigFilePath()
 {
     QString directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (directory.isEmpty())
@@ -236,20 +236,20 @@ QString vuprs::client::appConfigFilePath()
     return QDir(directory).filePath(QStringLiteral("client_config.json"));
 }
 
-QString vuprs::client::defaultRecordingDirectory()
+QString beamedge::client::defaultRecordingDirectory()
 {
     QString base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (base.isEmpty())
         base = QCoreApplication::applicationDirPath();
-    return QDir(base).filePath(QStringLiteral("VUPRS/recordings"));
+    return QDir(base).filePath(QStringLiteral("BeamEdge/recordings"));
 }
 
-vuprs::client::AppConfig vuprs::client::loadAppConfig(bool *created, QString *error)
+beamedge::client::AppConfig beamedge::client::loadAppConfig(bool *created, QString *error)
 {
     return loadAppConfigFrom(appConfigFilePath(), created, error);
 }
 
-vuprs::client::AppConfig vuprs::client::loadAppConfigFrom(const QString &path,
+beamedge::client::AppConfig beamedge::client::loadAppConfigFrom(const QString &path,
                                                           bool *created,
                                                           QString *error)
 {
@@ -312,12 +312,12 @@ vuprs::client::AppConfig vuprs::client::loadAppConfigFrom(const QString &path,
     return config;
 }
 
-bool vuprs::client::saveAppConfig(const AppConfig &config, QString *error)
+bool beamedge::client::saveAppConfig(const AppConfig &config, QString *error)
 {
     return saveAppConfigTo(config, appConfigFilePath(), error);
 }
 
-bool vuprs::client::saveAppConfigTo(const AppConfig &config, const QString &path, QString *error)
+bool beamedge::client::saveAppConfigTo(const AppConfig &config, const QString &path, QString *error)
 {
     if (error != nullptr)
         error->clear();

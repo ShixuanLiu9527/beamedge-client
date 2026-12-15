@@ -5,7 +5,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-vuprs::client::PanelCard::PanelCard(const QString &title, QWidget *parent)
+beamedge::client::PanelCard::PanelCard(const QString &title, QWidget *parent)
     : QFrame(parent)
 {
     this->setObjectName(QStringLiteral("panelCard"));
@@ -43,12 +43,12 @@ vuprs::client::PanelCard::PanelCard(const QString &title, QWidget *parent)
     outer->addLayout(this->content_, 1);
 }
 
-void vuprs::client::PanelCard::setTitle(const QString &title)
+void beamedge::client::PanelCard::setTitle(const QString &title)
 {
     this->titleLabel_->setText(title);
 }
 
-void vuprs::client::PanelCard::setHelpText(const QString &text)
+void beamedge::client::PanelCard::setHelpText(const QString &text)
 {
     this->helpButton_->setToolTip(text);
     this->helpButton_->setVisible(!text.isEmpty());

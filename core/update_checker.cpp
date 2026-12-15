@@ -7,21 +7,21 @@
 #include <QNetworkRequest>
 #include <QUrl>
 
-vuprs::client::UpdateChecker::UpdateChecker(QObject *parent)
+beamedge::client::UpdateChecker::UpdateChecker(QObject *parent)
     : QObject(parent),
       manager_(new QNetworkAccessManager(this))
 {
 }
 
-void vuprs::client::UpdateChecker::checkLatest()
+void beamedge::client::UpdateChecker::checkLatest()
 {
     if (this->checking_)
         return;
     this->checking_ = true;
 
     QNetworkRequest request(QUrl(
-        QStringLiteral("https://api.github.com/repos/ShixuanLiu9527/vuprs-client/releases/latest")));
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("VUPRS-Client"));
+        QStringLiteral("https://api.github.com/repos/ShixuanLiu9527/beamedge-client/releases/latest")));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("BeamEdge-Client"));
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     request.setTransferTimeout(8000);
@@ -32,7 +32,7 @@ void vuprs::client::UpdateChecker::checkLatest()
             { this->handleReply(reply); });
 }
 
-void vuprs::client::UpdateChecker::handleReply(QNetworkReply *reply)
+void beamedge::client::UpdateChecker::handleReply(QNetworkReply *reply)
 {
     this->checking_ = false;
     const QByteArray body = reply->readAll();

@@ -1,13 +1,13 @@
-#ifndef VUPRS_CLIENT_FILE_LOGGER_H
-#define VUPRS_CLIENT_FILE_LOGGER_H
+#ifndef BEAMEDGE_CLIENT_FILE_LOGGER_H
+#define BEAMEDGE_CLIENT_FILE_LOGGER_H
 
 #include <QString>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
-        /** Per-user log file, e.g. %LOCALAPPDATA%/VUPRS/VUPRS Client/logs/client.log. */
+        /** Per-user log file, e.g. %LOCALAPPDATA%/BeamEdge/BeamEdge Client/logs/client.log. */
         QString logFilePath();
 
         /**

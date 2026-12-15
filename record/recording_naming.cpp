@@ -4,7 +4,7 @@
 #include <QDir>
 #include <QStringList>
 
-QString vuprs::client::makeTaskId(qint64 unixSeconds)
+QString beamedge::client::makeTaskId(qint64 unixSeconds)
 {
     const qint64 value = unixSeconds % 10000;
     return QString::number(value).rightJustified(4, QLatin1Char('0'));
@@ -34,22 +34,22 @@ namespace
     }
 }
 
-int vuprs::client::nextRecordingIndex(const QString &directory, const QString &taskId, int minimumIndex)
+int beamedge::client::nextRecordingIndex(const QString &directory, const QString &taskId, int minimumIndex)
 {
     return nextIndexForPrefix(directory, QStringLiteral("task%1_id").arg(taskId), minimumIndex);
 }
 
-QString vuprs::client::recordingFilePath(const QString &directory, const QString &taskId, int index)
+QString beamedge::client::recordingFilePath(const QString &directory, const QString &taskId, int index)
 {
-    return QDir(directory).filePath(QStringLiteral("task%1_id%2.vbf").arg(taskId).arg(index));
+    return QDir(directory).filePath(QStringLiteral("task%1_id%2.ebf").arg(taskId).arg(index));
 }
 
-int vuprs::client::nextScanRecordingIndex(const QString &directory, const QString &taskId, int minimumIndex)
+int beamedge::client::nextScanRecordingIndex(const QString &directory, const QString &taskId, int minimumIndex)
 {
     return nextIndexForPrefix(directory, QStringLiteral("task%1_scan").arg(taskId), minimumIndex);
 }
 
-QString vuprs::client::scanRecordingFilePath(const QString &directory, const QString &taskId, int index)
+QString beamedge::client::scanRecordingFilePath(const QString &directory, const QString &taskId, int index)
 {
-    return QDir(directory).filePath(QStringLiteral("task%1_scan%2.vscn").arg(taskId).arg(index));
+    return QDir(directory).filePath(QStringLiteral("task%1_scan%2.escn").arg(taskId).arg(index));
 }

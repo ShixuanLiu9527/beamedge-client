@@ -1,11 +1,11 @@
-#ifndef VUPRS_CLIENT_TOGGLE_SWITCH_H
-#define VUPRS_CLIENT_TOGGLE_SWITCH_H
+#ifndef BEAMEDGE_CLIENT_TOGGLE_SWITCH_H
+#define BEAMEDGE_CLIENT_TOGGLE_SWITCH_H
 
 #include <QAbstractButton>
 #include <QPropertyAnimation>
 #include <QRectF>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

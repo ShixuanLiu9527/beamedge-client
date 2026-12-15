@@ -1,9 +1,9 @@
-#ifndef VUPRS_CLIENT_PARAMETER_LIMITS_H
-#define VUPRS_CLIENT_PARAMETER_LIMITS_H
+#ifndef BEAMEDGE_CLIENT_PARAMETER_LIMITS_H
+#define BEAMEDGE_CLIENT_PARAMETER_LIMITS_H
 
 #include <QJsonObject>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

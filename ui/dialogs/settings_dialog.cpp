@@ -76,14 +76,14 @@ namespace
     }
 }
 
-vuprs::client::SettingsDialog::SettingsDialog(const AppConfig &config,
+beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                                               const AlgorithmValues &algorithm,
                                               const ServerLimits &limits,
                                               QWidget *parent)
     : QDialog(parent), config_(config), algorithmValues_(algorithm), serverLimits_(limits)
 {
     this->setWindowTitle(I18N("软件设置"));
-    this->setWindowIcon(vuprs::client::makeSvgIcon(
+    this->setWindowIcon(beamedge::client::makeSvgIcon(
         QStringLiteral(":/icons/action/gear.svg"), QColor(63, 111, 168), 24));
     this->setObjectName(QStringLiteral("settingsDialog"));
     this->setMinimumWidth(520);
@@ -163,7 +163,7 @@ vuprs::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         this->recordingBitDepthCombo_->findData(this->config_.recordingBitDepth);
     this->recordingBitDepthCombo_->setCurrentIndex(bit_depth_index >= 0 ? bit_depth_index : 0);
     this->recordingDirectoryEdit_->setToolTip(
-        I18N("录制文件保存目录. 每次录制会在此新建 task<任务ID>_id<序号>.vbf."));
+        I18N("录制文件保存目录. 每次录制会在此新建 task<任务ID>_id<序号>.ebf."));
     recording_form->addRow(I18N("录制目录"), directory_layout);
     recording_form->addRow(I18N("录制位深"), this->recordingBitDepthCombo_);
     SetFieldToolTip(recording_form, this->recordingBitDepthCombo_,
@@ -284,13 +284,13 @@ vuprs::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     developer_panel->contentLayout()->addLayout(developer_form);
     auto *mock_button = new QPushButton(I18N("本地 Mock"));
     mock_button->setProperty("accent", true);
-    mock_button->setIcon(vuprs::client::makeSvgIcon(
+    mock_button->setIcon(beamedge::client::makeSvgIcon(
         QStringLiteral(":/icons/action/mock.svg"), QColor(255, 255, 255), 16));
     mock_button->setIconSize(QSize(16, 16));
     mock_button->setToolTip(I18N("连接本地 mock 127.0.0.1:18080, 用于无板卡联调."));
     developer_form->addRow(I18N("本地联调"), mock_button);
     developer_form->addRow(MakeHint(
-        I18N("本地 Mock 连接 127.0.0.1:18080. 需要先启动 vuprs mock 服务.")));
+        I18N("本地 Mock 连接 127.0.0.1:18080. 需要先启动 beamedge mock 服务.")));
     developer_layout->addWidget(developer_panel);
     developer_layout->addStretch(1);
 
@@ -347,7 +347,7 @@ vuprs::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                 {
                     QSettings().setValue(QStringLiteral("ui/theme"), theme);
                     qApp->setStyleSheet(
-                        vuprs::client::appStyleSheet(checked));
+                        beamedge::client::appStyleSheet(checked));
                 }
             });
     software_layout->addWidget(interface_panel);
@@ -393,7 +393,7 @@ vuprs::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         connect(edit, &QLineEdit::textEdited, this, &SettingsDialog::markDirty);
 }
 
-void vuprs::client::SettingsDialog::browseRecordingDirectory()
+void beamedge::client::SettingsDialog::browseRecordingDirectory()
 {
     const QString directory = QFileDialog::getExistingDirectory(
         this, I18N("选择录制目录"), this->recordingDirectoryEdit_->text());
@@ -401,7 +401,7 @@ void vuprs::client::SettingsDialog::browseRecordingDirectory()
         this->recordingDirectoryEdit_->setText(directory);
 }
 
-vuprs::client::AlgorithmValues vuprs::client::SettingsDialog::currentAlgorithmValues() const
+beamedge::client::AlgorithmValues beamedge::client::SettingsDialog::currentAlgorithmValues() const
 {
     AlgorithmValues values;
     values.samplingFrequency = this->samplingFrequencySpin_->value();
@@ -413,7 +413,7 @@ vuprs::client::AlgorithmValues vuprs::client::SettingsDialog::currentAlgorithmVa
     return values;
 }
 
-void vuprs::client::SettingsDialog::setAlgorithmValues(const AlgorithmValues &values)
+void beamedge::client::SettingsDialog::setAlgorithmValues(const AlgorithmValues &values)
 {
     const auto set_value = [](QDoubleSpinBox *spin, double value)
     {
@@ -435,25 +435,25 @@ void vuprs::client::SettingsDialog::setAlgorithmValues(const AlgorithmValues &va
     this->markDirty();
 }
 
-void vuprs::client::SettingsDialog::setAlgorithmStatus(const QString &text)
+void beamedge::client::SettingsDialog::setAlgorithmStatus(const QString &text)
 {
     if (this->algorithmStatusLabel_ != nullptr)
         this->algorithmStatusLabel_->setText(text);
 }
 
-void vuprs::client::SettingsDialog::setCurrentTab(int index)
+void beamedge::client::SettingsDialog::setCurrentTab(int index)
 {
     if (this->tabs_ != nullptr)
         this->tabs_->setCurrentIndex(index);
 }
 
-void vuprs::client::SettingsDialog::accept()
+void beamedge::client::SettingsDialog::accept()
 {
     if (this->applyChanges())
         QDialog::accept();
 }
 
-bool vuprs::client::SettingsDialog::applyChanges()
+bool beamedge::client::SettingsDialog::applyChanges()
 {
     const QString host = this->hostEdit_->text().trimmed();
     const QString directory = QDir::cleanPath(this->recordingDirectoryEdit_->text().trimmed());
@@ -512,7 +512,7 @@ bool vuprs::client::SettingsDialog::applyChanges()
                                   : QStringLiteral("light");
         if (theme != QSettings().value(QStringLiteral("ui/theme"), QStringLiteral("dark")).toString())
         {
-            qApp->setStyleSheet(vuprs::client::appStyleSheet(theme == QStringLiteral("dark")));
+            qApp->setStyleSheet(beamedge::client::appStyleSheet(theme == QStringLiteral("dark")));
             QSettings().setValue(QStringLiteral("ui/theme"), theme);
         }
     }
@@ -521,7 +521,7 @@ bool vuprs::client::SettingsDialog::applyChanges()
     return true;
 }
 
-void vuprs::client::SettingsDialog::setServerReady(bool ready)
+void beamedge::client::SettingsDialog::setServerReady(bool ready)
 {
     const bool was_ready = this->serverReady_;
     this->serverReady_ = ready;
@@ -542,13 +542,13 @@ void vuprs::client::SettingsDialog::setServerReady(bool ready)
     }
 }
 
-void vuprs::client::SettingsDialog::setApplyButtonText(const QString &text)
+void beamedge::client::SettingsDialog::setApplyButtonText(const QString &text)
 {
     if (this->applyButton_ != nullptr)
         this->applyButton_->setText(text);
 }
 
-void vuprs::client::SettingsDialog::setApplyPending()
+void beamedge::client::SettingsDialog::setApplyPending()
 {
     this->applying_ = true;
     this->dirtyWhileApplying_ = false;
@@ -557,7 +557,7 @@ void vuprs::client::SettingsDialog::setApplyPending()
         this->applyButton_->setEnabled(false);
 }
 
-void vuprs::client::SettingsDialog::setApplySuccess()
+void beamedge::client::SettingsDialog::setApplySuccess()
 {
     this->applying_ = false;
     if (this->dirtyWhileApplying_)
@@ -573,7 +573,7 @@ void vuprs::client::SettingsDialog::setApplySuccess()
         this->applyButton_->setEnabled(true);
 }
 
-void vuprs::client::SettingsDialog::setApplyFailure(const QString &message)
+void beamedge::client::SettingsDialog::setApplyFailure(const QString &message)
 {
     this->applying_ = false;
     this->dirtyWhileApplying_ = false;
@@ -584,7 +584,7 @@ void vuprs::client::SettingsDialog::setApplyFailure(const QString &message)
         this->setAlgorithmStatus(message);
 }
 
-void vuprs::client::SettingsDialog::markDirty()
+void beamedge::client::SettingsDialog::markDirty()
 {
     if (this->applying_)
     {

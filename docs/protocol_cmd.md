@@ -1,4 +1,4 @@
-# VUPRS Network Communication Protocol
+# BeamEdge Network Communication Protocol
 
 [← Back to home](../README.md)
 
@@ -22,7 +22,7 @@
 
 | Offset | Size | Field | Description |
 | ---: | ---: | :--- | :--- |
-| 0 | 4 | `magic` | Bytes `"VUPR"` |
+| 0 | 4 | `magic` | Bytes `"BEAM"` |
 | 4 | 2 | `version` | `1` |
 | 6 | 2 | `type` | Message type |
 | 8 | 4 | `flags` | Reserved, currently 0 |
@@ -216,11 +216,11 @@ core/fibonacci.h/.cpp          Hemisphere Fibonacci grid consistent with the ser
 core/waveform_buffer.h/.cpp    Waveform ring buffer
 net/control_client.h/.cpp      QTcpSocket, command queue, data reception
 core/app_config.h/.cpp         AppData configuration read/save
-record/vbf_format.h/.cpp       .vbf file header/record/footer
-record/vbf_reader.h/.cpp       .vbf sequential reading, playback and CSV export
-record/vbf_csv.h/.cpp          .vbf to CSV
-record/scan_format.h/.cpp      .vscn scan power header/record/footer
-record/scan_reader.h/.cpp      .vscn sequential reading
+record/vbf_format.h/.cpp       .ebf file header/record/footer
+record/vbf_reader.h/.cpp       .ebf sequential reading, playback and CSV export
+record/vbf_csv.h/.cpp          .ebf to CSV
+record/scan_format.h/.cpp      .escn scan power header/record/footer
+record/scan_reader.h/.cpp      .escn sequential reading
 record/scan_csv.h/.cpp         scan frame to alt/az/power CSV
 record/scan_recording_writer.h/.cpp Scan recording thread
 record/recording_naming.h/.cpp Task ID and recording file naming
@@ -241,7 +241,7 @@ tests/client_tests.cpp         Unit tests
 
 See [README.md](../README.md) in the repository root for environment dependencies and script arguments; see [usage.md](usage.md) for usage.
 
-Without a board, use `vuprs_mock_server` from the server repository (default `18080`) for debugging; click `Local Mock` in the client to connect automatically.
+Without a board, use `beamedge_mock_server` from the server repository (default `18080`) for debugging; click `Local Mock` in the client to connect automatically.
 
 ---
 

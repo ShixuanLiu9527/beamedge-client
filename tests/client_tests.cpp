@@ -50,15 +50,15 @@ namespace
             bytes[offset + i] = static_cast<char>((value >> (8 * i)) & 0xFF);
     }
 
-    QByteArray MakeFrame(vuprs::client::MessageType type,
+    QByteArray MakeFrame(beamedge::client::MessageType type,
                          quint32 requestId,
                          quint64 sequence,
                          quint64 timestampNs,
                          const QByteArray &payload)
     {
         QByteArray frame(40 + payload.size(), Qt::Uninitialized);
-        std::memcpy(frame.data(), "VUPR", 4);
-        PutU16(frame, 4, vuprs::client::PROTOCOL_VERSION);
+        std::memcpy(frame.data(), "BEAM", 4);
+        PutU16(frame, 4, beamedge::client::PROTOCOL_VERSION);
         PutU16(frame, 6, static_cast<quint16>(type));
         PutU32(frame, 8, 0);
         PutU32(frame, 12, static_cast<quint32>(payload.size()));
@@ -114,7 +114,7 @@ class ClientCoreTest : public QObject
 private slots:
     void controlRequestAndParser()
     {
-        const QByteArray frame = vuprs::client::encodeControlRequest(42, QStringLiteral("ack"), QJsonObject());
+        const QByteArray frame = beamedge::client::encodeControlRequest(42, QStringLiteral("ack"), QJsonObject());
         QCOMPARE(frame.size(), 40 + QJsonDocument(QJsonObject{{"cmd", "ack"}, {"params", QJsonObject()}}).toJson(QJsonDocument::Compact).size());
 
         int frame_count = 0;
@@ -122,8 +122,8 @@ private slots:
         quint32 request_id = 0;
         QByteArray payload;
         QString parser_error;
-        vuprs::client::FrameParser parser(
-            [&](const vuprs::client::FrameHeader &header, const QByteArray &data)
+        beamedge::client::FrameParser parser(
+            [&](const beamedge::client::FrameHeader &header, const QByteArray &data)
             {
                 ++frame_count;
                 type = static_cast<quint16>(header.type);
@@ -139,7 +139,7 @@ private slots:
         QCOMPARE(frame_count, 0);
         parser.append(frame.mid(18));
         QCOMPARE(frame_count, 1);
-        QCOMPARE(type, static_cast<quint16>(vuprs::client::MessageType::ControlRequest));
+        QCOMPARE(type, static_cast<quint16>(beamedge::client::MessageType::ControlRequest));
         QCOMPARE(request_id, 42u);
         QVERIFY(parser_error.isEmpty());
         const QJsonObject request = QJsonDocument::fromJson(payload).object();
@@ -149,12 +149,12 @@ private slots:
     void controlResponse()
     {
         const QByteArray json = R"({"ok":true,"cmd":"start","error":0,"info":"","params":{}})";
-        const QByteArray frame = MakeFrame(vuprs::client::MessageType::ControlResponse, 17, 0, 0, json);
-        vuprs::client::FrameHeader header;
+        const QByteArray frame = MakeFrame(beamedge::client::MessageType::ControlResponse, 17, 0, 0, json);
+        beamedge::client::FrameHeader header;
         QString error;
-        QVERIFY(vuprs::client::decodeFrameHeader(frame.left(40), &header, &error));
-        vuprs::client::ControlResponse response;
-        QVERIFY(vuprs::client::parseControlResponse(header, frame.mid(40), &response, &error));
+        QVERIFY(beamedge::client::decodeFrameHeader(frame.left(40), &header, &error));
+        beamedge::client::ControlResponse response;
+        QVERIFY(beamedge::client::parseControlResponse(header, frame.mid(40), &response, &error));
         QCOMPARE(response.requestId, 17u);
         QCOMPARE(response.cmd, QStringLiteral("start"));
         QVERIFY(response.ok);
@@ -165,12 +165,12 @@ private slots:
     {
         const QVector<qint32> samples = {0x00010000, -65536, 0, 131072};
         const QByteArray payload = MakeBfPayload(10000000, samples);
-        const QByteArray frame = MakeFrame(vuprs::client::MessageType::BfData, 0, 7, 123456789, payload);
-        vuprs::client::FrameHeader header;
+        const QByteArray frame = MakeFrame(beamedge::client::MessageType::BfData, 0, 7, 123456789, payload);
+        beamedge::client::FrameHeader header;
         QString error;
-        QVERIFY(vuprs::client::decodeFrameHeader(frame.left(40), &header, &error));
-        vuprs::client::BeamFrame beam;
-        QVERIFY(vuprs::client::parseBfFrame(header, frame.mid(40), &beam, &error));
+        QVERIFY(beamedge::client::decodeFrameHeader(frame.left(40), &header, &error));
+        beamedge::client::BeamFrame beam;
+        QVERIFY(beamedge::client::parseBfFrame(header, frame.mid(40), &beam, &error));
         QCOMPARE(beam.sequence, 7u);
         QCOMPARE(beam.sampleRateMilliHz, 10000000u);
         QCOMPARE(beam.samples.size(), 4);
@@ -181,10 +181,10 @@ private slots:
 
         const QVector<quint16> values = {0, 32768, 65535};
         const QByteArray scan_payload = MakeScanPayload(70, values);
-        const QByteArray scan_frame = MakeFrame(vuprs::client::MessageType::ScanData, 0, 8, 123, scan_payload);
-        QVERIFY(vuprs::client::decodeFrameHeader(scan_frame.left(40), &header, &error));
-        vuprs::client::ScanFrame scan;
-        QVERIFY(vuprs::client::parseScanFrame(header, scan_frame.mid(40), &scan, &error));
+        const QByteArray scan_frame = MakeFrame(beamedge::client::MessageType::ScanData, 0, 8, 123, scan_payload);
+        QVERIFY(beamedge::client::decodeFrameHeader(scan_frame.left(40), &header, &error));
+        beamedge::client::ScanFrame scan;
+        QVERIFY(beamedge::client::parseScanFrame(header, scan_frame.mid(40), &scan, &error));
         QCOMPARE(scan.pointsHalf, 70u);
         QCOMPARE(scan.dataPoints, 3u);
         QCOMPARE(scan.altMinDeg, 15.0);
@@ -192,11 +192,11 @@ private slots:
 
         const QVector<qint32> tensor = {1, -2, 3, 4};
         const QByteArray inference_payload = MakeInferencePayload(tensor);
-        const QByteArray inference_frame = MakeFrame(vuprs::client::MessageType::InferenceData,
+        const QByteArray inference_frame = MakeFrame(beamedge::client::MessageType::InferenceData,
                                                      0, 9, 456, inference_payload);
-        QVERIFY(vuprs::client::decodeFrameHeader(inference_frame.left(40), &header, &error));
-        vuprs::client::InferenceFrame inference;
-        QVERIFY(vuprs::client::parseInferenceFrame(header, inference_frame.mid(40), &inference, &error));
+        QVERIFY(beamedge::client::decodeFrameHeader(inference_frame.left(40), &header, &error));
+        beamedge::client::InferenceFrame inference;
+        QVERIFY(beamedge::client::parseInferenceFrame(header, inference_frame.mid(40), &inference, &error));
         QCOMPARE(inference.sequence, 9u);
         QCOMPARE(inference.values, tensor);
         QVERIFY2(error.isEmpty(), qPrintable(error));
@@ -216,7 +216,7 @@ private slots:
             {"inference_enabled", "1"},
             {"max_scan_points", "10000"},
             {"max_wave_velocity", "8000.0"}};
-        const auto limits = vuprs::client::parseServerLimits(json);
+        const auto limits = beamedge::client::parseServerLimits(json);
         QVERIFY(limits.fromServer);
         QCOMPARE(limits.fftPoints, 512);
         QCOMPARE(limits.dmaBufferPoints, 8192);
@@ -224,14 +224,14 @@ private slots:
         QCOMPARE(limits.maxWaveVelocity, 8000.0);
         QVERIFY(limits.inferenceEnabled);
 
-        const auto at_10k = vuprs::client::computeParameterMetrics(
+        const auto at_10k = beamedge::client::computeParameterMetrics(
             limits, 10000.0, 500.0, 3000.0, 200.0, 256, 512);
         QVERIFY(std::abs(at_10k.frequencyResolutionHz - 19.53125) < 1e-9);
         QCOMPARE(at_10k.bandBinCount, 128);
         QVERIFY(std::abs(at_10k.snapshotTimeSeconds - 10.24) < 1e-9);
         QVERIFY(std::abs(at_10k.blockPeriodSeconds - 0.8192) < 1e-9);
 
-        const auto at_100k = vuprs::client::computeParameterMetrics(
+        const auto at_100k = beamedge::client::computeParameterMetrics(
             limits, 100000.0, 500.0, 3000.0, 200.0, 256, 512);
         QVERIFY(std::abs(at_100k.frequencyResolutionHz - 195.3125) < 1e-9);
         QCOMPARE(at_100k.bandBinCount, 13);
@@ -244,11 +244,11 @@ private slots:
 
         auto short_dma = limits;
         short_dma.dmaBufferPoints = 1024;
-        const auto short_metrics = vuprs::client::computeParameterMetrics(
+        const auto short_metrics = beamedge::client::computeParameterMetrics(
             short_dma, 100000.0, 500.0, 3000.0, 200.0, 256, 512);
         QVERIFY(short_metrics.inferenceBufferTooShort);
 
-        const auto defaults = vuprs::client::parseServerLimits(QJsonObject());
+        const auto defaults = beamedge::client::parseServerLimits(QJsonObject());
         QVERIFY(!defaults.fromServer);
         QCOMPARE(defaults.fftPoints, 512);
         QCOMPARE(defaults.minSamplingFrequencyHz, 10.0);
@@ -257,35 +257,35 @@ private slots:
     void inferenceNormalization()
     {
         const QVector<qint32> values = {-1, 0, 1};
-        const QVector<double> percent = vuprs::client::normalizeInferencePercent(values);
+        const QVector<double> percent = beamedge::client::normalizeInferencePercent(values);
         QCOMPARE(percent.size(), 3);
         QVERIFY(std::abs(percent.at(0) - 0.0) < 1e-9);
         QVERIFY(std::abs(percent.at(1) - 50.0) < 1e-9);
         QVERIFY(std::abs(percent.at(2) - 100.0) < 1e-9);
-        QCOMPARE(vuprs::client::inferenceArgMax(values), 2);
+        QCOMPARE(beamedge::client::inferenceArgMax(values), 2);
 
-        const QVector<double> flat = vuprs::client::normalizeInferencePercent({5, 5});
+        const QVector<double> flat = beamedge::client::normalizeInferencePercent({5, 5});
         QCOMPARE(flat, QVector<double>({0.0, 0.0}));
 
-        const QVector<double> single = vuprs::client::normalizeInferencePercent({5});
+        const QVector<double> single = beamedge::client::normalizeInferencePercent({5});
         QCOMPARE(single, QVector<double>({100.0}));
-        QCOMPARE(vuprs::client::inferenceArgMax({}), -1);
-        QVERIFY(std::abs(vuprs::client::inferenceQ31ToDouble(0x40000000) - 0.5) < 1e-9);
+        QCOMPARE(beamedge::client::inferenceArgMax({}), -1);
+        QVERIFY(std::abs(beamedge::client::inferenceQ31ToDouble(0x40000000) - 0.5) < 1e-9);
     }
 
     void fibonacciGridCounts()
     {
-        QCOMPARE(vuprs::client::fibonacciGrid(100, 15.0).size(), 75);
-        QCOMPARE(vuprs::client::fibonacciGrid(70, 15.0).size(), 53);
-        QCOMPARE(vuprs::client::fibonacciGrid(100, 0.0).size(), 101);
+        QCOMPARE(beamedge::client::fibonacciGrid(100, 15.0).size(), 75);
+        QCOMPARE(beamedge::client::fibonacciGrid(70, 15.0).size(), 53);
+        QCOMPARE(beamedge::client::fibonacciGrid(100, 0.0).size(), 101);
     }
 
     void waveformRing()
     {
-        vuprs::client::WaveformBuffer buffer;
+        beamedge::client::WaveformBuffer buffer;
         buffer.configure(1000.0, 1);
         QCOMPARE(buffer.capacity(), 1024);
-        vuprs::client::BeamFrame frame;
+        beamedge::client::BeamFrame frame;
         frame.sampleRateMilliHz = 1000000;
         frame.samples.resize(1500);
         for (int i = 0; i < frame.samples.size(); i++)
@@ -301,11 +301,11 @@ private slots:
         QVERIFY(buffer.sampleAt(1499, &value));
         QCOMPARE(value, static_cast<float>(1499) / 65536.0f);
 
-        vuprs::client::WaveformBuffer playback;
+        beamedge::client::WaveformBuffer playback;
         QVERIFY(playback.configureSamples(10000.0, 4096));
         QCOMPARE(playback.capacity(), 4096);
         QCOMPARE(playback.sampleRateHz(), 10000.0);
-        vuprs::client::BeamFrame playback_frame;
+        beamedge::client::BeamFrame playback_frame;
         playback_frame.sampleRateMilliHz = 10000000;
         playback_frame.samples = {32768};
         QVERIFY(playback.append(playback_frame));
@@ -320,11 +320,11 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString path = dir.filePath(QStringLiteral("test"));
-        vuprs::client::RecordingWriter writer;
+        beamedge::client::RecordingWriter writer;
         QJsonObject metadata;
         metadata["sample_rate_millihz"] = 10000000;
         QVERIFY2(writer.start(path, metadata, 8), qPrintable(writer.lastError()));
-        vuprs::client::BeamFrame frame;
+        beamedge::client::BeamFrame frame;
         frame.sequence = 1;
         frame.timestampNs = 111;
         frame.sampleRateMilliHz = 10000000;
@@ -338,29 +338,29 @@ private slots:
         QVERIFY(!writer.isRunning());
         QVERIFY2(writer.lastError().isEmpty(), qPrintable(writer.lastError()));
         QCOMPARE(writer.framesWritten(), quint64(2));
-        const QString file_path = path + QStringLiteral(".vbf");
+        const QString file_path = path + QStringLiteral(".ebf");
         QVERIFY(QFile::exists(file_path));
         QFile file(file_path);
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray all = file.readAll();
         QVERIFY(all.size() > 8);
-        QCOMPARE(all.left(8), QByteArray("VUPRSBF1"));
-        QCOMPARE(static_cast<quint8>(all.at(all.size() - vuprs::client::VBF_FOOTER_SIZE)),
-                 vuprs::client::VBF_RECORD_END);
+        QCOMPARE(all.left(8), QByteArray("BEAMBF01"));
+        QCOMPARE(static_cast<quint8>(all.at(all.size() - beamedge::client::VBF_FOOTER_SIZE)),
+                 beamedge::client::VBF_RECORD_END);
 
-        vuprs::client::VbfReader reader;
+        beamedge::client::VbfReader reader;
         QString error;
         QVERIFY2(reader.open(file_path, &error), qPrintable(error));
         QCOMPARE(reader.version(), quint16(1));
         QCOMPARE(reader.bitsPerSample(), 16);
-        vuprs::client::BeamFrame read_frame;
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::VbfReader::Result::Frame);
+        beamedge::client::BeamFrame read_frame;
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::Frame);
         QCOMPARE(read_frame.samples.size(), 3);
         QVERIFY(std::abs(read_frame.samples.at(0) - 65534) <= 2);
         QVERIFY(std::abs(read_frame.samples.at(1) + 65534) <= 2);
         QCOMPARE(read_frame.samples.at(2), 0);
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::VbfReader::Result::Frame);
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::VbfReader::Result::End);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::Frame);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::End);
         QVERIFY(reader.statistics().hasQuantizationStats);
         QCOMPARE(reader.statistics().bitsPerSample, 16);
         QCOMPARE(reader.statistics().minSample, -65536);
@@ -370,50 +370,50 @@ private slots:
 
     void hostValidation()
     {
-        QVERIFY(vuprs::client::isValidHost(QStringLiteral("192.168.50.10")));
-        QVERIFY(vuprs::client::isValidHost(QStringLiteral("localhost")));
-        QVERIFY(vuprs::client::isValidHost(QStringLiteral("board.local")));
-        QVERIFY(vuprs::client::isValidHost(QStringLiteral("::1")));
-        QVERIFY(!vuprs::client::isValidHost(QString()));
-        QVERIFY(!vuprs::client::isValidHost(QStringLiteral("http://x")));
-        QVERIFY(!vuprs::client::isValidHost(QStringLiteral("bad host")));
-        QVERIFY(!vuprs::client::isValidHost(QStringLiteral("bad_host")));
-        QVERIFY(!vuprs::client::isValidHost(QStringLiteral("-bad.example")));
-        QVERIFY(!vuprs::client::isValidHost(QStringLiteral("bad-.example")));
-        QVERIFY(!vuprs::client::isValidHost(QStringLiteral("192.168.50.10:8080")));
+        QVERIFY(beamedge::client::isValidHost(QStringLiteral("192.168.50.10")));
+        QVERIFY(beamedge::client::isValidHost(QStringLiteral("localhost")));
+        QVERIFY(beamedge::client::isValidHost(QStringLiteral("board.local")));
+        QVERIFY(beamedge::client::isValidHost(QStringLiteral("::1")));
+        QVERIFY(!beamedge::client::isValidHost(QString()));
+        QVERIFY(!beamedge::client::isValidHost(QStringLiteral("http://x")));
+        QVERIFY(!beamedge::client::isValidHost(QStringLiteral("bad host")));
+        QVERIFY(!beamedge::client::isValidHost(QStringLiteral("bad_host")));
+        QVERIFY(!beamedge::client::isValidHost(QStringLiteral("-bad.example")));
+        QVERIFY(!beamedge::client::isValidHost(QStringLiteral("bad-.example")));
+        QVERIFY(!beamedge::client::isValidHost(QStringLiteral("192.168.50.10:8080")));
     }
 
     void recordingNaming()
     {
-        QCOMPARE(vuprs::client::makeTaskId(1700001234), QStringLiteral("1234"));
-        QCOMPARE(vuprs::client::makeTaskId(1700000000), QStringLiteral("0000"));
+        QCOMPARE(beamedge::client::makeTaskId(1700001234), QStringLiteral("1234"));
+        QCOMPARE(beamedge::client::makeTaskId(1700000000), QStringLiteral("0000"));
 
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        QCOMPARE(vuprs::client::nextRecordingIndex(dir.path(), QStringLiteral("1234")), 1);
-        QCOMPARE(vuprs::client::recordingFilePath(dir.path(), QStringLiteral("1234"), 1),
-                 QDir(dir.path()).filePath(QStringLiteral("task1234_id1.vbf")));
+        QCOMPARE(beamedge::client::nextRecordingIndex(dir.path(), QStringLiteral("1234")), 1);
+        QCOMPARE(beamedge::client::recordingFilePath(dir.path(), QStringLiteral("1234"), 1),
+                 QDir(dir.path()).filePath(QStringLiteral("task1234_id1.ebf")));
 
-        QFile first(dir.filePath(QStringLiteral("task1234_id1.vbf")));
+        QFile first(dir.filePath(QStringLiteral("task1234_id1.ebf")));
         QVERIFY(first.open(QIODevice::WriteOnly));
         first.close();
-        QFile third_part(dir.filePath(QStringLiteral("task1234_id3.vbf.part")));
+        QFile third_part(dir.filePath(QStringLiteral("task1234_id3.ebf.part")));
         QVERIFY(third_part.open(QIODevice::WriteOnly));
         third_part.close();
-        QFile other(dir.filePath(QStringLiteral("task9999_id8.vbf")));
+        QFile other(dir.filePath(QStringLiteral("task9999_id8.ebf")));
         QVERIFY(other.open(QIODevice::WriteOnly));
         other.close();
 
-        QCOMPARE(vuprs::client::nextRecordingIndex(dir.path(), QStringLiteral("1234")), 4);
-        QCOMPARE(vuprs::client::nextRecordingIndex(dir.path(), QStringLiteral("1234"), 10), 10);
+        QCOMPARE(beamedge::client::nextRecordingIndex(dir.path(), QStringLiteral("1234")), 4);
+        QCOMPARE(beamedge::client::nextRecordingIndex(dir.path(), QStringLiteral("1234"), 10), 10);
 
-        QCOMPARE(vuprs::client::nextScanRecordingIndex(dir.path(), QStringLiteral("1234")), 1);
-        QCOMPARE(vuprs::client::scanRecordingFilePath(dir.path(), QStringLiteral("1234"), 1),
-                 QDir(dir.path()).filePath(QStringLiteral("task1234_scan1.vscn")));
-        QFile scan_second(dir.filePath(QStringLiteral("task1234_scan2.vscn.part")));
+        QCOMPARE(beamedge::client::nextScanRecordingIndex(dir.path(), QStringLiteral("1234")), 1);
+        QCOMPARE(beamedge::client::scanRecordingFilePath(dir.path(), QStringLiteral("1234"), 1),
+                 QDir(dir.path()).filePath(QStringLiteral("task1234_scan1.escn")));
+        QFile scan_second(dir.filePath(QStringLiteral("task1234_scan2.escn.part")));
         QVERIFY(scan_second.open(QIODevice::WriteOnly));
         scan_second.close();
-        QCOMPARE(vuprs::client::nextScanRecordingIndex(dir.path(), QStringLiteral("1234")), 3);
+        QCOMPARE(beamedge::client::nextScanRecordingIndex(dir.path(), QStringLiteral("1234")), 3);
     }
 
     void configRoundTrip()
@@ -422,7 +422,7 @@ private slots:
         QVERIFY(dir.isValid());
         const QString path = dir.filePath(QStringLiteral("config/client_config.json"));
 
-        vuprs::client::AppConfig config;
+        beamedge::client::AppConfig config;
         config.host = QStringLiteral("10.1.2.3");
         config.port = 12345;
         config.connectTimeoutMs = 1500;
@@ -437,21 +437,21 @@ private slots:
         config.scanAlgorithm = QStringLiteral("cbf");
 
         QString error;
-        QVERIFY2(vuprs::client::saveAppConfigTo(config, path, &error), qPrintable(error));
+        QVERIFY2(beamedge::client::saveAppConfigTo(config, path, &error), qPrintable(error));
         QVERIFY(QFile::exists(path));
 
         QFile first_config(path);
         QVERIFY(first_config.open(QIODevice::ReadOnly));
         const QByteArray first_json = first_config.readAll();
         first_config.close();
-        QVERIFY2(vuprs::client::saveAppConfigTo(config, path, &error), qPrintable(error));
+        QVERIFY2(beamedge::client::saveAppConfigTo(config, path, &error), qPrintable(error));
         QFile second_config(path);
         QVERIFY(second_config.open(QIODevice::ReadOnly));
         QCOMPARE(second_config.readAll(), first_json);
         second_config.close();
 
         bool created = true;
-        const vuprs::client::AppConfig loaded = vuprs::client::loadAppConfigFrom(path, &created, &error);
+        const beamedge::client::AppConfig loaded = beamedge::client::loadAppConfigFrom(path, &created, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(!created);
         QCOMPARE(loaded.host, config.host);
@@ -466,18 +466,18 @@ private slots:
         QCOMPARE(loaded.scanPointsHalf, 123);
         QCOMPARE(loaded.scanAltMinDeg, 20.5);
         QCOMPARE(loaded.scanAlgorithm, QStringLiteral("cbf"));
-        QCOMPARE(vuprs::client::AppConfig().recordingBitDepth, 16);
-        QCOMPARE(vuprs::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
+        QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
+        QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
 
         const QString new_path = dir.filePath(QStringLiteral("new/sub/client_config.json"));
         bool created_new = false;
-        const vuprs::client::AppConfig created_config =
-            vuprs::client::loadAppConfigFrom(new_path, &created_new, &error);
+        const beamedge::client::AppConfig created_config =
+            beamedge::client::loadAppConfigFrom(new_path, &created_new, &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         QVERIFY(created_new);
         QVERIFY(QFile::exists(new_path));
-        QCOMPARE(created_config.host, vuprs::client::defaultServerHost());
-        QCOMPARE(created_config.port, vuprs::client::defaultServerPort());
+        QCOMPARE(created_config.host, beamedge::client::defaultServerHost());
+        QCOMPARE(created_config.port, beamedge::client::defaultServerPort());
         QVERIFY(created_config.historySeconds >= 5);
         QVERIFY(created_config.defaultWindowSeconds >= 1);
     }
@@ -486,11 +486,11 @@ private slots:
     {
         const int points_half = 100;
         const double alt_min = 15.0;
-        const QVector<vuprs::client::GridPoint> grid =
-            vuprs::client::fibonacciGrid(points_half, alt_min);
+        const QVector<beamedge::client::GridPoint> grid =
+            beamedge::client::fibonacciGrid(points_half, alt_min);
         QCOMPARE(grid.size(), 75);
 
-        vuprs::client::ScanFrame frame;
+        beamedge::client::ScanFrame frame;
         frame.sequence = 7;
         frame.timestampNs = 123456789;
         frame.pointsHalf = static_cast<quint32>(points_half);
@@ -517,9 +517,9 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const QString base_path = dir.filePath(QStringLiteral("scan_test"));
-        const QString final_path = base_path + QStringLiteral(".vscn");
+        const QString final_path = base_path + QStringLiteral(".escn");
 
-        vuprs::client::ScanRecordingWriter writer;
+        beamedge::client::ScanRecordingWriter writer;
         QJsonObject metadata;
         metadata["server"] = "127.0.0.1:18080";
         QVERIFY2(writer.start(base_path, metadata, 8), qPrintable(writer.lastError()));
@@ -535,11 +535,11 @@ private slots:
         QCOMPARE(writer.framesWritten(), quint64(2));
         QVERIFY(QFile::exists(final_path));
 
-        vuprs::client::ScanReader reader;
+        beamedge::client::ScanReader reader;
         QString error;
         QVERIFY2(reader.open(final_path, &error), qPrintable(error));
-        vuprs::client::ScanFrame read_frame;
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::ScanReader::Result::Frame);
+        beamedge::client::ScanFrame read_frame;
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::ScanReader::Result::Frame);
         QCOMPARE(read_frame.pointsHalf, static_cast<quint32>(points_half));
         QCOMPARE(read_frame.dataPoints, static_cast<quint32>(grid.size()));
         QCOMPARE(read_frame.values.size(), grid.size());
@@ -547,15 +547,15 @@ private slots:
         QCOMPARE(read_frame.minPowerDb, -30.0);
         QCOMPARE(read_frame.maxPowerDb, 12.0);
         QVERIFY(std::abs(read_frame.powerDbAt(grid.size() - 1) - 12.0) < 0.002);
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::ScanReader::Result::Frame);
-        const vuprs::client::ScanFrame saved_frame = read_frame;
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::ScanReader::Result::End);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::ScanReader::Result::Frame);
+        const beamedge::client::ScanFrame saved_frame = read_frame;
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::ScanReader::Result::End);
         QVERIFY(reader.statistics().hasFooter);
         QVERIFY(!reader.statistics().truncated);
         QCOMPARE(reader.statistics().frameCount, quint64(2));
 
         const QString csv_path = dir.filePath(QStringLiteral("scan_test.csv"));
-        QVERIFY2(vuprs::client::exportScanFrameToCsv(saved_frame, csv_path, &error),
+        QVERIFY2(beamedge::client::exportScanFrameToCsv(saved_frame, csv_path, &error),
                  qPrintable(error));
         QFile csv(csv_path);
         QVERIFY(csv.open(QIODevice::ReadOnly));
@@ -578,13 +578,13 @@ private slots:
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString vbf_path = dir.filePath(QStringLiteral("readback.vbf"));
+        const QString vbf_path = dir.filePath(QStringLiteral("readback.ebf"));
 
         QJsonObject metadata;
         metadata["server"] = "127.0.0.1:18080";
         metadata["sample_rate_millihz"] = 10000000;
 
-        vuprs::client::BeamFrame first;
+        beamedge::client::BeamFrame first;
         first.sequence = 4;
         first.timestampNs = 123;
         first.sampleRateMilliHz = 10000000;
@@ -592,7 +592,7 @@ private slots:
         first.inferenceValid = true;
         first.samples = {65536, -65536, 32768};
 
-        vuprs::client::BeamFrame second;
+        beamedge::client::BeamFrame second;
         second.sequence = 5;
         second.timestampNs = 456;
         second.sampleRateMilliHz = 10000000;
@@ -602,19 +602,19 @@ private slots:
 
         QFile file(vbf_path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(vuprs::client::makeVbfFileHeader(metadata, 32));
-        file.write(vuprs::client::makeVbfRecord(first, 32));
-        file.write(vuprs::client::makeVbfRecord(second, 32));
-        file.write(vuprs::client::makeVbfFooter(2, 16, 456));
+        file.write(beamedge::client::makeVbfFileHeader(metadata, 32));
+        file.write(beamedge::client::makeVbfRecord(first, 32));
+        file.write(beamedge::client::makeVbfRecord(second, 32));
+        file.write(beamedge::client::makeVbfFooter(2, 16, 456));
         file.close();
 
-        vuprs::client::VbfReader reader;
+        beamedge::client::VbfReader reader;
         QString error;
         QVERIFY2(reader.open(vbf_path, &error), qPrintable(error));
         QCOMPARE(reader.metadata().value("server").toString(), QStringLiteral("127.0.0.1:18080"));
 
-        vuprs::client::BeamFrame frame;
-        QVERIFY(reader.next(&frame, &error) == vuprs::client::VbfReader::Result::Frame);
+        beamedge::client::BeamFrame frame;
+        QVERIFY(reader.next(&frame, &error) == beamedge::client::VbfReader::Result::Frame);
         QCOMPARE(frame.sequence, 4u);
         QCOMPARE(frame.timestampNs, quint64(123));
         QCOMPARE(frame.samples.size(), 3);
@@ -623,14 +623,14 @@ private slots:
         QCOMPARE(frame.inferenceIdentity, 7);
         QVERIFY(frame.inferenceValid);
 
-        QVERIFY(reader.next(&frame, &error) == vuprs::client::VbfReader::Result::Frame);
+        QVERIFY(reader.next(&frame, &error) == beamedge::client::VbfReader::Result::Frame);
         QCOMPARE(frame.sequence, 5u);
         QCOMPARE(frame.samples.size(), 1);
         QCOMPARE(frame.samples.at(0), 131072);
         QCOMPARE(frame.inferenceIdentity, -1);
         QVERIFY(!frame.inferenceValid);
 
-        QVERIFY(reader.next(&frame, &error) == vuprs::client::VbfReader::Result::End);
+        QVERIFY(reader.next(&frame, &error) == beamedge::client::VbfReader::Result::End);
         QVERIFY(error.isEmpty());
         QCOMPARE(reader.statistics().frameCount, quint64(2));
         QCOMPARE(reader.statistics().sampleCount, quint64(4));
@@ -638,9 +638,9 @@ private slots:
         QVERIFY(!reader.statistics().truncated);
 
         const QString csv_path = dir.filePath(QStringLiteral("readback.csv"));
-        vuprs::client::VbfCsvExportResult result;
-        QVERIFY2(vuprs::client::exportVbfToCsv(vbf_path, csv_path, &error,
-                                               vuprs::client::VbfCsvProgress(), &result),
+        beamedge::client::VbfCsvExportResult result;
+        QVERIFY2(beamedge::client::exportVbfToCsv(vbf_path, csv_path, &error,
+                                               beamedge::client::VbfCsvProgress(), &result),
                  qPrintable(error));
         QCOMPARE(result.frames, quint64(2));
         QCOMPARE(result.rows, quint64(4));
@@ -663,19 +663,19 @@ private slots:
         }
         QCOMPARE(data_lines, 5); /* header + 4 rows */
 
-        const QString partial_path = dir.filePath(QStringLiteral("partial.vbf"));
+        const QString partial_path = dir.filePath(QStringLiteral("partial.ebf"));
         QFile partial(partial_path);
         QVERIFY(partial.open(QIODevice::WriteOnly));
-        partial.write(vuprs::client::makeVbfFileHeader(metadata, 32));
-        partial.write(vuprs::client::makeVbfRecord(first, 32));
-        const QByteArray second_record = vuprs::client::makeVbfRecord(second, 32);
+        partial.write(beamedge::client::makeVbfFileHeader(metadata, 32));
+        partial.write(beamedge::client::makeVbfRecord(first, 32));
+        const QByteArray second_record = beamedge::client::makeVbfRecord(second, 32);
         partial.write(second_record.left(10));
         partial.close();
 
-        vuprs::client::VbfReader partial_reader;
+        beamedge::client::VbfReader partial_reader;
         QVERIFY2(partial_reader.open(partial_path, &error), qPrintable(error));
-        QVERIFY(partial_reader.next(&frame, &error) == vuprs::client::VbfReader::Result::Frame);
-        QVERIFY(partial_reader.next(&frame, &error) == vuprs::client::VbfReader::Result::End);
+        QVERIFY(partial_reader.next(&frame, &error) == beamedge::client::VbfReader::Result::Frame);
+        QVERIFY(partial_reader.next(&frame, &error) == beamedge::client::VbfReader::Result::End);
         QVERIFY(partial_reader.statistics().truncated);
         QVERIFY(!partial_reader.statistics().hasFooter);
         QCOMPARE(partial_reader.statistics().frameCount, quint64(1));
@@ -696,17 +696,17 @@ private slots:
                                                   receive_buffer.append(peer->readAll());
                                                   while (true)
                                                   {
-                                                      vuprs::client::FrameHeader header;
+                                                      beamedge::client::FrameHeader header;
                                                       QString error;
                                                       if (receive_buffer.size() < 40 ||
-                                                          !vuprs::client::decodeFrameHeader(receive_buffer.left(40), &header, &error))
+                                                          !beamedge::client::decodeFrameHeader(receive_buffer.left(40), &header, &error))
                                                           return;
                                                       const int total = 40 + static_cast<int>(header.payloadBytes);
                                                       if (receive_buffer.size() < total)
                                                           return;
                                                       const QByteArray payload = receive_buffer.mid(40, static_cast<int>(header.payloadBytes));
                                                       receive_buffer.remove(0, total);
-                                                      if (header.type != vuprs::client::MessageType::ControlRequest)
+                                                      if (header.type != beamedge::client::MessageType::ControlRequest)
                                                           continue;
                                                       const QJsonObject request = QJsonDocument::fromJson(payload).object();
                                                       const QString cmd = request.value("cmd").toString();
@@ -714,24 +714,24 @@ private slots:
                                                                                  {"info", ""}, {"params", QJsonObject()}};
                                                       const QByteArray response_payload =
                                                           QJsonDocument(response).toJson(QJsonDocument::Compact);
-                                                      peer->write(MakeFrame(vuprs::client::MessageType::ControlResponse,
+                                                      peer->write(MakeFrame(beamedge::client::MessageType::ControlResponse,
                                                                             header.requestId, 0, 0, response_payload));
                                                   }
                                               });
                          });
 
-        auto beam_queue = std::make_shared<vuprs::client::FrameQueue<vuprs::client::BeamFrame>>(8);
-        auto scan_queue = std::make_shared<vuprs::client::FrameQueue<vuprs::client::ScanFrame>>(8);
-        auto inference_queue = std::make_shared<vuprs::client::FrameQueue<vuprs::client::InferenceFrame>>(8);
+        auto beam_queue = std::make_shared<beamedge::client::FrameQueue<beamedge::client::BeamFrame>>(8);
+        auto scan_queue = std::make_shared<beamedge::client::FrameQueue<beamedge::client::ScanFrame>>(8);
+        auto inference_queue = std::make_shared<beamedge::client::FrameQueue<beamedge::client::InferenceFrame>>(8);
         QThread thread;
-        auto *client = new vuprs::client::ControlClient(beam_queue, scan_queue, inference_queue, 1000);
+        auto *client = new beamedge::client::ControlClient(beam_queue, scan_queue, inference_queue, 1000);
         client->moveToThread(&thread);
-        QObject::connect(&thread, &QThread::started, client, &vuprs::client::ControlClient::initialize);
-        QSignalSpy responses(client, &vuprs::client::ControlClient::commandFinished);
+        QObject::connect(&thread, &QThread::started, client, &beamedge::client::ControlClient::initialize);
+        QSignalSpy responses(client, &beamedge::client::ControlClient::commandFinished);
         struct ThreadCleanup
         {
             QThread &thread;
-            vuprs::client::ControlClient *client;
+            beamedge::client::ControlClient *client;
             ~ThreadCleanup()
             {
                 if (thread.isRunning() && client != nullptr)
@@ -755,16 +755,16 @@ private slots:
         QCOMPARE(response_args.at(1).toString(), QStringLiteral("ack"));
         QVERIFY(response_args.at(2).toBool());
 
-        vuprs::client::BfDataHeader data;
+        beamedge::client::BfDataHeader data;
         data.sampleRateMilliHz = 10000000;
         data.sampleCount = 2;
         auto samples = std::make_shared<QVector<qint32>>();
         samples->append(65536);
         samples->append(-65536);
         const QByteArray bf_payload = MakeBfPayload(data.sampleRateMilliHz, *samples);
-        peer->write(MakeFrame(vuprs::client::MessageType::BfData, 0, 1, 123, bf_payload));
+        peer->write(MakeFrame(beamedge::client::MessageType::BfData, 0, 1, 123, bf_payload));
         QTRY_VERIFY_WITH_TIMEOUT(beam_queue->size() >= 1, 3000);
-        vuprs::client::BeamFrame received;
+        beamedge::client::BeamFrame received;
         QVERIFY(beam_queue->tryPop(&received));
         QCOMPARE(received.sequence, 1u);
         QCOMPARE(received.samples.size(), 2);
@@ -772,10 +772,10 @@ private slots:
         QVERIFY(!received.inferenceValid);
 
         const QVector<qint32> tensor = {10, 20, 30};
-        peer->write(MakeFrame(vuprs::client::MessageType::InferenceData, 0, 2, 456,
+        peer->write(MakeFrame(beamedge::client::MessageType::InferenceData, 0, 2, 456,
                               MakeInferencePayload(tensor)));
         QTRY_VERIFY_WITH_TIMEOUT(inference_queue->size() >= 1, 3000);
-        vuprs::client::InferenceFrame inference_received;
+        beamedge::client::InferenceFrame inference_received;
         QVERIFY(inference_queue->tryPop(&inference_received));
         QCOMPARE(inference_received.sequence, 2u);
         QCOMPARE(inference_received.values, tensor);
@@ -794,19 +794,19 @@ private slots:
                              /* Accept the TCP connection but never answer heartbeat pings. */
                          });
 
-        auto beam_queue = std::make_shared<vuprs::client::FrameQueue<vuprs::client::BeamFrame>>(8);
-        auto scan_queue = std::make_shared<vuprs::client::FrameQueue<vuprs::client::ScanFrame>>(8);
-        auto inference_queue = std::make_shared<vuprs::client::FrameQueue<vuprs::client::InferenceFrame>>(8);
+        auto beam_queue = std::make_shared<beamedge::client::FrameQueue<beamedge::client::BeamFrame>>(8);
+        auto scan_queue = std::make_shared<beamedge::client::FrameQueue<beamedge::client::ScanFrame>>(8);
+        auto inference_queue = std::make_shared<beamedge::client::FrameQueue<beamedge::client::InferenceFrame>>(8);
         QThread thread;
-        auto *client = new vuprs::client::ControlClient(beam_queue, scan_queue, inference_queue,
+        auto *client = new beamedge::client::ControlClient(beam_queue, scan_queue, inference_queue,
                                                         1000, 200, 500);
         client->moveToThread(&thread);
-        QObject::connect(&thread, &QThread::started, client, &vuprs::client::ControlClient::initialize);
-        QSignalSpy changes(client, &vuprs::client::ControlClient::connectionChanged);
+        QObject::connect(&thread, &QThread::started, client, &beamedge::client::ControlClient::initialize);
+        QSignalSpy changes(client, &beamedge::client::ControlClient::connectionChanged);
         struct ThreadCleanup
         {
             QThread &thread;
-            vuprs::client::ControlClient *client;
+            beamedge::client::ControlClient *client;
             ~ThreadCleanup()
             {
                 if (thread.isRunning() && client != nullptr)
@@ -837,7 +837,7 @@ private slots:
 
     void vbfWriteFormat()
     {
-        vuprs::client::BeamFrame frame;
+        beamedge::client::BeamFrame frame;
         frame.sequence = 3;
         frame.timestampNs = 123456789;
         frame.sampleRateMilliHz = 10000000;
@@ -847,51 +847,51 @@ private slots:
 
         QJsonObject metadata;
         metadata["server"] = "127.0.0.1:18080";
-        const QByteArray header16 = vuprs::client::makeVbfFileHeader(metadata, 16);
-        QCOMPARE(header16.left(8), QByteArray("VUPRSBF1"));
+        const QByteArray header16 = beamedge::client::makeVbfFileHeader(metadata, 16);
+        QCOMPARE(header16.left(8), QByteArray("BEAMBF01"));
         QCOMPARE(static_cast<quint16>(
                      static_cast<quint8>(header16.at(8)) |
                      (static_cast<quint16>(static_cast<quint8>(header16.at(9))) << 8)),
                  quint16(1));
 
-        vuprs::client::VbfRecordInfo info16;
-        const QByteArray record16 = vuprs::client::makeVbfRecord(frame, 16, &info16);
-        QCOMPARE(record16.size(), vuprs::client::VBF_RECORD_HEADER_SIZE +
+        beamedge::client::VbfRecordInfo info16;
+        const QByteArray record16 = beamedge::client::makeVbfRecord(frame, 16, &info16);
+        QCOMPARE(record16.size(), beamedge::client::VBF_RECORD_HEADER_SIZE +
                                       frame.samples.size() * 2);
-        QCOMPARE(static_cast<quint8>(record16[0]), vuprs::client::VBF_RECORD_BF);
+        QCOMPARE(static_cast<quint8>(record16[0]), beamedge::client::VBF_RECORD_BF);
         QCOMPARE(static_cast<quint8>(record16[1]), quint8(1));
         QCOMPARE(info16.minSample, -65536);
         QCOMPARE(info16.maxSample, 65536);
         QVERIFY(std::abs(info16.scale - 2.0f) < 0.001f);
 
-        vuprs::client::VbfRecordInfo info32;
-        const QByteArray record32 = vuprs::client::makeVbfRecord(frame, 32, &info32);
-        QCOMPARE(record32.size(), vuprs::client::VBF_RECORD_HEADER_SIZE +
+        beamedge::client::VbfRecordInfo info32;
+        const QByteArray record32 = beamedge::client::makeVbfRecord(frame, 32, &info32);
+        QCOMPARE(record32.size(), beamedge::client::VBF_RECORD_HEADER_SIZE +
                                       frame.samples.size() * 4);
         QCOMPARE(info32.minSample, -65536);
         QCOMPARE(info32.maxSample, 65536);
         QCOMPARE(info32.scale, 0.0f);
 
-        const QByteArray footer = vuprs::client::makeVbfFooter(
+        const QByteArray footer = beamedge::client::makeVbfFooter(
             1, 8, 123456789, -65536, 65536, 2.0f);
-        QCOMPARE(footer.size(), vuprs::client::VBF_FOOTER_SIZE);
-        QCOMPARE(static_cast<quint8>(footer[0]), vuprs::client::VBF_RECORD_END);
+        QCOMPARE(footer.size(), beamedge::client::VBF_FOOTER_SIZE);
+        QCOMPARE(static_cast<quint8>(footer[0]), beamedge::client::VBF_RECORD_END);
     }
 
     void vbf16BitRoundTrip()
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString path = dir.filePath(QStringLiteral("quantized.vbf"));
+        const QString path = dir.filePath(QStringLiteral("quantized.ebf"));
 
-        vuprs::client::BeamFrame frame;
+        beamedge::client::BeamFrame frame;
         frame.sequence = 1;
         frame.timestampNs = 1000;
         frame.sampleRateMilliHz = 10000000;
         frame.samples = {0, 1000, -2000, 32767, -32768, 100000, -200000};
 
-        vuprs::client::VbfRecordInfo info;
-        const QByteArray record = vuprs::client::makeVbfRecord(frame, 16, &info);
+        beamedge::client::VbfRecordInfo info;
+        const QByteArray record = beamedge::client::makeVbfRecord(frame, 16, &info);
         QCOMPARE(info.minSample, -200000);
         QCOMPARE(info.maxSample, 100000);
         QVERIFY(info.scale > 0.0f);
@@ -900,13 +900,13 @@ private slots:
         metadata["server"] = "127.0.0.1:18080";
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(vuprs::client::makeVbfFileHeader(metadata, 16));
+        file.write(beamedge::client::makeVbfFileHeader(metadata, 16));
         file.write(record);
-        file.write(vuprs::client::makeVbfFooter(1, record.size() - vuprs::client::VBF_RECORD_HEADER_SIZE,
+        file.write(beamedge::client::makeVbfFooter(1, record.size() - beamedge::client::VBF_RECORD_HEADER_SIZE,
                                                 1000, info.minSample, info.maxSample, info.scale));
         file.close();
 
-        vuprs::client::VbfReader reader;
+        beamedge::client::VbfReader reader;
         QString error;
         QVERIFY2(reader.open(path, &error), qPrintable(error));
         QCOMPARE(reader.version(), quint16(1));
@@ -914,8 +914,8 @@ private slots:
         QCOMPARE(reader.metadata().value("bits_per_sample").toInt(), 16);
         QCOMPARE(reader.metadata().value("sample_format").toString(),
                  QStringLiteral("int16_symmetric"));
-        vuprs::client::BeamFrame read_frame;
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::VbfReader::Result::Frame);
+        beamedge::client::BeamFrame read_frame;
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::Frame);
         QCOMPARE(read_frame.samples.size(), frame.samples.size());
         const double tolerance = static_cast<double>(info.scale) * 0.51;
         for (int i = 0; i < frame.samples.size(); ++i)
@@ -928,7 +928,7 @@ private slots:
                                     .arg(frame.samples.at(i))
                                     .arg(info.scale)));
         }
-        QVERIFY(reader.next(&read_frame, &error) == vuprs::client::VbfReader::Result::End);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::End);
         QVERIFY(reader.statistics().hasFooter);
         QVERIFY(reader.statistics().hasQuantizationStats);
         QCOMPARE(reader.statistics().minSample, -200000);

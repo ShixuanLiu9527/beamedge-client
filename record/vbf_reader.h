@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_VBF_READER_H
-#define VUPRS_CLIENT_VBF_READER_H
+#ifndef BEAMEDGE_CLIENT_VBF_READER_H
+#define BEAMEDGE_CLIENT_VBF_READER_H
 
 #include <QFile>
 #include <QJsonObject>
@@ -7,7 +7,7 @@
 #include "core/beam_frame.h"
 #include "record/vbf_format.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -26,9 +26,9 @@ namespace vuprs
         };
 
         /**
-         * @brief Sequential reader for self-describing .vbf recordings.
+         * @brief Sequential reader for self-describing .ebf recordings.
          *
-         * A truncated final record (for example an unfinished .vbf.part) is treated
+         * A truncated final record (for example an unfinished .ebf.part) is treated
          * as the end of the file; statistics().truncated reports that case.
          */
         class VbfReader

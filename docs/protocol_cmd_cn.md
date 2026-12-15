@@ -1,4 +1,4 @@
-# VUPRS 网络通信协议
+# BeamEdge 网络通信协议
 
 [← 返回项目主页](./README_cn.md)
 
@@ -22,7 +22,7 @@
 
 | 偏移 | 大小 | 字段 | 说明 |
 | ---: | ---: | :--- | :--- |
-| 0 | 4 | `magic` | 字节 `"VUPR"` |
+| 0 | 4 | `magic` | 字节 `"BEAM"` |
 | 4 | 2 | `version` | `1` |
 | 6 | 2 | `type` | 消息类型 |
 | 8 | 4 | `flags` | 保留, 当前 0 |
@@ -216,11 +216,11 @@ core/fibonacci.h/.cpp          与服务器一致的半球斐波那契网格
 core/waveform_buffer.h/.cpp    波形环形缓冲
 net/control_client.h/.cpp      QTcpSocket, 命令队列, 数据接收
 core/app_config.h/.cpp         AppData 配置读取/保存
-record/vbf_format.h/.cpp       .vbf 文件头/记录/文件尾
-record/vbf_reader.h/.cpp       .vbf 顺序读取, 回放和 CSV 导出
-record/vbf_csv.h/.cpp          .vbf 到 CSV
-record/scan_format.h/.cpp      .vscn 扫描功率文件头/记录/文件尾
-record/scan_reader.h/.cpp      .vscn 顺序读取
+record/vbf_format.h/.cpp       .ebf 文件头/记录/文件尾
+record/vbf_reader.h/.cpp       .ebf 顺序读取, 回放和 CSV 导出
+record/vbf_csv.h/.cpp          .ebf 到 CSV
+record/scan_format.h/.cpp      .escn 扫描功率文件头/记录/文件尾
+record/scan_reader.h/.cpp      .escn 顺序读取
 record/scan_csv.h/.cpp         扫描帧到 alt/az/power CSV
 record/scan_recording_writer.h/.cpp 扫描录制线程
 record/recording_naming.h/.cpp 任务 ID 与录制文件命名
@@ -241,7 +241,7 @@ tests/client_tests.cpp         单元测试
 
 环境依赖与脚本参数见仓库根目录 [README_cn.md](./README_cn.md); 使用说明见 [usage_cn.md](usage_cn.md).
 
-无板卡时使用 server 仓库的 `vuprs_mock_server` (默认 `18080`) 联调; 客户端点击 `本地 Mock` 自动连接.
+无板卡时使用 server 仓库的 `beamedge_mock_server` (默认 `18080`) 联调; 客户端点击 `本地 Mock` 自动连接.
 
 ---
 

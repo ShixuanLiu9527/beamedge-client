@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_CONTROL_CLIENT_H
-#define VUPRS_CLIENT_CONTROL_CLIENT_H
+#ifndef BEAMEDGE_CLIENT_CONTROL_CLIENT_H
+#define BEAMEDGE_CLIENT_CONTROL_CLIENT_H
 
 #include <atomic>
 #include <memory>
@@ -18,7 +18,7 @@
 
 class QTimer;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

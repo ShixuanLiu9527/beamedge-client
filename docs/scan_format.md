@@ -1,24 +1,24 @@
-# VUPRS Scan Recording `.vscn`
+# BeamEdge Scan Recording `.escn`
 
 Self-describing binary recording of spatial-scan **power** data. All integers are little-endian. For ready-to-run Python and MATLAB readers, see [read_recordings.md](read_recordings.md).
 
 ## File Naming
 
 - The client creates one task ID per launch: the last four decimal digits of the Unix timestamp, left-padded with zeros (for example `task0427`).
-- Scan recordings are written to the configured recording directory as `task<task ID>_scan<index>.vscn`, with the index starting at 1.
+- Scan recordings are written to the configured recording directory as `task<task ID>_scan<index>.escn`, with the index starting at 1.
 - Existing files for the same task ID (including `.part`) are scanned before recording starts; the maximum index plus one is used.
 
 ## File Header
 
 ```text
-"VUPRSSC1"                 8 bytes
+"BEAMSC01"                 8 bytes
 uint16 version = 1
 uint16 flags = 0
 uint32 header_json_bytes
 header_json                UTF-8 JSON
 ```
 
-Typical `header_json` fields include `format: "VUPRS-SCAN"`, `sample_format: "int32_millidb"`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg` and `scan_algorithm`.
+Typical `header_json` fields include `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg` and `scan_algorithm`.
 
 ## Scan Record (repeated)
 
@@ -53,7 +53,7 @@ uint64 payload_bytes
 uint64 end_timestamp_ns
 ```
 
-During recording the file is written as `.vscn.part`; it is renamed to `.vscn` when recording stops normally. Incomplete `.part` files can still be played back up to the last complete record.
+During recording the file is written as `.escn.part`; it is renamed to `.escn` when recording stops normally. Incomplete `.part` files can still be played back up to the last complete record.
 
 ## CSV Export
 
@@ -63,11 +63,11 @@ The scan CSV function exports the **currently displayed frame** as exactly three
 alt,az,power_db
 ```
 
-`alt` and `az` are in degrees. `power_db` is the server power value (`10*log10(power)`). Linear mode is only a display conversion; CSV and `.vscn` always contain power in dB.
+`alt` and `az` are in degrees. `power_db` is the server power value (`10*log10(power)`). Linear mode is only a display conversion; CSV and `.escn` always contain power in dB.
 
 ## Playback
 
-- Use `Scan playback...` in the `Spatial scan` group or `--scan-playback file.vscn`.
+- Use `Scan playback...` in the `Spatial scan` group or `--scan-playback file.escn`.
 - The scan playback bar shows the file name, play/pause, frame index, relative time and a frame slider.
 - While scan playback is active, live scan frames continue to be received and recorded but do not replace the displayed playback frame.
 - Switch between `Power (dB)` and `Linear (a.u.)` display modes at any time.

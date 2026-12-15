@@ -30,12 +30,12 @@ namespace
     }
 }
 
-vuprs::client::ScanReader::~ScanReader()
+beamedge::client::ScanReader::~ScanReader()
 {
     this->close();
 }
 
-bool vuprs::client::ScanReader::open(const QString &path, QString *error)
+bool beamedge::client::ScanReader::open(const QString &path, QString *error)
 {
     this->close();
     this->file_.setFileName(path);
@@ -57,8 +57,8 @@ bool vuprs::client::ScanReader::open(const QString &path, QString *error)
     const QByteArray prefix = this->file_.read(16);
     if (prefix.size() != 16)
         return fail(QStringLiteral("扫描文件头不完整"));
-    if (prefix.left(8) != QByteArrayLiteral("VUPRSSC1"))
-        return fail(QStringLiteral("不是 VUPRS 扫描录制文件"));
+    if (prefix.left(8) != QByteArrayLiteral("BEAMSC01"))
+        return fail(QStringLiteral("不是 BeamEdge 扫描录制文件"));
     if (GetU16(prefix, 8) != 1)
         return fail(QStringLiteral("不支持的扫描文件版本"));
 
@@ -85,7 +85,7 @@ bool vuprs::client::ScanReader::open(const QString &path, QString *error)
     return true;
 }
 
-void vuprs::client::ScanReader::close()
+void beamedge::client::ScanReader::close()
 {
     this->file_.close();
     this->metadata_ = QJsonObject();
@@ -96,12 +96,12 @@ void vuprs::client::ScanReader::close()
     this->statistics_ = ScanFileStatistics();
 }
 
-qint64 vuprs::client::ScanReader::position() const
+qint64 beamedge::client::ScanReader::position() const
 {
     return this->open_ ? this->file_.pos() : 0;
 }
 
-vuprs::client::ScanReader::Result vuprs::client::ScanReader::next(ScanFrame *frame, QString *error)
+beamedge::client::ScanReader::Result beamedge::client::ScanReader::next(ScanFrame *frame, QString *error)
 {
     if (error != nullptr)
         error->clear();

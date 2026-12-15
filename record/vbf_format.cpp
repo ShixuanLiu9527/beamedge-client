@@ -8,7 +8,7 @@
 
 namespace
 {
-    const QByteArray VBF_MAGIC("VUPRSBF1", 8);
+    const QByteArray VBF_MAGIC("BEAMBF01", 8);
     constexpr int INT16_SYMMETRIC_MAX = 32767;
 
     void PutU16(QByteArray &bytes, int offset, quint16 value)
@@ -44,11 +44,11 @@ namespace
     }
 }
 
-QByteArray vuprs::client::makeVbfFileHeader(const QJsonObject &metadata, int bitsPerSample)
+QByteArray beamedge::client::makeVbfFileHeader(const QJsonObject &metadata, int bitsPerSample)
 {
     const int bits = NormalizeBits(bitsPerSample);
     QJsonObject header = metadata;
-    header["format"] = "VUPRS-BF";
+    header["format"] = "BeamEdge-BF";
     header["version"] = VBF_FILE_VERSION;
     header["bits_per_sample"] = bits;
     if (bits == 16)
@@ -71,7 +71,7 @@ QByteArray vuprs::client::makeVbfFileHeader(const QJsonObject &metadata, int bit
     return bytes;
 }
 
-QByteArray vuprs::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSample,
+QByteArray beamedge::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSample,
                                         VbfRecordInfo *info)
 {
     const int bits = NormalizeBits(bitsPerSample);
@@ -153,7 +153,7 @@ QByteArray vuprs::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSampl
     return bytes;
 }
 
-QByteArray vuprs::client::makeVbfFooter(quint64 frameCount, quint64 payloadBytes,
+QByteArray beamedge::client::makeVbfFooter(quint64 frameCount, quint64 payloadBytes,
                                         quint64 endTimestampNs, qint32 minSample,
                                         qint32 maxSample, float scale)
 {

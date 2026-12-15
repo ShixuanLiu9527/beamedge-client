@@ -1,12 +1,18 @@
-# <img src="docs/images/logo.svg" alt="VUPRS logo" width="24" height="24" /> VUPRS Client
+# <img src="docs/images/logo.svg" alt="BeamEdge logo" width="24" height="24" /> BeamEdge Client
 
-**Vehicle Underbody Positioning and Recognition System · Client**
+**Integrated Acoustic Beamforming & Recognition Platform · Client**
 
 <img src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg?style=flat-square" alt="C++17" /> <img src="https://img.shields.io/badge/Qt-6%20Widgets-064F8C.svg?style=flat-square" alt="Qt 6" /> <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg?style=flat-square" alt="Platform" />
 
 <b>English</b> &nbsp;|&nbsp; <a href="./docs/README_cn.md">简体中文</a>
 
-VUPRS desktop client, a Windows application built with Qt 6 Widgets. It connects to the board-side server over a single TCP link, renders beamforming waveforms and the spatial scan heat map in real time, and supports inference display, `.vbf`/`.vscn` recording and playback, and CSV export. Part of the [VUPRS](https://github.com/ShixuanLiu9527/vuprs) project.
+BeamEdge desktop client, a Windows application built with Qt 6 Widgets. It connects to the board-side server over a single TCP link, renders beamforming waveforms and the spatial scan heat map in real time, and supports inference display, `.ebf`/`.escn` recording and playback, and CSV export. Part of the [BeamEdge](https://github.com/ShixuanLiu9527/beamedge) project.
+
+> [!NOTE]
+> The client speaks the BeamEdge TCP protocol (protocol version `1`, frame magic `"BEAM"`).
+
+> [!TIP]
+> No board is required for UI development: start `beamedge_mock_server` and connect to the local mock endpoint.
 
 ## Features
 
@@ -15,7 +21,7 @@ VUPRS desktop client, a Windows application built with Qt 6 Widgets. It connects
 - **BF waveform & spectrum** - auto-follow/freeze, zoom/pan and Y-axis modes; optional FFT spectrum with rectangular/Hann/Hamming/Blackman windows, DC removal and playback resampling.
 - **STFT analysis** - time-frequency heat map with adjustable window, DC removal and frame interval.
 - **Spatial scan** - 2D heat map and interactive 3D hemisphere, power (dB) / linear modes and inference bars.
-- **Recording & playback** - `.vbf`/`.vscn` recording, time-range playback, CSV export, spectrum CSV and STFT PNG export.
+- **Recording & playback** - `.ebf`/`.escn` recording, time-range playback, CSV export, spectrum CSV and STFT PNG export.
 - **Interface** - Chinese/English UI, light/dark themes and configurable board/mock connection.
 
 ## Software Interface
@@ -36,9 +42,9 @@ VUPRS desktop client, a Windows application built with Qt 6 Widgets. It connects
 | Document | Content |
 | :--- | :--- |
 | [Usage](./docs/usage.md) | Connection, control, display, recording, playback, settings and FAQ |
-| [`.vbf` format](./docs/vbf_format.md) | Byte-level file layout, data types and read rules |
-| [`.vscn` format](./docs/scan_format.md) | Scan power recording layout and CSV columns |
-| [Reading recordings](./docs/read_recordings.md) | Python (list) and MATLAB (matrix) reader examples for `.vbf` and `.vscn` |
+| [`.ebf` format](./docs/vbf_format.md) | Byte-level file layout, data types and read rules |
+| [`.escn` format](./docs/scan_format.md) | Scan power recording layout and CSV columns |
+| [Reading recordings](./docs/read_recordings.md) | Python (list) and MATLAB (matrix) reader examples for `.ebf` and `.escn` |
 | [Network protocol](./docs/protocol_cmd.md) | Control commands, error codes and frame layouts |
 | [Build and packaging](./docs/build.md) | Windows build, portable package, installer and GitHub release pipeline |
 | [Config template](./docs/client_config.json) | Default client configuration |

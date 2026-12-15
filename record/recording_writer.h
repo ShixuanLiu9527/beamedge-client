@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_RECORDING_WRITER_H
-#define VUPRS_CLIENT_RECORDING_WRITER_H
+#ifndef BEAMEDGE_CLIENT_RECORDING_WRITER_H
+#define BEAMEDGE_CLIENT_RECORDING_WRITER_H
 
 #include <atomic>
 #include <condition_variable>
@@ -11,12 +11,12 @@
 #include <QString>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
         /**
-         * @brief Writes BF frames to a self-describing .vbf file from a worker thread.
+         * @brief Writes BF frames to a self-describing .ebf file from a worker thread.
          */
         class RecordingWriter
         {

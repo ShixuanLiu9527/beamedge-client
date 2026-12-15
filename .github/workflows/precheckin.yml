@@ -158,7 +158,7 @@ jobs:
         if: ${{ !inputs.docs_only && inputs.package }}
         uses: actions/upload-artifact@v4
         with:
-          name: vuprs-client-precheck
+          name: beamedge-client-precheck
           path: |
             dist/*.exe
             dist/SHA256SUMS.txt

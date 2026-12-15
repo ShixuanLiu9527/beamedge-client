@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, test and package the VUPRS Client release artifacts.
+# Build, test and package the BeamEdge Client release artifacts.
 #
 # This is the shared release build used by .github/workflows/windows-release.yml,
 # .github/workflows/precheckin.yml and the local root precheckin.sh. It builds
@@ -98,7 +98,7 @@ fail()
     exit 1
 }
 
-VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*vuprs_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
+VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*beamedge_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
 if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "Cannot read the project version from CMakeLists.txt."
 fi
@@ -124,7 +124,7 @@ bash "${SCRIPT_DIR}/package_windows.sh" \
     --skip-build
 
 mkdir -p "${DIST_DIR}"
-INSTALLER="${DIST_DIR}/VUPRS-Client-${VERSION}-x64-setup.exe"
+INSTALLER="${DIST_DIR}/BeamEdge-Client-${VERSION}-x64-setup.exe"
 rm -f -- "${INSTALLER}"
 
 if [ "${SKIP_INSTALLER}" -eq 0 ]; then
@@ -142,7 +142,7 @@ if [ "${SKIP_INSTALLER}" -eq 0 ]; then
     fi
 fi
 
-ZIP="${PORTABLE_DIR}/VUPRS-Client-portable.zip"
+ZIP="${PORTABLE_DIR}/BeamEdge-Client-portable.zip"
 CHECKSUMS="${DIST_DIR}/SHA256SUMS.txt"
 rm -f -- "${CHECKSUMS}"
 if [ -f "${INSTALLER}" ]; then

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(vuprs_client VERSION 1.0.0 LANGUAGES CXX)
+project(beamedge_client VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,7 +16,7 @@ set(ENABLE_OPENMP OFF CACHE BOOL "" FORCE)
 set(DISABLE_FORTRAN ON CACHE BOOL "" FORCE)
 add_subdirectory(3rdparty/fftw3 EXCLUDE_FROM_ALL)
 
-add_library(vuprs_client_core STATIC
+add_library(beamedge_client_core STATIC
     core/frame_protocol.cpp
     core/fibonacci.cpp
     core/waveform_buffer.cpp
@@ -36,13 +36,13 @@ add_library(vuprs_client_core STATIC
     record/recording_naming.cpp
     record/recording_writer.cpp
 )
-target_include_directories(vuprs_client_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(vuprs_client_core PUBLIC Qt6::Core Qt6::Network)
+target_include_directories(beamedge_client_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(beamedge_client_core PUBLIC Qt6::Core Qt6::Network)
 if(NOT MSVC)
-    target_compile_options(vuprs_client_core PRIVATE -Wall -Wextra)
+    target_compile_options(beamedge_client_core PRIVATE -Wall -Wextra)
 endif()
 
-add_executable(vuprs_client
+add_executable(beamedge_client
     app/main.cpp
     ui/main_window.cpp
     ui/app_icon.cpp
@@ -60,18 +60,18 @@ add_executable(vuprs_client
     ui/theme.cpp
     ui/icons.qrc
 )
-target_include_directories(vuprs_client PRIVATE
+target_include_directories(beamedge_client PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/fftw3/api
     ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(vuprs_client PRIVATE vuprs_client_core Qt6::Widgets Qt6::Svg fftw3)
+target_link_libraries(beamedge_client PRIVATE beamedge_client_core Qt6::Widgets Qt6::Svg fftw3)
 if(WIN32)
     set(APP_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/ui/icons/app_icon.ico")
-    configure_file(app/windows/vuprs_client.rc.in ${CMAKE_CURRENT_BINARY_DIR}/vuprs_client.rc @ONLY)
-    target_sources(vuprs_client PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/vuprs_client.rc)
-    set_target_properties(vuprs_client PROPERTIES WIN32_EXECUTABLE TRUE)
+    configure_file(app/windows/beamedge_client.rc.in ${CMAKE_CURRENT_BINARY_DIR}/beamedge_client.rc @ONLY)
+    target_sources(beamedge_client PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/beamedge_client.rc)
+    set_target_properties(beamedge_client PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 if(NOT MSVC)
-    target_compile_options(vuprs_client PRIVATE -Wall -Wextra)
+    target_compile_options(beamedge_client PRIVATE -Wall -Wextra)
 endif()
 
 configure_file(docs/client_config.json ${CMAKE_CURRENT_BINARY_DIR}/client_config.json COPYONLY)
@@ -79,10 +79,10 @@ configure_file(app/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/app_version.h @ONLY)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(vuprs_client_tests tests/client_tests.cpp)
-    target_link_libraries(vuprs_client_tests PRIVATE vuprs_client_core Qt6::Test)
+    add_executable(beamedge_client_tests tests/client_tests.cpp)
+    target_link_libraries(beamedge_client_tests PRIVATE beamedge_client_core Qt6::Test)
     if(NOT MSVC)
-        target_compile_options(vuprs_client_tests PRIVATE -Wall -Wextra)
+        target_compile_options(beamedge_client_tests PRIVATE -Wall -Wextra)
     endif()
-    add_test(NAME vuprs_client_tests COMMAND vuprs_client_tests)
+    add_test(NAME beamedge_client_tests COMMAND beamedge_client_tests)
 endif()

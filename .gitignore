@@ -1,9 +1,9 @@
 build/
 build-*/
 recordings/
-*.vbf
-*.vbf.part
-*.vscn
-*.vscn.part
+*.ebf
+*.ebf.part
+*.escn
+*.escn.part
 *.user
 dist/

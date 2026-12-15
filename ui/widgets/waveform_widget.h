@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_WAVEFORM_WIDGET_H
-#define VUPRS_CLIENT_WAVEFORM_WIDGET_H
+#ifndef BEAMEDGE_CLIENT_WAVEFORM_WIDGET_H
+#define BEAMEDGE_CLIENT_WAVEFORM_WIDGET_H
 
 #include <QtGlobal>
 #include <QElapsedTimer>
@@ -7,7 +7,7 @@
 #include <QWidget>
 #include "core/waveform_buffer.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

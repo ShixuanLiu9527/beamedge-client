@@ -4,7 +4,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-vuprs::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
+beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
     : QAbstractButton(parent)
 {
     this->setCheckable(true);
@@ -23,23 +23,23 @@ vuprs::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
             });
 }
 
-QSize vuprs::client::ToggleSwitch::sizeHint() const
+QSize beamedge::client::ToggleSwitch::sizeHint() const
 {
     return QSize(42, 24);
 }
 
-void vuprs::client::ToggleSwitch::setPosition(qreal position)
+void beamedge::client::ToggleSwitch::setPosition(qreal position)
 {
     this->position_ = std::max<qreal>(0.0, std::min<qreal>(1.0, position));
     this->update();
 }
 
-QRectF vuprs::client::ToggleSwitch::trackRect() const
+QRectF beamedge::client::ToggleSwitch::trackRect() const
 {
     return QRectF(this->rect()).adjusted(2.0, 4.0, -2.0, -4.0);
 }
 
-void vuprs::client::ToggleSwitch::paintEvent(QPaintEvent *event)
+void beamedge::client::ToggleSwitch::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);

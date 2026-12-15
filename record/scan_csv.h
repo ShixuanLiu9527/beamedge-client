@@ -1,10 +1,10 @@
-#ifndef VUPRS_CLIENT_SCAN_CSV_H
-#define VUPRS_CLIENT_SCAN_CSV_H
+#ifndef BEAMEDGE_CLIENT_SCAN_CSV_H
+#define BEAMEDGE_CLIENT_SCAN_CSV_H
 
 #include <QString>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

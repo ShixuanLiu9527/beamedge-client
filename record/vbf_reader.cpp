@@ -40,12 +40,12 @@ namespace
     }
 }
 
-vuprs::client::VbfReader::~VbfReader()
+beamedge::client::VbfReader::~VbfReader()
 {
     this->close();
 }
 
-bool vuprs::client::VbfReader::open(const QString &path, QString *error)
+bool beamedge::client::VbfReader::open(const QString &path, QString *error)
 {
     this->close();
     this->file_.setFileName(path);
@@ -67,12 +67,12 @@ bool vuprs::client::VbfReader::open(const QString &path, QString *error)
     const QByteArray prefix = this->file_.read(16);
     if (prefix.size() != 16)
         return fail(QStringLiteral("文件头不完整"));
-    if (prefix.left(8) != QByteArrayLiteral("VUPRSBF1"))
-        return fail(QStringLiteral("不是 VUPRS .vbf 文件"));
+    if (prefix.left(8) != QByteArrayLiteral("BEAMBF01"))
+        return fail(QStringLiteral("不是 BeamEdge .ebf 文件"));
 
     const quint16 version = GetU16(prefix, 8);
     if (version != VBF_FILE_VERSION)
-        return fail(QStringLiteral("不支持的 .vbf 版本: %1").arg(version));
+        return fail(QStringLiteral("不支持的 .ebf 版本: %1").arg(version));
 
     const quint32 json_bytes = GetU32(prefix, 12);
     if (json_bytes == 0 || json_bytes > 4u * 1024u * 1024u)
@@ -122,7 +122,7 @@ bool vuprs::client::VbfReader::open(const QString &path, QString *error)
     return true;
 }
 
-void vuprs::client::VbfReader::close()
+void beamedge::client::VbfReader::close()
 {
     this->file_.close();
     this->metadata_ = QJsonObject();
@@ -135,12 +135,12 @@ void vuprs::client::VbfReader::close()
     this->statistics_ = VbfStatistics();
 }
 
-qint64 vuprs::client::VbfReader::position() const
+qint64 beamedge::client::VbfReader::position() const
 {
     return this->open_ ? this->file_.pos() : 0;
 }
 
-vuprs::client::VbfReader::Result vuprs::client::VbfReader::next(BeamFrame *frame, QString *error)
+beamedge::client::VbfReader::Result beamedge::client::VbfReader::next(BeamFrame *frame, QString *error)
 {
     if (error != nullptr)
         error->clear();

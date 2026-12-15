@@ -1,10 +1,10 @@
-# VUPRS BF Recording File `.vbf` Format
+# BeamEdge BF Recording File `.ebf` Format
 
 [← Back to home](../README.md)
 
 <b>English</b> &nbsp;|&nbsp; <a href="./vbf_format_cn.md">简体中文</a>
 
-This document describes the structure, data types, field meanings and read rules of `.vbf` files byte by byte. The client implementation is located in `record/vbf_format.h`, `record/vbf_format.cpp`, `record/vbf_reader.h`, `record/vbf_reader.cpp` and `record/vbf_csv.cpp`. For ready-to-run Python and MATLAB readers, see [read_recordings.md](read_recordings.md). For usage, see [usage.md](usage.md).
+This document describes the structure, data types, field meanings and read rules of `.ebf` files byte by byte. The client implementation is located in `record/vbf_format.h`, `record/vbf_format.cpp`, `record/vbf_reader.h`, `record/vbf_reader.cpp` and `record/vbf_csv.cpp`. For ready-to-run Python and MATLAB readers, see [read_recordings.md](read_recordings.md). For usage, see [usage.md](usage.md).
 
 ## 1. Conventions
 
@@ -52,7 +52,7 @@ A normally stopped recording file consists of three parts:
 - `N` is the number of bytes of the header JSON.
 - `Ck` is the number of samples in BF record `k`; `Bk` is 2 for 16-bit samples and 4 for 32-bit samples.
 - BF records may appear zero or more times.
-- The footer is written on normal stop. A `.vbf.part` left by an abnormal exit or forced termination may have no footer, but the preceding complete BF records remain valid.
+- The footer is written on normal stop. A `.ebf.part` left by an abnormal exit or forced termination may have no footer, but the preceding complete BF records remain valid.
 
 ## 3. File Header
 
@@ -60,7 +60,7 @@ The file header is a fixed 16 bytes, followed by `header_json_bytes` bytes of UT
 
 | Offset | Size | Type | Field | Value or meaning |
 | ---: | ---: | :--- | :--- | :--- |
-| 0 | 8 | `char[8]` | `magic` | ASCII `VUPRSBF1`, i.e. the bytes `56 55 50 52 53 42 46 31` |
+| 0 | 8 | `char[8]` | `magic` | ASCII `BEAMBF01`, i.e. the bytes `42 45 41 4D 42 46 30 31` |
 | 8 | 2 | `uint16` | `version` | File format version, currently fixed to `1` |
 | 10 | 2 | `uint16` | `flags` | Reserved, currently `0`, ignored by readers |
 | 12 | 4 | `uint32` | `header_json_bytes` | Number of bytes `N` of the following JSON |
@@ -87,7 +87,7 @@ The JSON is an object describing the recording context. The client parses it as 
 
 | Key | JSON type | Written value or meaning |
 | :--- | :--- | :--- |
-| `format` | string | Fixed to `VUPRS-BF` |
+| `format` | string | Fixed to `BeamEdge-BF` |
 | `version` | number | Format version, currently `1` |
 | `sample_format` | string | `int16_symmetric` for 16-bit recordings (default) or `int32_q16.16` for 32-bit recordings |
 | `bits_per_sample` | number | `16` or `32`; determines the record payload element size |
@@ -119,7 +119,7 @@ Example:
 
 ```json
 {
-  "format": "VUPRS-BF",
+  "format": "BeamEdge-BF",
   "version": 1,
   "sample_format": "int16_symmetric",
   "bits_per_sample": 16,
@@ -188,7 +188,7 @@ Field notes:
 
 - `sample_count` may be 0. In this case `payload_bytes` must be 0, and the total record length is still 64 bytes. Empty frames are skipped during playback.
 - `inference_identity` is a signed 32-bit integer. It is conventionally `-1` when inference is invalid, but validity should be determined by bit 0 of `flags`.
-- The new server protocol moves inference results out of BF_DATA and pushes them separately via `INFERENCE_DATA`, without writing them to `.vbf`. Therefore, newly recorded real-time frames from the client are usually `flags=0`, `inference_identity=-1`; these two fields are retained only for `.vbf` format compatibility, and old recording files are still read according to the original rules.
+- The new server protocol moves inference results out of BF_DATA and pushes them separately via `INFERENCE_DATA`, without writing them to `.ebf`. Therefore, newly recorded real-time frames from the client are usually `flags=0`, `inference_identity=-1`; these two fields are retained only for `.ebf` format compatibility, and old recording files are still read according to the original rules.
 - `payload_bytes` is the sample data byte count and does not include the record header. Readers must verify `payload_bytes == sample_count * (bits_per_sample / 8)`.
 - `min_sample`, `max_sample` and `scale` describe the original int32 Q16.16 values of the record. They are present in every record, including 32-bit records, where `scale` is `0`.
 - `sequence` is incremented by the server for each BF frame. Dropped frames in the recording queue or on the network cause gaps, which can be used to detect dropped frames.
@@ -305,19 +305,19 @@ offset 44: 00 00 00 00               reserved
 ## 7. Recording Process and File Naming
 
 - The client generates a task ID on each startup: the Unix seconds timestamp modulo 10000, left-padded to 4 digits. For example, seconds `...0427` corresponds to task ID `0427`.
-- File name format: `task<task_id>_id<index>.vbf`, e.g. `task0427_id1.vbf`.
+- File name format: `task<task_id>_id<index>.ebf`, e.g. `task0427_id1.ebf`.
 - `index` starts at 1. Before starting recording, the client scans the recording directory for files with the prefix `task<task_id>_id`, including `.part` files, and takes the maximum index plus 1. This prevents overwriting old files after a client restart or when task IDs repeat.
-- If the target `.vbf` already exists, recording fails to start.
+- If the target `.ebf` already exists, recording fails to start.
 - Write process:
-  1. Create `<final file name>.vbf.part` and open it in truncate mode.
+  1. Create `<final file name>.ebf.part` and open it in truncate mode.
   2. Write the file header and JSON.
   3. Write one BF record for each received BF data frame.
   4. On normal stop, write the footer, flush and close the file.
-  5. Rename `.vbf.part` to `.vbf`.
-- On abnormal exit or write failure, keep `.vbf.part`. This file has no footer, but complete BF records already written remain valid.
+  5. Rename `.ebf.part` to `.ebf`.
+- On abnormal exit or write failure, keep `.ebf.part`. This file has no footer, but complete BF records already written remain valid.
 - When the recording thread queue is full, the oldest frames are dropped and counted. This causes `sequence` gaps, but the file structure is unaffected.
-- Only BF data is recorded. Spatial scan data is not written to `.vbf`.
-- Do not read `.vbf.part` as a stable file while recording is still in progress. Read it after recording stops or the program exits abnormally.
+- Only BF data is recorded. Spatial scan data is not written to `.ebf`.
+- Do not read `.ebf.part` as a stable file while recording is still in progress. Read it after recording stops or the program exits abnormally.
 
 ## 8. Read Rules
 
@@ -326,7 +326,7 @@ The following rules describe the behavior of the current client `VbfReader` and 
 ### 8.1 Header Validation
 
 1. Read 16 bytes. If fewer than 16 bytes are available, the file is invalid.
-2. Check whether `magic` equals `VUPRSBF1`.
+2. Check whether `magic` equals `BEAMBF01`.
 3. Check whether `version` is 1; other versions are not supported.
 4. Read `header_json_bytes`. If the value is 0 or greater than 4 MiB, the file is invalid.
 5. Read exactly `N` bytes of JSON. If fewer are available, the file is invalid.
@@ -353,14 +353,14 @@ Start the loop after the file header:
 
 ### 8.3 Incomplete Files
 
-- `.vbf.part` or files left after a crash usually have no footer.
+- `.ebf.part` or files left after a crash usually have no footer.
 - An incomplete record at the end is discarded. Earlier complete records remain valid.
 - Readers should treat "file end incomplete" and "missing footer" as warnings, not fatal errors.
 - If the record header is complete but the declared length exceeds the remaining file length, it is also treated as incomplete.
 
 ### 8.4 Playback Handling
 
-When the client plays back `.vbf`:
+When the client plays back `.ebf`:
 
 - Only BF records are accepted; scan data is not displayed.
 - The sample rate is taken from the `sample_rate_millihz` of the first BF record. If that value is 0, the `sample_rate_millihz` in the header JSON is used. If neither can determine it, playback fails.
@@ -373,7 +373,7 @@ When the client plays back `.vbf`:
 
 ### 8.5 CSV Export
 
-- The entire `.vbf` file is exported, not the current playback time range.
+- The entire `.ebf` file is exported, not the current playback time range.
 - Only complete BF records are exported.
 - UTF-8 CSV is output, starting with 4 lines of `#` comments, followed by one row per sample.
 - Column definitions and units are described in Section 9.4 of [usage.md](usage.md).
@@ -382,7 +382,7 @@ When the client plays back `.vbf`:
 
 ```c
 read_exact(16, header);
-require(memcmp(header, "VUPRSBF1", 8) == 0);
+require(memcmp(header, "BEAMBF01", 8) == 0);
 require(le_u16(header + 8) == 1);
 uint32_t n = le_u32(header + 12);
 require(n > 0 && n <= 4 * 1024 * 1024);

@@ -50,7 +50,7 @@ namespace
     }
 }
 
-vuprs::client::ServerLimits vuprs::client::parseServerLimits(const QJsonObject &limits)
+beamedge::client::ServerLimits beamedge::client::parseServerLimits(const QJsonObject &limits)
 {
     ServerLimits parsed;
     if (limits.isEmpty())
@@ -99,7 +99,7 @@ vuprs::client::ServerLimits vuprs::client::parseServerLimits(const QJsonObject &
     return parsed;
 }
 
-vuprs::client::ParameterMetrics vuprs::client::computeParameterMetrics(
+beamedge::client::ParameterMetrics beamedge::client::computeParameterMetrics(
     const ServerLimits &limits,
     double fs,
     double lowerHz,

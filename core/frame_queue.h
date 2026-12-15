@@ -1,12 +1,12 @@
-#ifndef VUPRS_CLIENT_FRAME_QUEUE_H
-#define VUPRS_CLIENT_FRAME_QUEUE_H
+#ifndef BEAMEDGE_CLIENT_FRAME_QUEUE_H
+#define BEAMEDGE_CLIENT_FRAME_QUEUE_H
 
 #include <QMutex>
 #include <QMutexLocker>
 #include <QQueue>
 #include <QVector>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

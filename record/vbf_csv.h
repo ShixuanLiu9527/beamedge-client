@@ -1,10 +1,10 @@
-#ifndef VUPRS_CLIENT_VBF_CSV_H
-#define VUPRS_CLIENT_VBF_CSV_H
+#ifndef BEAMEDGE_CLIENT_VBF_CSV_H
+#define BEAMEDGE_CLIENT_VBF_CSV_H
 
 #include <functional>
 #include <QString>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -17,7 +17,7 @@ namespace vuprs
         };
 
         /**
-         * @brief Export a .vbf recording to CSV, one row per BF sample.
+         * @brief Export a .ebf recording to CSV, one row per BF sample.
          *
          * The progress callback receives processed bytes and total bytes. Returning
          * false cancels the export and removes the partially written file.

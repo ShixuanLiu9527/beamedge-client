@@ -4,7 +4,7 @@
 #include <cmath>
 #include <limits>
 
-bool vuprs::client::WaveformBuffer::configureSamples(double sampleRateHz, qint64 capacitySamples)
+bool beamedge::client::WaveformBuffer::configureSamples(double sampleRateHz, qint64 capacitySamples)
 {
     if (!std::isfinite(sampleRateHz) || sampleRateHz <= 0.0 || capacitySamples <= 0 ||
         capacitySamples > static_cast<qint64>(std::numeric_limits<int>::max()))
@@ -20,7 +20,7 @@ bool vuprs::client::WaveformBuffer::configureSamples(double sampleRateHz, qint64
     return true;
 }
 
-void vuprs::client::WaveformBuffer::configure(double sampleRateHz, int historySeconds)
+void beamedge::client::WaveformBuffer::configure(double sampleRateHz, int historySeconds)
 {
     if (!std::isfinite(sampleRateHz) || sampleRateHz <= 0.0)
         return;
@@ -39,14 +39,14 @@ void vuprs::client::WaveformBuffer::configure(double sampleRateHz, int historySe
     this->historySeconds_ = seconds;
 }
 
-void vuprs::client::WaveformBuffer::clear()
+void beamedge::client::WaveformBuffer::clear()
 {
     this->head_ = 0;
     this->count_ = 0;
     this->totalSamples_ = 0;
 }
 
-bool vuprs::client::WaveformBuffer::append(const BeamFrame &frame)
+bool beamedge::client::WaveformBuffer::append(const BeamFrame &frame)
 {
     if (frame.samples.isEmpty())
         return false;
@@ -78,7 +78,7 @@ bool vuprs::client::WaveformBuffer::append(const BeamFrame &frame)
     return true;
 }
 
-bool vuprs::client::WaveformBuffer::sampleAt(qint64 absoluteIndex, float *value) const
+bool beamedge::client::WaveformBuffer::sampleAt(qint64 absoluteIndex, float *value) const
 {
     if (value == nullptr || this->count_ <= 0)
         return false;
@@ -91,7 +91,7 @@ bool vuprs::client::WaveformBuffer::sampleAt(qint64 absoluteIndex, float *value)
     return true;
 }
 
-qint64 vuprs::client::WaveformBuffer::copyRange(qint64 begin, qint64 end,
+qint64 beamedge::client::WaveformBuffer::copyRange(qint64 begin, qint64 end,
                                                 QVector<float> *out) const
 {
     if (out == nullptr)
@@ -122,7 +122,7 @@ qint64 vuprs::client::WaveformBuffer::copyRange(qint64 begin, qint64 end,
     return total;
 }
 
-bool vuprs::client::WaveformBuffer::minMax(qint64 begin, qint64 end, float *minimum, float *maximum) const
+bool beamedge::client::WaveformBuffer::minMax(qint64 begin, qint64 end, float *minimum, float *maximum) const
 {
     if (minimum == nullptr || maximum == nullptr || this->count_ <= 0)
         return false;

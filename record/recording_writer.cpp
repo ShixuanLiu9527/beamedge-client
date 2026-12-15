@@ -10,20 +10,20 @@
 #include "record/recording_file.h"
 #include "record/vbf_format.h"
 
-vuprs::client::RecordingWriter::RecordingWriter() = default;
+beamedge::client::RecordingWriter::RecordingWriter() = default;
 
-vuprs::client::RecordingWriter::~RecordingWriter()
+beamedge::client::RecordingWriter::~RecordingWriter()
 {
     this->stop();
 }
 
-void vuprs::client::RecordingWriter::setErrorCallback(ErrorCallback callback)
+void beamedge::client::RecordingWriter::setErrorCallback(ErrorCallback callback)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->errorCallback_ = std::move(callback);
 }
 
-bool vuprs::client::RecordingWriter::start(const QString &path, const QJsonObject &metadata,
+bool beamedge::client::RecordingWriter::start(const QString &path, const QJsonObject &metadata,
                                            int queueFrames, int bitsPerSample)
 {
     const int bits = bitsPerSample == 32 ? 32 : 16;
@@ -45,8 +45,8 @@ bool vuprs::client::RecordingWriter::start(const QString &path, const QJsonObjec
         this->thread_.join();
 
     QString finalPath = path;
-    if (!finalPath.endsWith(QStringLiteral(".vbf"), Qt::CaseInsensitive))
-        finalPath += QStringLiteral(".vbf");
+    if (!finalPath.endsWith(QStringLiteral(".ebf"), Qt::CaseInsensitive))
+        finalPath += QStringLiteral(".ebf");
     const QFileInfo info(finalPath);
     if (!QDir().mkpath(info.absolutePath()))
     {
@@ -96,7 +96,7 @@ bool vuprs::client::RecordingWriter::start(const QString &path, const QJsonObjec
     return true;
 }
 
-void vuprs::client::RecordingWriter::enqueue(const BeamFrame &frame)
+void beamedge::client::RecordingWriter::enqueue(const BeamFrame &frame)
 {
     // Dedicated recording queue: never drop frames once recording started.
     std::lock_guard<std::mutex> lock(this->mutex_);
@@ -106,7 +106,7 @@ void vuprs::client::RecordingWriter::enqueue(const BeamFrame &frame)
     this->condition_.notify_one();
 }
 
-void vuprs::client::RecordingWriter::requestStop()
+void beamedge::client::RecordingWriter::requestStop()
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     if (!this->running_.load() && !this->active_.load())
@@ -119,7 +119,7 @@ void vuprs::client::RecordingWriter::requestStop()
     this->condition_.notify_all();
 }
 
-void vuprs::client::RecordingWriter::wait()
+void beamedge::client::RecordingWriter::wait()
 {
     if (this->thread_.joinable())
         this->thread_.join();
@@ -128,56 +128,56 @@ void vuprs::client::RecordingWriter::wait()
     this->accepting_.store(false);
 }
 
-void vuprs::client::RecordingWriter::stop()
+void beamedge::client::RecordingWriter::stop()
 {
     this->requestStop();
     this->wait();
 }
 
-bool vuprs::client::RecordingWriter::isActive() const
+bool beamedge::client::RecordingWriter::isActive() const
 {
     return this->active_.load();
 }
 
-bool vuprs::client::RecordingWriter::isRunning() const
+bool beamedge::client::RecordingWriter::isRunning() const
 {
     return this->running_.load();
 }
 
-QString vuprs::client::RecordingWriter::lastError() const
+QString beamedge::client::RecordingWriter::lastError() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->lastError_;
 }
 
-quint64 vuprs::client::RecordingWriter::framesWritten() const
+quint64 beamedge::client::RecordingWriter::framesWritten() const
 {
     return this->framesWritten_.load();
 }
 
-quint64 vuprs::client::RecordingWriter::payloadBytes() const
+quint64 beamedge::client::RecordingWriter::payloadBytes() const
 {
     return this->payloadBytes_.load();
 }
 
-quint64 vuprs::client::RecordingWriter::droppedFrames() const
+quint64 beamedge::client::RecordingWriter::droppedFrames() const
 {
     return this->droppedFrames_.load();
 }
 
-qint64 vuprs::client::RecordingWriter::startedMs() const
+qint64 beamedge::client::RecordingWriter::startedMs() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->startedMs_;
 }
 
-quint64 vuprs::client::RecordingWriter::finalizeFrames() const
+quint64 beamedge::client::RecordingWriter::finalizeFrames() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->finalizeFrames_;
 }
 
-void vuprs::client::RecordingWriter::setError(const QString &error)
+void beamedge::client::RecordingWriter::setError(const QString &error)
 {
     ErrorCallback callback;
     {
@@ -190,7 +190,7 @@ void vuprs::client::RecordingWriter::setError(const QString &error)
         callback(error);
 }
 
-void vuprs::client::RecordingWriter::loop(const QString &partPath, const QString &finalPath,
+void beamedge::client::RecordingWriter::loop(const QString &partPath, const QString &finalPath,
                                           QJsonObject metadata, int bitsPerSample)
 {
     const int bits = bitsPerSample == 32 ? 32 : 16;

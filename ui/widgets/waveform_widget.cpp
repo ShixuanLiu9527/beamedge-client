@@ -25,7 +25,7 @@ namespace
     const QColor kOverlay(0, 0, 0, 150);
 }
 
-vuprs::client::WaveformWidget::WaveformWidget(QWidget *parent)
+beamedge::client::WaveformWidget::WaveformWidget(QWidget *parent)
     : QWidget(parent)
 {
     this->setMouseTracking(true);
@@ -34,7 +34,7 @@ vuprs::client::WaveformWidget::WaveformWidget(QWidget *parent)
     this->setFocusPolicy(Qt::StrongFocus);
 }
 
-void vuprs::client::WaveformWidget::setBuffer(WaveformBuffer *buffer)
+void beamedge::client::WaveformWidget::setBuffer(WaveformBuffer *buffer)
 {
     this->buffer_ = buffer;
     this->viewStart_ = 0;
@@ -50,12 +50,12 @@ void vuprs::client::WaveformWidget::setBuffer(WaveformBuffer *buffer)
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setDefaultWindowSeconds(double seconds)
+void beamedge::client::WaveformWidget::setDefaultWindowSeconds(double seconds)
 {
     this->defaultWindowSeconds_ = std::max(0.1, seconds);
 }
 
-void vuprs::client::WaveformWidget::setViewWindowSeconds(double seconds)
+void beamedge::client::WaveformWidget::setViewWindowSeconds(double seconds)
 {
     if (seconds <= 0.0)
         return;
@@ -70,13 +70,13 @@ void vuprs::client::WaveformWidget::setViewWindowSeconds(double seconds)
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setAutoFollow(bool enabled)
+void beamedge::client::WaveformWidget::setAutoFollow(bool enabled)
 {
     this->setAutoFollowInternal(enabled);
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setAutoFollowInternal(bool enabled)
+void beamedge::client::WaveformWidget::setAutoFollowInternal(bool enabled)
 {
     if (this->autoFollow_ == enabled)
         return;
@@ -84,13 +84,13 @@ void vuprs::client::WaveformWidget::setAutoFollowInternal(bool enabled)
     emit this->autoFollowChanged(enabled);
 }
 
-void vuprs::client::WaveformWidget::setFrozen(bool frozen)
+void beamedge::client::WaveformWidget::setFrozen(bool frozen)
 {
     this->frozen_ = frozen;
     this->update();
 }
 
-void vuprs::client::WaveformWidget::resetView()
+void beamedge::client::WaveformWidget::resetView()
 {
     const double fs = this->buffer_ != nullptr ? this->buffer_->sampleRateHz() : 0.0;
     if (fs > 0.0)
@@ -103,7 +103,7 @@ void vuprs::client::WaveformWidget::resetView()
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setViewRange(qint64 startSample, qint64 spanSamples)
+void beamedge::client::WaveformWidget::setViewRange(qint64 startSample, qint64 spanSamples)
 {
     if (spanSamples <= 0)
         spanSamples = this->currentSpanSamples();
@@ -116,19 +116,19 @@ void vuprs::client::WaveformWidget::setViewRange(qint64 startSample, qint64 span
     this->update();
 }
 
-qint64 vuprs::client::WaveformWidget::viewSpanSamples() const
+qint64 beamedge::client::WaveformWidget::viewSpanSamples() const
 {
     return this->viewSpan_ > 0 ? this->viewSpan_ : this->currentSpanSamples();
 }
 
-void vuprs::client::WaveformWidget::setPlayheadSample(qint64 sample, bool visible)
+void beamedge::client::WaveformWidget::setPlayheadSample(qint64 sample, bool visible)
 {
     this->playheadSample_ = sample;
     this->playheadVisible_ = visible;
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setSelectionEnabled(bool enabled)
+void beamedge::client::WaveformWidget::setSelectionEnabled(bool enabled)
 {
     this->selectionEnabled_ = enabled;
     if (!enabled)
@@ -137,7 +137,7 @@ void vuprs::client::WaveformWidget::setSelectionEnabled(bool enabled)
     this->update();
 }
 
-void vuprs::client::WaveformWidget::zoomTime(double factor)
+void beamedge::client::WaveformWidget::zoomTime(double factor)
 {
     if (this->buffer_ == nullptr || factor <= 0.0)
         return;
@@ -145,7 +145,7 @@ void vuprs::client::WaveformWidget::zoomTime(double factor)
     this->zoomX(factor, plot.center().x());
 }
 
-void vuprs::client::WaveformWidget::panTime(double fractionOfSpan)
+void beamedge::client::WaveformWidget::panTime(double fractionOfSpan)
 {
     if (this->buffer_ == nullptr || this->viewSpan_ <= 0 || fractionOfSpan == 0.0)
         return;
@@ -156,13 +156,13 @@ void vuprs::client::WaveformWidget::panTime(double fractionOfSpan)
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setYMode(YMode mode)
+void beamedge::client::WaveformWidget::setYMode(YMode mode)
 {
     this->yMode_ = mode;
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setYFixedRange(double minimum, double maximum)
+void beamedge::client::WaveformWidget::setYFixedRange(double minimum, double maximum)
 {
     if (!std::isfinite(minimum) || !std::isfinite(maximum) || maximum <= minimum)
         return;
@@ -172,7 +172,7 @@ void vuprs::client::WaveformWidget::setYFixedRange(double minimum, double maximu
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setYZeroRange(double amplitude)
+void beamedge::client::WaveformWidget::setYZeroRange(double amplitude)
 {
     if (!std::isfinite(amplitude) || amplitude <= 0.0)
         return;
@@ -181,7 +181,7 @@ void vuprs::client::WaveformWidget::setYZeroRange(double amplitude)
     this->update();
 }
 
-void vuprs::client::WaveformWidget::setMeasureCursorsVisible(bool visible)
+void beamedge::client::WaveformWidget::setMeasureCursorsVisible(bool visible)
 {
     this->measureCursorsVisible_ = visible;
     if (!visible)
@@ -193,19 +193,19 @@ void vuprs::client::WaveformWidget::setMeasureCursorsVisible(bool visible)
     this->update();
 }
 
-QRect vuprs::client::WaveformWidget::plotRect() const
+QRect beamedge::client::WaveformWidget::plotRect() const
 {
     return QRect(76, 28, std::max(50, this->width() - 96), std::max(50, this->height() - 62));
 }
 
-qint64 vuprs::client::WaveformWidget::currentSpanSamples() const
+qint64 beamedge::client::WaveformWidget::currentSpanSamples() const
 {
     if (this->buffer_ != nullptr && this->buffer_->sampleRateHz() > 0.0)
         return std::max<qint64>(16, static_cast<qint64>(this->defaultWindowSeconds_ * this->buffer_->sampleRateHz()));
     return 1024;
 }
 
-void vuprs::client::WaveformWidget::ensureView()
+void beamedge::client::WaveformWidget::ensureView()
 {
     if (this->buffer_ == nullptr)
         return;
@@ -239,7 +239,7 @@ void vuprs::client::WaveformWidget::ensureView()
     }
 }
 
-void vuprs::client::WaveformWidget::zoomX(double factor, int anchorX)
+void beamedge::client::WaveformWidget::zoomX(double factor, int anchorX)
 {
     if (this->buffer_ == nullptr || factor <= 0.0)
         return;
@@ -260,7 +260,7 @@ void vuprs::client::WaveformWidget::zoomX(double factor, int anchorX)
     this->update();
 }
 
-void vuprs::client::WaveformWidget::zoomY(double factor, int anchorY)
+void beamedge::client::WaveformWidget::zoomY(double factor, int anchorY)
 {
     if (this->buffer_ == nullptr || factor <= 0.0)
         return;
@@ -284,7 +284,7 @@ void vuprs::client::WaveformWidget::zoomY(double factor, int anchorY)
     this->update();
 }
 
-qint64 vuprs::client::WaveformWidget::xToSample(int x) const
+qint64 beamedge::client::WaveformWidget::xToSample(int x) const
 {
     const QRect plot = this->plotRect();
     if (plot.width() <= 0)
@@ -293,7 +293,7 @@ qint64 vuprs::client::WaveformWidget::xToSample(int x) const
     return this->viewStart_ + static_cast<qint64>(ratio * static_cast<double>(this->viewSpan_));
 }
 
-int vuprs::client::WaveformWidget::sampleToX(qint64 sample) const
+int beamedge::client::WaveformWidget::sampleToX(qint64 sample) const
 {
     const QRect plot = this->plotRect();
     if (this->viewSpan_ <= 0)
@@ -302,7 +302,7 @@ int vuprs::client::WaveformWidget::sampleToX(qint64 sample) const
     return plot.left() + static_cast<int>(ratio * plot.width());
 }
 
-void vuprs::client::WaveformWidget::yRangeForView(qint64 first, qint64 last,
+void beamedge::client::WaveformWidget::yRangeForView(qint64 first, qint64 last,
                                                   float *minimum, float *maximum) const
 {
     if (minimum == nullptr || maximum == nullptr)
@@ -351,7 +351,7 @@ void vuprs::client::WaveformWidget::yRangeForView(qint64 first, qint64 last,
     }
 }
 
-void vuprs::client::WaveformWidget::paintEvent(QPaintEvent *event)
+void beamedge::client::WaveformWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);
@@ -505,12 +505,12 @@ void vuprs::client::WaveformWidget::paintEvent(QPaintEvent *event)
     }
 }
 
-void vuprs::client::WaveformWidget::drawNoData(QPainter &painter)
+void beamedge::client::WaveformWidget::drawNoData(QPainter &painter)
 {
     drawEmptyState(painter, this->rect(), I18N("等待波束形成数据..."), kAxis);
 }
 
-void vuprs::client::WaveformWidget::drawSelection(QPainter &painter)
+void beamedge::client::WaveformWidget::drawSelection(QPainter &painter)
 {
     if (!this->selecting_ || this->buffer_ == nullptr)
         return;
@@ -550,7 +550,7 @@ void vuprs::client::WaveformWidget::drawSelection(QPainter &painter)
     painter.drawText(text_rect.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
 }
 
-void vuprs::client::WaveformWidget::drawPlayhead(QPainter &painter)
+void beamedge::client::WaveformWidget::drawPlayhead(QPainter &painter)
 {
     if (!this->playheadVisible_ || this->buffer_ == nullptr || this->viewSpan_ <= 0)
         return;
@@ -573,7 +573,7 @@ void vuprs::client::WaveformWidget::drawPlayhead(QPainter &painter)
     painter.drawPolygon(marker);
 }
 
-void vuprs::client::WaveformWidget::drawMeasureCursors(QPainter &painter)
+void beamedge::client::WaveformWidget::drawMeasureCursors(QPainter &painter)
 {
     if (this->buffer_ == nullptr || this->viewSpan_ <= 0)
         return;
@@ -610,8 +610,8 @@ void vuprs::client::WaveformWidget::drawMeasureCursors(QPainter &painter)
     draw_one(this->measureB_, kMeasureB, QStringLiteral("B"), b_active);
 }
 
-vuprs::client::WaveformWidget::IntervalStats
-vuprs::client::WaveformWidget::measureIntervalStats() const
+beamedge::client::WaveformWidget::IntervalStats
+beamedge::client::WaveformWidget::measureIntervalStats() const
 {
     IntervalStats stats;
     if (this->buffer_ == nullptr || this->viewSpan_ <= 0)
@@ -655,7 +655,7 @@ vuprs::client::WaveformWidget::measureIntervalStats() const
     return stats;
 }
 
-int vuprs::client::WaveformWidget::measureCursorAt(const QPoint &position) const
+int beamedge::client::WaveformWidget::measureCursorAt(const QPoint &position) const
 {
     const QRect plot = this->plotRect();
     if (!plot.contains(position) || this->viewSpan_ <= 0)
@@ -669,7 +669,7 @@ int vuprs::client::WaveformWidget::measureCursorAt(const QPoint &position) const
     return 0;
 }
 
-void vuprs::client::WaveformWidget::drawOverlay(QPainter &painter)
+void beamedge::client::WaveformWidget::drawOverlay(QPainter &painter)
 {
     if (!this->cursorVisible_ || this->buffer_ == nullptr)
         return;
@@ -698,7 +698,7 @@ void vuprs::client::WaveformWidget::drawOverlay(QPainter &painter)
     painter.drawText(text_rect.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
 }
 
-void vuprs::client::WaveformWidget::wheelEvent(QWheelEvent *event)
+void beamedge::client::WaveformWidget::wheelEvent(QWheelEvent *event)
 {
     const int delta = event->angleDelta().y();
     if (delta == 0)
@@ -711,7 +711,7 @@ void vuprs::client::WaveformWidget::wheelEvent(QWheelEvent *event)
     event->accept();
 }
 
-void vuprs::client::WaveformWidget::mousePressEvent(QMouseEvent *event)
+void beamedge::client::WaveformWidget::mousePressEvent(QMouseEvent *event)
 {
     const QPoint position = event->position().toPoint();
     if (this->plotRect().contains(position))
@@ -758,7 +758,7 @@ void vuprs::client::WaveformWidget::mousePressEvent(QMouseEvent *event)
     QWidget::mousePressEvent(event);
 }
 
-void vuprs::client::WaveformWidget::mouseMoveEvent(QMouseEvent *event)
+void beamedge::client::WaveformWidget::mouseMoveEvent(QMouseEvent *event)
 {
     this->cursorPos_ = event->position().toPoint();
     this->cursorVisible_ = this->plotRect().contains(this->cursorPos_);
@@ -810,7 +810,7 @@ void vuprs::client::WaveformWidget::mouseMoveEvent(QMouseEvent *event)
     QWidget::mouseMoveEvent(event);
 }
 
-void vuprs::client::WaveformWidget::mouseReleaseEvent(QMouseEvent *event)
+void beamedge::client::WaveformWidget::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton && this->measureDrag_ != 0)
     {
@@ -850,7 +850,7 @@ void vuprs::client::WaveformWidget::mouseReleaseEvent(QMouseEvent *event)
     QWidget::mouseReleaseEvent(event);
 }
 
-void vuprs::client::WaveformWidget::mouseDoubleClickEvent(QMouseEvent *event)
+void beamedge::client::WaveformWidget::mouseDoubleClickEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton)
     {
@@ -861,7 +861,7 @@ void vuprs::client::WaveformWidget::mouseDoubleClickEvent(QMouseEvent *event)
     QWidget::mouseDoubleClickEvent(event);
 }
 
-void vuprs::client::WaveformWidget::leaveEvent(QEvent *event)
+void beamedge::client::WaveformWidget::leaveEvent(QEvent *event)
 {
     this->cursorVisible_ = false;
     if (this->measureDrag_ == 0)

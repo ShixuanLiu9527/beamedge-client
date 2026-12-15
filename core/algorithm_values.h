@@ -1,7 +1,7 @@
-#ifndef VUPRS_CLIENT_ALGORITHM_VALUES_H
-#define VUPRS_CLIENT_ALGORITHM_VALUES_H
+#ifndef BEAMEDGE_CLIENT_ALGORITHM_VALUES_H
+#define BEAMEDGE_CLIENT_ALGORITHM_VALUES_H
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

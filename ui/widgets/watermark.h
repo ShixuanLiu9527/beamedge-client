@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_WATERMARK_H
-#define VUPRS_CLIENT_WATERMARK_H
+#ifndef BEAMEDGE_CLIENT_WATERMARK_H
+#define BEAMEDGE_CLIENT_WATERMARK_H
 
 #include <QColor>
 #include <QRect>
@@ -7,7 +7,7 @@
 
 class QPainter;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
