@@ -313,7 +313,7 @@ Recording stops automatically when the connection is disconnected. A normal prog
 
 If the program crashes or is forcibly terminated, an incomplete `.ebf.part` file remains in the directory. This file has no footer, but its complete records can still be played back or exported to CSV. At startup the client scans the recording directory and logs how many `.part` files it finds. During playback, it logs "file end incomplete" or "missing footer" hints.
 
-Only BF waveforms are recorded in `.ebf`. Spatial scan power is stored separately in `.escn` files; inference tensors are not written to either format. The legacy inference fields in the BF record header are retained for compatibility; newly recorded real-time frames write `flags=0` and `inference_identity=-1`; old recording files can still be played back and exported.
+Only BF waveforms are recorded in `.ebf`. Spatial scan power is stored separately in `.escn` files; inference tensors are not written to either format. The inference fields in the BF record header are reserved; real-time frames write `flags=0` and `inference_identity=-1`. Recording files that contain inference metadata remain readable and exportable.
 
 ## 9. Playback
 
@@ -408,12 +408,12 @@ frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_
 | `global_time_s` | Cumulative time at the sample rate, seconds |
 | `amplitude` | Q16.16 normalized amplitude, equal to `raw_q16_16 / 65536` |
 | `raw_q16_16` | Raw `int32` value |
-| `inference_identity` | Inference result ID in old recording files; `-1` for real-time recordings with the new protocol |
-| `inference_valid` | Inference valid flag in old recording files; `0` for real-time recordings with the new protocol |
+| `inference_identity` | Inference result ID stored in the recording; `-1` when unavailable |
+| `inference_valid` | Inference valid flag stored in the recording; `0` when unavailable |
 
 CSV has one row per sample, so its size is usually much larger than the original `.ebf` file.
 
-In the new protocol, inference tensors are pushed separately and are not written to `.ebf`, so the inference columns in CSV are only meaningful for old recording files.
+Inference tensors are pushed separately and are not written to `.ebf`; the inference columns in CSV are populated when the recording contains inference metadata.
 
 ## 10. Software Settings
 

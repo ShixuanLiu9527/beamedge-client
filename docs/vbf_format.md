@@ -188,7 +188,7 @@ Field notes:
 
 - `sample_count` may be 0. In this case `payload_bytes` must be 0, and the total record length is still 64 bytes. Empty frames are skipped during playback.
 - `inference_identity` is a signed 32-bit integer. It is conventionally `-1` when inference is invalid, but validity should be determined by bit 0 of `flags`.
-- The new server protocol moves inference results out of BF_DATA and pushes them separately via `INFERENCE_DATA`, without writing them to `.ebf`. Therefore, newly recorded real-time frames from the client are usually `flags=0`, `inference_identity=-1`; these two fields are retained only for `.ebf` format compatibility, and old recording files are still read according to the original rules.
+- Inference results are delivered separately via `INFERENCE_DATA` and are not written to `.ebf`. Real-time frames from the client write `flags=0` and `inference_identity=-1`; the two fields are reserved for format compatibility, and files containing them are read according to the rules above.
 - `payload_bytes` is the sample data byte count and does not include the record header. Readers must verify `payload_bytes == sample_count * (bits_per_sample / 8)`.
 - `min_sample`, `max_sample` and `scale` describe the original int32 Q16.16 values of the record. They are present in every record, including 32-bit records, where `scale` is `0`.
 - `sequence` is incremented by the server for each BF frame. Dropped frames in the recording queue or on the network cause gaps, which can be used to detect dropped frames.

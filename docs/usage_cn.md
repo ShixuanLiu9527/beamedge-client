@@ -314,7 +314,7 @@ STFT 页的 `重叠` 下拉框可选 0%、25%、50%、75%. `窗长` 表示每帧
 
 如果程序崩溃或被强制结束, 目录中会保留未完成的 `.ebf.part` 文件. 该文件没有文件尾, 但其中完整的记录仍可回放或导出 CSV. 客户端启动时会扫描录制目录, 并在日志中列出发现的 `.part` 文件数量; 在回放时会记录 "文件末尾不完整" 或 "缺少文件尾" 提示.
 
-`.ebf` 只录制 BF 波形; 空间扫描功率单独写入 `.escn` 文件, 推理 tensor 不写入这两种格式. BF 记录头中旧的推理字段为兼容保留, 新录制的实时帧写 `flags=0`, `inference_identity=-1`; 旧录制文件仍可回放和导出.
+`.ebf` 只录制 BF 波形; 空间扫描功率单独写入 `.escn` 文件, 推理 tensor 不写入这两种格式. BF 记录头中的推理字段为保留字段, 实时帧写 `flags=0`, `inference_identity=-1`; 包含推理元数据的录制文件仍可正常回放和导出.
 
 ## 9. 回放
 
@@ -407,12 +407,12 @@ frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_
 | `global_time_s` | 按采样率累计的时间, 秒 |
 | `amplitude` | Q16.16 归一化幅度, 等于 `raw_q16_16 / 65536` |
 | `raw_q16_16` | 原始 `int32` 值 |
-| `inference_identity` | 旧录制文件中的推理结果 ID; 新协议实时录制为 `-1` |
-| `inference_valid` | 旧录制文件中的推理有效标志; 新协议实时录制为 `0` |
+| `inference_identity` | 录制文件保存的推理结果 ID; 无推理结果时为 `-1` |
+| `inference_valid` | 录制文件保存的推理有效标志; 无推理结果时为 `0` |
 
 CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 
-新协议中推理 tensor 独立推送, 不写入 `.ebf`, 因此 CSV 中的推理列只对旧录制文件有意义.
+推理 tensor 独立推送, 不写入 `.ebf`; 当录制文件包含推理元数据时, CSV 中的推理列会被填充.
 
 ## 10. 软件设置
 

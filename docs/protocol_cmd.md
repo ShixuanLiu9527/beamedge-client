@@ -7,7 +7,6 @@
 - Protocol version: 1
 - Transport: TCP, single port, little-endian
 - Implementation: server `server/net/` (Asio), client `net/control_client`
-- Note: The old `[HEADER]/[TAILER]` polling protocol has been removed; this document is the only protocol.
 
 ## 1. Transport Model
 
@@ -15,7 +14,7 @@
 - Only one client is maintained at a time; a new connection replaces the old one.
 - Each frame = 40-byte fixed header + `payload_bytes` bytes of payload.
 - The client sends control requests; the server returns control responses and actively pushes BF/scan/inference data.
-- There is no longer `get_bf/get_scan` polling.
+- The server pushes BF, scan and inference frames; clients do not poll for data.
 - Control responses are sent before data frames; there is only one writer at a time, so frames are not interleaved.
 
 ## 2. Frame Format
@@ -155,7 +154,7 @@ The first 32 bytes of the payload are the data header, followed by `sample_count
 | 12 | 20 | reserved |
 
 - `sequence` increments for each BF frame; the client uses it to detect dropped frames.
-- Inference results are no longer placed in the BF header; they are pushed separately via `INFERENCE_DATA`.
+- Inference results are pushed separately via `INFERENCE_DATA`.
 - The server pushes while the beamformer is running and a data client is present.
 
 ## 6. SCAN_DATA

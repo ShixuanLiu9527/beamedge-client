@@ -16,7 +16,7 @@ namespace beamedge
             quint32 sequence = 0;
             quint64 timestampNs = 0;
             quint32 sampleRateMilliHz = 0;
-            /* Legacy .ebf fields. BF_DATA no longer carries inference results. */
+            /* Reserved recording fields; inference results are delivered via INFERENCE_DATA. */
             qint32 inferenceIdentity = -1;
             bool inferenceValid = false;
             QVector<qint32> samples; /* raw Q16.16 */

@@ -7,7 +7,6 @@
 - 协议版本: 1
 - 传输: TCP, 单端口, little-endian
 - 实现: 服务端 `server/net/` (Asio), 客户端 `net/control_client`
-- 说明: 旧版 `[HEADER]/[TAILER]` 轮询协议已移除, 本文是唯一协议.
 
 ## 1. 传输模型
 
@@ -15,7 +14,7 @@
 - 同时只维护一个客户端; 新连接替换旧连接.
 - 每帧 = 40 字节固定头 + `payload_bytes` 字节 payload.
 - 客户端发送控制请求; 服务端返回控制响应并主动推送 BF/扫描/推理数据.
-- 不再有 `get_bf/get_scan` 轮询.
+- 服务端主动推送 BF/扫描/推理数据帧, 客户端无需轮询.
 - 控制响应优先于数据帧发送; 同一时刻只有一个写者, 帧不会穿插.
 
 ## 2. 帧格式
@@ -155,7 +154,7 @@ payload 前 32 字节为数据头, 随后是 `sample_count` 个 little-endian `i
 | 12 | 20 | reserved |
 
 - `sequence` 每个 BF 帧递增, 客户端据此检测丢帧.
-- 推理结果不再放在 BF 头中, 由 `INFERENCE_DATA` 独立推送.
+- 推理结果由 `INFERENCE_DATA` 独立推送.
 - 服务端在波束形成器运行且数据客户端存在时推送.
 
 ## 6. SCAN_DATA
