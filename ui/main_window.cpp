@@ -76,13 +76,14 @@
 #include "record/scan_csv.h"
 #include "record/scan_reader.h"
 #include "record/scan_recording_writer.h"
-#include "record/vbf_csv.h"
-#include "record/vbf_reader.h"
+#include "record/ebf_csv.h"
+#include "record/ebf_reader.h"
 #include "ui/app_icon.h"
 #include "ui/dialogs/about_dialog.h"
 #include "ui/widgets/hemisphere_widget.h"
 #include "ui/widgets/inference_bar_widget.h"
 #include "ui/widgets/panel_card.h"
+#include "ui/dialogs/server_management_dialog.h"
 #include "ui/dialogs/settings_dialog.h"
 #include "ui/widgets/spectrum_widget.h"
 #include "ui/dialogs/time_range_dialog.h"
@@ -1808,6 +1809,10 @@ void beamedge::client::MainWindow::buildUi()
     this->addAction(this->expandPlotAction_);
     connect(this->expandPlotAction_, &QAction::toggled,
             this, &MainWindow::setSpectrumPlotExpanded);
+    QAction *server_management_action = tools_menu->addAction(I18N("服务器管理..."));
+    connect(server_management_action, &QAction::triggered,
+            this, &MainWindow::onOpenServerManagement);
+    tools_menu->addSeparator();
     this->checkUpdatesAction_ = tools_menu->addAction(I18N("检查更新..."));
     this->checkUpdatesAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
     this->addAction(this->checkUpdatesAction_);
@@ -2290,6 +2295,28 @@ void beamedge::client::MainWindow::onCheckForUpdates()
     this->checkForUpdates(true);
 }
 
+void beamedge::client::MainWindow::onOpenServerManagement()
+{
+    if (!this->serverReady() || this->client_ == nullptr)
+    {
+        this->statusBar()->showMessage(I18N("请先连接服务器并确认身份"), 4000);
+        return;
+    }
+    const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
+    const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
+    ServerManagementDialog dialog(this->client_,
+                                  host,
+                                  port,
+                                  this->config_.updateToken,
+                                  this->serverLimits_,
+                                  this->serverVersion_,
+                                  this);
+    connect(&dialog, &ServerManagementDialog::logMessage,
+            this, [this](const QString &message)
+            { this->logMessage(message); });
+    dialog.exec();
+}
+
 void beamedge::client::MainWindow::onShowAbout()
 {
     AboutDialog dialog(this);
@@ -2629,6 +2656,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     {
         if (this->settingsPendingScanAcks_ > 0)
             --this->settingsPendingScanAcks_;
+    }
+    else if (cmd == QStringLiteral("update_prepare"))
+    {
+        // The server stops signal processing before a package upload.
+        this->deviceRunning_ = false;
+        this->dataStalled_ = false;
+        this->updateStatusLabels();
     }
 
     if (this->settingsApplyActive_)
@@ -2999,7 +3033,7 @@ void beamedge::client::MainWindow::onOpenPlayback()
 
 bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
 {
-    VbfReader reader;
+    EbfReader reader;
     QString error;
     if (!reader.open(path, &error))
     {
@@ -3020,14 +3054,14 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     }
 
     BeamFrame first;
-    VbfReader::Result read_result = reader.next(&first, &error);
-    if (read_result == VbfReader::Result::Error)
+    EbfReader::Result read_result = reader.next(&first, &error);
+    if (read_result == EbfReader::Result::Error)
     {
         this->logMessage(LOG("回放失败: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
         return false;
     }
-    if (read_result == VbfReader::Result::End)
+    if (read_result == EbfReader::Result::End)
     {
         const QString message = I18N("文件中没有 BF 数据");
         this->logMessage(LOG("回放失败: ") + message);
@@ -3094,7 +3128,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     append_frame(first);
     BeamFrame frame;
     int since_progress = 0;
-    while ((read_result = reader.next(&frame, &error)) == VbfReader::Result::Frame)
+    while ((read_result = reader.next(&frame, &error)) == EbfReader::Result::Frame)
     {
         append_frame(frame);
         if (++since_progress >= 200)
@@ -3112,7 +3146,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
         }
     }
     progress.setValue(1000);
-    if (read_result == VbfReader::Result::Error)
+    if (read_result == EbfReader::Result::Error)
     {
         this->logMessage(LOG("回放失败: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
@@ -3133,7 +3167,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
                          .arg(loaded.totalSamples())
                          .arg(duration_s, 0, 'f', 3)
                          .arg(sample_rate_hz, 0, 'f', 3));
-    const VbfStatistics &statistics = reader.statistics();
+    const EbfStatistics &statistics = reader.statistics();
     if (statistics.bitsPerSample == 16)
     {
         if (statistics.hasQuantizationStats)
@@ -3601,16 +3635,16 @@ void beamedge::client::MainWindow::onExportPlaybackCsv()
         return;
     }
 
-    const QString vbf_path = this->playbackPath_;
-    const QFileInfo vbf_info(vbf_path);
-    const QString suggested = vbf_info.absolutePath() + QLatin1Char('/') +
-                              vbf_info.completeBaseName() + QStringLiteral(".csv");
+    const QString ebf_path = this->playbackPath_;
+    const QFileInfo ebf_info(ebf_path);
+    const QString suggested = ebf_info.absolutePath() + QLatin1Char('/') +
+                              ebf_info.completeBaseName() + QStringLiteral(".csv");
     const QString csv_path = QFileDialog::getSaveFileName(
         this, I18N("导出 CSV"), suggested,
         I18N("CSV 文件 (*.csv);;所有文件 (*)"));
     if (csv_path.isEmpty())
         return;
-    if (QFileInfo(csv_path).absoluteFilePath() == vbf_info.absoluteFilePath())
+    if (QFileInfo(csv_path).absoluteFilePath() == ebf_info.absoluteFilePath())
     {
         QMessageBox::warning(this, I18N("导出 CSV"),
                              I18N("CSV 输出路径不能与 .ebf 相同"));
@@ -3624,9 +3658,9 @@ void beamedge::client::MainWindow::onExportPlaybackCsv()
     progress.setValue(0);
 
     QString error;
-    VbfCsvExportResult result;
-    const bool ok = exportVbfToCsv(
-        vbf_path, csv_path, &error,
+    EbfCsvExportResult result;
+    const bool ok = exportEbfToCsv(
+        ebf_path, csv_path, &error,
         [&progress](qint64 processed, qint64 total)
         {
             if (total > 0)

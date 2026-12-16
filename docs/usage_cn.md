@@ -4,7 +4,7 @@
 
 <a href="./usage.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
 
-本文面向客户端使用者, 说明连接, 控制, 显示, 录制, 回放和设置操作. 编译方法, 环境依赖和构建脚本见仓库根目录 [README_cn.md](./README_cn.md). `.ebf` 文件格式见 [vbf_format_cn.md](vbf_format_cn.md), 扫描录制格式见 [scan_format_cn.md](scan_format_cn.md). 网络协议见 [protocol_cmd_cn.md](protocol_cmd_cn.md).
+本文面向客户端使用者, 说明连接, 控制, 显示, 录制, 回放和设置操作. 编译方法, 环境依赖和构建脚本见仓库根目录 [README_cn.md](./README_cn.md). `.ebf` 文件格式见 [ebf_format_cn.md](ebf_format_cn.md), 扫描录制格式见 [scan_format_cn.md](scan_format_cn.md). 网络协议见 [protocol_cmd_cn.md](protocol_cmd_cn.md).
 
 ## 1. 启动程序
 
@@ -85,6 +85,7 @@
 | 开始/停止扫描录制 | 工具 -> 开始/停止扫描录制 | `Ctrl+Shift+R` |
 | 启动/停止/重启波束形成 | 工具 | `F5` / `Shift+F5` / `F6` |
 | 展开/收起频谱或 STFT 图表 | 工具 | `Ctrl+E` |
+| 服务器升级/模型更新/设备配置 | 工具 -> 服务器管理... | - |
 | 检查更新 | 工具 -> 检查更新... | `Ctrl+U` |
 | 设置 | 设置 | `Ctrl+,` |
 | 退出 | 文件 -> 退出 | `Ctrl+Q` |
@@ -306,7 +307,7 @@ STFT 页的 `重叠` 下拉框可选 0%、25%、50%、75%. `窗长` 表示每帧
 
 录制持续写入由独立线程完成. 点击停止后的收尾也在后台执行, 界面通过状态定时器(约 500 ms)查询写入线程状态, 保存期间主线程不会等待/join 写入线程, 因此仍可接收和显示数据. 显示队列和录制队列相互独立: 显示队列在界面处理不及时会丢弃旧帧; 录制队列在开始录制后不丢弃帧, 由独立的写入线程持续保存. 这样界面保持流畅, 同时录制数据不丢失.
 
-录制位深在 设置 -> `客户端` -> `录制` 中配置, 下一次录制开始时生效. 默认 16 bit: 每条记录独立对称量化到 int16, 记录头保存原始最小值, 最大值和量化 scale, 文件尾保存全局 min/max/scale. 选择 32 bit 时保存完整的 Q16.16 int32 采样. 回放和 CSV 导出使用文件中保存的 scale 还原波形. 二进制字段见 [vbf_format_cn.md](vbf_format_cn.md).
+录制位深在 设置 -> `客户端` -> `录制` 中配置, 下一次录制开始时生效. 默认 16 bit: 每条记录独立对称量化到 int16, 记录头保存原始最小值, 最大值和量化 scale, 文件尾保存全局 min/max/scale. 选择 32 bit 时保存完整的 Q16.16 int32 采样. 回放和 CSV 导出使用文件中保存的 scale 还原波形. 二进制字段见 [ebf_format_cn.md](ebf_format_cn.md).
 
 断开连接时会自动停止录制. 程序正常退出时也会尝试停止录制并写入文件尾.
 
@@ -520,7 +521,15 @@ CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 
 升级时从 Release 页面下载 `BeamEdge-Client-<版本>-x64-setup.exe`, 关闭客户端后运行安装程序覆盖安装. 用户配置、录制文件和日志位于用户 AppData/文档目录, 升级不会删除; 便携版可直接解压覆盖. 发布页同时提供 SHA256 校验文件.
 
-### 11.2 帮助和许可证
+### 11.2 服务器管理
+
+`工具 -> 服务器管理...` 在服务器身份确认后打开维护对话框:
+
+- **服务器升级**: 选择 `BeamEdge-Server-<版本>-aarch64.tar.gz` 后点击 `开始升级`. 客户端先在 8080 端口发送 `update_prepare`, 再向服务器返回的升级端口 (默认 8081) 分块续传升级包, 校验通过后轮询 `update_status` 等待服务器重启. 升级令牌需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`, 可在 设置 -> `客户端` -> `升级令牌` 中保存). 升级只替换 `server` 和 `version.json`.
+- **模型更新**: 选择 `.rknn` 文件后点击 `开始更新`; 客户端发送 `model_update_begin`, 通过控制连接流式发送 `MODEL_DATA` 帧, 完成后发送 `model_update_end`. 新模型在服务器重启后生效.
+- **设备配置**: 读取或保存阵列 JSON (`get_array_config` / `set_array_config`), 以及设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 下次服务器启动后生效.
+
+### 11.3 帮助和许可证
 
 `帮助` 菜单提供中文使用说明、英文用户指南、开发者 GitHub、版本信息、发布说明和 `第三方许可证`. 使用说明直接指向仓库中的 `docs/usage_cn.md` / `docs/usage.md`; `版本信息`/`第三方许可证` 打开客户端内关于页面, 显示版本、Qt 版本、构建日期、配置/日志路径, 以及 Qt (LGPLv3)、FFTW (GPLv2+)、MinGW-w64 和 Inno Setup 的许可证信息与链接.
 

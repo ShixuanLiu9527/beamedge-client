@@ -4,7 +4,7 @@
 
 <b>简体中文</b> &nbsp;|&nbsp; <a href="./read_recordings.md">English</a>
 
-下面的函数用于在客户端之外读取录制文件. Python 函数返回 **list**; MATLAB 函数返回 **矩阵**(并可选返回元数据). 二进制格式见 [vbf_format_cn.md](vbf_format_cn.md) 和 [scan_format_cn.md](scan_format_cn.md).
+下面的函数用于在客户端之外读取录制文件. Python 函数返回 **list**; MATLAB 函数返回 **矩阵**(并可选返回元数据). 二进制格式见 [ebf_format_cn.md](ebf_format_cn.md) 和 [scan_format_cn.md](scan_format_cn.md).
 
 - `.ebf` 保存 BF 波形. 每条记录可以是 16 bit 对称量化(默认)或 32 bit Q16.16.
 - `.escn` 保存空间扫描功率, 数值为 int32 毫 dB; 网格位置由 `points_half` 和 `alt_min_deg` 重建.
@@ -14,7 +14,7 @@
 ### 1.1 Python(返回 list)
 
 ```python
-frames = read_vbf("task0427_id1.ebf")
+frames = read_ebf("task0427_id1.ebf")
 print(len(frames), frames[0]["samples"][:8])
 ```
 
@@ -28,7 +28,7 @@ def _round_half_away(value):
     return math.floor(value + 0.5) if value >= 0.0 else math.ceil(value - 0.5)
 
 
-def read_vbf(filename):
+def read_ebf(filename):
     """读取 .ebf, 返回 BF 帧列表.
 
     每一帧是一个 dict:
@@ -104,13 +104,13 @@ def read_vbf(filename):
 ### 1.2 MATLAB(返回矩阵)
 
 ```matlab
-samples = read_vbf('task0427_id1.ebf');
+samples = read_ebf('task0427_id1.ebf');
 size(samples)
 ```
 
 ```matlab
-function [samples, meta, header] = read_vbf(filename)
-% READ_VBF 读取 BeamEdge .ebf 录制文件.
+function [samples, meta, header] = read_ebf(filename)
+% READ_EBF 读取 BeamEdge .ebf 录制文件.
 % samples: N x maxSampleCount 矩阵, 存放 Q16.16 实数值, 不足处用 NaN 填充.
 % meta:    1 x N struct 数组, 保存每帧元数据.
 % header:  解析后的文件头 JSON.
@@ -211,7 +211,7 @@ end
 ### 2.1 Python(返回 list)
 
 ```python
-frames = read_vscn("task0427_scan1.escn")
+frames = read_escn("task0427_scan1.escn")
 print(len(frames), frames[0]["alt"][:8], frames[0]["power_db"][:8])
 ```
 
@@ -241,7 +241,7 @@ def fibonacci_grid(points_half, alt_min_deg):
     return alt, az
 
 
-def read_vscn(filename):
+def read_escn(filename):
     """读取 .escn, 返回扫描帧列表.
 
     每一帧是一个 dict:
@@ -310,13 +310,13 @@ def read_vscn(filename):
 ### 2.2 MATLAB(返回矩阵)
 
 ```matlab
-power_db = read_vscn('task0427_scan1.escn');
+power_db = read_escn('task0427_scan1.escn');
 size(power_db)
 ```
 
 ```matlab
-function [power_db, meta, header] = read_vscn(filename)
-% READ_VSCN 读取 BeamEdge .escn 扫描录制.
+function [power_db, meta, header] = read_escn(filename)
+% READ_ESCN 读取 BeamEdge .escn 扫描录制.
 % power_db: N x maxDataPoints 矩阵, 单位 dB, 不足处用 NaN 填充.
 % meta:     1 x N struct 数组, 保存帧元数据和 alt/az.
 % header:   解析后的文件头 JSON.

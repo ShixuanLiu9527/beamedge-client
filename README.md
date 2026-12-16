@@ -22,6 +22,7 @@ BeamEdge desktop client, a Windows application built with Qt 6 Widgets. It conne
 - **STFT analysis** - time-frequency heat map with adjustable window, DC removal and frame interval.
 - **Spatial scan** - 2D heat map and interactive 3D hemisphere, power (dB) / linear modes and inference bars.
 - **Recording & playback** - `.ebf`/`.escn` recording, time-range playback, CSV export, spectrum CSV and STFT PNG export.
+- **Server management** - server package update over TCP port `8081`, RKNN model upload with `MODEL_DATA`, and array/FIR configuration over the control connection.
 - **Interface** - Chinese/English UI, light/dark themes and configurable board/mock connection.
 
 ## Software Interface
@@ -42,7 +43,7 @@ BeamEdge desktop client, a Windows application built with Qt 6 Widgets. It conne
 | Document | Content |
 | :--- | :--- |
 | [Usage](./docs/usage.md) | Connection, control, display, recording, playback, settings and FAQ |
-| [`.ebf` format](./docs/vbf_format.md) | Byte-level file layout, data types and read rules |
+| [`.ebf` format](./docs/ebf_format.md) | Byte-level file layout, data types and read rules |
 | [`.escn` format](./docs/scan_format.md) | Scan power recording layout and CSV columns |
 | [Reading recordings](./docs/read_recordings.md) | Python (list) and MATLAB (matrix) reader examples for `.ebf` and `.escn` |
 | [Network protocol](./docs/protocol_cmd.md) | Control commands, error codes and frame layouts |

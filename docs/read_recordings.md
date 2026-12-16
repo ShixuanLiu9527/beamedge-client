@@ -4,7 +4,7 @@
 
 <b>English</b> &nbsp;|&nbsp; <a href="./read_recordings_cn.md">简体中文</a>
 
-The functions below read recordings outside the client. The Python functions return a **list**; the MATLAB functions return a **matrix** (plus optional metadata outputs). The binary layouts are defined in [vbf_format.md](vbf_format.md) and [scan_format.md](scan_format.md).
+The functions below read recordings outside the client. The Python functions return a **list**; the MATLAB functions return a **matrix** (plus optional metadata outputs). The binary layouts are defined in [ebf_format.md](ebf_format.md) and [scan_format.md](scan_format.md).
 
 - `.ebf` stores BF waveforms. Each record may be 16-bit symmetric-quantized (default) or 32-bit Q16.16.
 - `.escn` stores spatial-scan power in int32 milli-dB; the grid position is reconstructed from `points_half` and `alt_min_deg`.
@@ -14,7 +14,7 @@ The functions below read recordings outside the client. The Python functions ret
 ### 1.1 Python (returns a list)
 
 ```python
-frames = read_vbf("task0427_id1.ebf")
+frames = read_ebf("task0427_id1.ebf")
 print(len(frames), frames[0]["samples"][:8])
 ```
 
@@ -28,7 +28,7 @@ def _round_half_away(value):
     return math.floor(value + 0.5) if value >= 0.0 else math.ceil(value - 0.5)
 
 
-def read_vbf(filename):
+def read_ebf(filename):
     """Read a .ebf file and return a list of BF frames.
 
     Each frame is a dict:
@@ -104,13 +104,13 @@ def read_vbf(filename):
 ### 1.2 MATLAB (returns a matrix)
 
 ```matlab
-samples = read_vbf('task0427_id1.ebf');
+samples = read_ebf('task0427_id1.ebf');
 size(samples)
 ```
 
 ```matlab
-function [samples, meta, header] = read_vbf(filename)
-% READ_VBF Read a BeamEdge .ebf recording.
+function [samples, meta, header] = read_ebf(filename)
+% READ_EBF Read a BeamEdge .ebf recording.
 % samples: N x maxSampleCount matrix of real Q16.16 values, NaN padded.
 % meta:    1 x N struct array with record metadata.
 % header:  decoded file header JSON.
@@ -211,7 +211,7 @@ end
 ### 2.1 Python (returns a list)
 
 ```python
-frames = read_vscn("task0427_scan1.escn")
+frames = read_escn("task0427_scan1.escn")
 print(len(frames), frames[0]["alt"][:8], frames[0]["power_db"][:8])
 ```
 
@@ -241,7 +241,7 @@ def fibonacci_grid(points_half, alt_min_deg):
     return alt, az
 
 
-def read_vscn(filename):
+def read_escn(filename):
     """Read a .escn file and return a list of scan frames.
 
     Each frame is a dict:
@@ -309,13 +309,13 @@ def read_vscn(filename):
 ### 2.2 MATLAB (returns a matrix)
 
 ```matlab
-power_db = read_vscn('task0427_scan1.escn');
+power_db = read_escn('task0427_scan1.escn');
 size(power_db)
 ```
 
 ```matlab
-function [power_db, meta, header] = read_vscn(filename)
-% READ_VSCN Read a BeamEdge .escn scan recording.
+function [power_db, meta, header] = read_escn(filename)
+% READ_ESCN Read a BeamEdge .escn scan recording.
 % power_db: N x maxDataPoints matrix in dB, NaN padded.
 % meta:     1 x N struct array with frame metadata, including alt/az.
 % header:   decoded file header JSON.

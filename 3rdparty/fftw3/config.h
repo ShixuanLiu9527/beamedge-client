@@ -12,7 +12,7 @@
 /* #undef BENCHFFT_QUAD */
 
 /* Define to compile in single precision. */
-/* #undef BENCHFFT_SINGLE in vuprs */
+/* #undef BENCHFFT_SINGLE in beamedge_client */
 
 /* Define to one of `_getb67', `GETB67', `getb67' for Cray-2 and Cray-YMP
    systems. This function is required for `alloca.c' support on those systems.
@@ -62,7 +62,7 @@
 /* #undef FFTW_RANDOM_ESTIMATOR */
 
 /* Define to compile in single precision. */
-/* #undef FFTW_SINGLE in vuprs */
+/* #undef FFTW_SINGLE in beamedge_client */
 
 /* Define to 1 if you have the `abort' function. */
 #define HAVE_ABORT 1

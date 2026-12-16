@@ -47,6 +47,18 @@ void beamedge::client::ControlClient::initialize()
     QObject::connect(this->socket_, &QTcpSocket::disconnected, this, &ControlClient::onDisconnected);
     QObject::connect(this->socket_, &QTcpSocket::readyRead, this, &ControlClient::onReadyRead);
     QObject::connect(this->socket_, &QAbstractSocket::errorOccurred, this, &ControlClient::onSocketError);
+    QObject::connect(this->socket_, &QTcpSocket::bytesWritten, this, [this](qint64 bytes)
+                     {
+                         if (bytes <= 0)
+                             return;
+                         qint64 current = this->pendingWriteBytes_.load();
+                         while (current > 0)
+                         {
+                             const qint64 next = current > bytes ? current - bytes : 0;
+                             if (this->pendingWriteBytes_.compare_exchange_weak(current, next))
+                                 break;
+                         }
+                     });
 
     this->connectTimer_ = new QTimer(this);
     this->connectTimer_->setSingleShot(true);
@@ -134,6 +146,7 @@ void beamedge::client::ControlClient::doConnect(const QString &host, quint16 por
 {
     this->initialize();
     this->stopHeartbeat();
+    this->pendingWriteBytes_.store(0);
     this->lastBfFrameMs_.store(0);
     this->beamQueue_->clear();
     this->scanQueue_->clear();
@@ -168,6 +181,7 @@ void beamedge::client::ControlClient::doDisconnect()
     {
         this->socket_->abort();
     }
+    this->pendingWriteBytes_.store(0);
     if (this->connectTimer_ != nullptr)
         this->connectTimer_->stop();
     if (this->commandTimer_ != nullptr)
@@ -198,6 +212,40 @@ void beamedge::client::ControlClient::doSendCommand(const QString &cmd, const QJ
     command.params = params;
     this->commandQueue_.enqueue(command);
     this->sendNext();
+}
+
+void beamedge::client::ControlClient::sendModelData(const QByteArray &payload)
+{
+    if (QThread::currentThread() != this->thread())
+    {
+        QMetaObject::invokeMethod(this, [this, payload]()
+                                  { this->doSendModelData(payload); }, Qt::QueuedConnection);
+        return;
+    }
+    this->doSendModelData(payload);
+}
+
+void beamedge::client::ControlClient::doSendModelData(const QByteArray &payload)
+{
+    if (!this->connected_.load() || this->socket_ == nullptr)
+    {
+        emit this->protocolError(QStringLiteral("模型数据发送失败: 未连接服务器"));
+        return;
+    }
+    if (payload.isEmpty() || static_cast<quint32>(payload.size()) > MAX_PAYLOAD_BYTES)
+    {
+        emit this->protocolError(QStringLiteral("模型数据块长度无效"));
+        return;
+    }
+    const QByteArray frame = encodeFrame(MessageType::ModelData, 0, 0, payload);
+    const qint64 written = this->socket_->write(frame);
+    if (written != frame.size())
+    {
+        this->abortWithError(QStringLiteral("模型数据发送失败"));
+        return;
+    }
+    this->pendingWriteBytes_ += frame.size();
+    this->sentBytes_ += static_cast<quint64>(frame.size());
 }
 
 void beamedge::client::ControlClient::onConnected()
@@ -362,6 +410,7 @@ void beamedge::client::ControlClient::sendNext()
         this->abortWithError(QStringLiteral("命令发送失败"));
         return;
     }
+    this->pendingWriteBytes_ += frame.size();
     this->sentBytes_ += static_cast<quint64>(frame.size());
     if (this->commandTimer_ != nullptr)
         this->commandTimer_->start(this->commandTimeoutMs_ <= 0 ? 5000 : this->commandTimeoutMs_);
@@ -397,6 +446,7 @@ void beamedge::client::ControlClient::abortWithError(const QString &error)
         this->parser_->reset();
     if (this->socket_ != nullptr)
         this->socket_->abort();
+    this->pendingWriteBytes_.store(0);
     emit this->protocolError(error);
     emit this->connectionChanged(false, error);
 }
@@ -436,6 +486,7 @@ void beamedge::client::ControlClient::sendHeartbeat()
         this->abortWithError(QStringLiteral("心跳发送失败"));
         return;
     }
+    this->pendingWriteBytes_ += frame.size();
     this->sentBytes_ += static_cast<quint64>(frame.size());
     this->heartbeatRequestId_ = request_id;
     this->heartbeatPending_ = true;

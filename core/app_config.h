@@ -16,6 +16,7 @@ namespace beamedge
         {
             QString host = defaultServerHost();
             quint16 port = defaultServerPort();
+            QString updateToken = QStringLiteral("beamedge-update");
             int connectTimeoutMs = 3000;
             int commandTimeoutMs = 5000;
             bool autoReconnect = true;

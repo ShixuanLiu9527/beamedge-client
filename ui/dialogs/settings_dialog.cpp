@@ -105,6 +105,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     server_panel->contentLayout()->addLayout(server_form);
     this->hostEdit_ = new QLineEdit(this->config_.host);
     this->portSpin_ = MakeSpin(1, 65535, this->config_.port);
+    this->updateTokenEdit_ = new QLineEdit(this->config_.updateToken);
     this->connectTimeoutSpin_ = MakeSpin(500, 30000, this->config_.connectTimeoutMs, QStringLiteral(" ms"));
     this->connectTimeoutSpin_->setSingleStep(500);
     this->commandTimeoutSpin_ = MakeSpin(500, 30000, this->config_.commandTimeoutMs, QStringLiteral(" ms"));
@@ -114,6 +115,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     connect(this->autoReconnectCheck_, &QAbstractButton::toggled, this, &SettingsDialog::markDirty);
     server_form->addRow(I18N("板卡地址"), this->hostEdit_);
     server_form->addRow(I18N("板卡端口"), this->portSpin_);
+    server_form->addRow(I18N("升级令牌"), this->updateTokenEdit_);
     server_form->addRow(I18N("连接超时"), this->connectTimeoutSpin_);
     server_form->addRow(I18N("命令超时"), this->commandTimeoutSpin_);
     server_form->addRow(QString(), this->autoReconnectCheck_);
@@ -121,6 +123,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                     I18N("连接板卡按钮使用的板卡 IP 或主机名. 保存到 client_config.json."));
     SetFieldToolTip(server_form, this->portSpin_,
                     I18N("连接板卡按钮使用的板卡 TCP 端口. 保存到 client_config.json."));
+    SetFieldToolTip(server_form, this->updateTokenEdit_,
+                    I18N("服务器升级和模型更新使用的静态令牌, 对应板端 configs/server_config.json 的 update-token."));
     SetFieldToolTip(server_form, this->connectTimeoutSpin_,
                     I18N("TCP 连接超时时间, 下次连接时生效."));
     SetFieldToolTip(server_form, this->commandTimeoutSpin_,
@@ -487,6 +491,7 @@ bool beamedge::client::SettingsDialog::applyChanges()
 
     this->config_.host = host;
     this->config_.port = static_cast<quint16>(this->portSpin_->value());
+    this->config_.updateToken = this->updateTokenEdit_->text().trimmed();
     this->config_.connectTimeoutMs = this->connectTimeoutSpin_->value();
     this->config_.commandTimeoutMs = this->commandTimeoutSpin_->value();
     this->config_.autoReconnect = this->autoReconnectCheck_->isChecked();

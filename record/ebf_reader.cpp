@@ -1,4 +1,4 @@
-#include "record/vbf_reader.h"
+#include "record/ebf_reader.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,12 +40,12 @@ namespace
     }
 }
 
-beamedge::client::VbfReader::~VbfReader()
+beamedge::client::EbfReader::~EbfReader()
 {
     this->close();
 }
 
-bool beamedge::client::VbfReader::open(const QString &path, QString *error)
+bool beamedge::client::EbfReader::open(const QString &path, QString *error)
 {
     this->close();
     this->file_.setFileName(path);
@@ -71,7 +71,7 @@ bool beamedge::client::VbfReader::open(const QString &path, QString *error)
         return fail(QStringLiteral("不是 BeamEdge .ebf 文件"));
 
     const quint16 version = GetU16(prefix, 8);
-    if (version != VBF_FILE_VERSION)
+    if (version != EBF_FILE_VERSION)
         return fail(QStringLiteral("不支持的 .ebf 版本: %1").arg(version));
 
     const quint32 json_bytes = GetU32(prefix, 12);
@@ -113,7 +113,7 @@ bool beamedge::client::VbfReader::open(const QString &path, QString *error)
     this->bitsPerSample_ = bits;
     this->path_ = path;
     this->fileSize_ = this->file_.size();
-    this->statistics_ = VbfStatistics();
+    this->statistics_ = EbfStatistics();
     this->statistics_.bitsPerSample = this->bitsPerSample_;
     this->open_ = true;
     this->ended_ = false;
@@ -122,25 +122,25 @@ bool beamedge::client::VbfReader::open(const QString &path, QString *error)
     return true;
 }
 
-void beamedge::client::VbfReader::close()
+void beamedge::client::EbfReader::close()
 {
     this->file_.close();
     this->metadata_ = QJsonObject();
     this->path_.clear();
     this->fileSize_ = 0;
-    this->version_ = VBF_FILE_VERSION;
+    this->version_ = EBF_FILE_VERSION;
     this->bitsPerSample_ = 32;
     this->open_ = false;
     this->ended_ = false;
-    this->statistics_ = VbfStatistics();
+    this->statistics_ = EbfStatistics();
 }
 
-qint64 beamedge::client::VbfReader::position() const
+qint64 beamedge::client::EbfReader::position() const
 {
     return this->open_ ? this->file_.pos() : 0;
 }
 
-beamedge::client::VbfReader::Result beamedge::client::VbfReader::next(BeamFrame *frame, QString *error)
+beamedge::client::EbfReader::Result beamedge::client::EbfReader::next(BeamFrame *frame, QString *error)
 {
     if (error != nullptr)
         error->clear();
@@ -173,11 +173,11 @@ beamedge::client::VbfReader::Result beamedge::client::VbfReader::next(BeamFrame 
     }
 
     const quint8 type = static_cast<quint8>(type_bytes.at(0));
-    if (type == VBF_RECORD_END)
+    if (type == EBF_RECORD_END)
     {
-        const QByteArray rest = this->file_.read(VBF_FOOTER_SIZE - 1);
+        const QByteArray rest = this->file_.read(EBF_FOOTER_SIZE - 1);
         this->ended_ = true;
-        if (rest.size() != VBF_FOOTER_SIZE - 1)
+        if (rest.size() != EBF_FOOTER_SIZE - 1)
         {
             this->statistics_.truncated = true;
             return Result::End;
@@ -191,13 +191,13 @@ beamedge::client::VbfReader::Result beamedge::client::VbfReader::next(BeamFrame 
         return Result::End;
     }
 
-    if (type != VBF_RECORD_BF)
+    if (type != EBF_RECORD_BF)
         return fail(QStringLiteral("未知记录类型 %1(偏移 %2)")
                         .arg(type)
                         .arg(this->file_.pos() - 1));
 
-    const QByteArray rest = this->file_.read(VBF_RECORD_HEADER_SIZE - 1);
-    if (rest.size() != VBF_RECORD_HEADER_SIZE - 1)
+    const QByteArray rest = this->file_.read(EBF_RECORD_HEADER_SIZE - 1);
+    if (rest.size() != EBF_RECORD_HEADER_SIZE - 1)
         return truncate();
     const QByteArray header = type_bytes + rest;
 
@@ -208,7 +208,7 @@ beamedge::client::VbfReader::Result beamedge::client::VbfReader::next(BeamFrame 
         payload_bytes != static_cast<quint64>(sample_count) * bytes_per_sample)
     {
         return fail(QStringLiteral("BF 记录长度无效(偏移 %1)")
-                        .arg(this->file_.pos() - VBF_RECORD_HEADER_SIZE));
+                        .arg(this->file_.pos() - EBF_RECORD_HEADER_SIZE));
     }
 
     const QByteArray payload = this->file_.read(static_cast<qint64>(payload_bytes));

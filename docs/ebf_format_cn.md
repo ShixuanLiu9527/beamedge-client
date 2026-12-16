@@ -2,9 +2,9 @@
 
 [← 返回项目主页](./README_cn.md)
 
-<a href="./vbf_format.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
+<a href="./ebf_format.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
 
-本文逐字节说明 `.ebf` 文件的结构, 数据类型, 字段含义和读取规则. 客户端实现位于 `record/vbf_format.h`, `record/vbf_format.cpp`, `record/vbf_reader.h`, `record/vbf_reader.cpp` 和 `record/vbf_csv.cpp`. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md). 使用说明见 [usage_cn.md](usage_cn.md).
+本文逐字节说明 `.ebf` 文件的结构, 数据类型, 字段含义和读取规则. 客户端实现位于 `record/ebf_format.h`, `record/ebf_format.cpp`, `record/ebf_reader.h`, `record/ebf_reader.cpp` 和 `record/ebf_csv.cpp`. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md). 使用说明见 [usage_cn.md](usage_cn.md).
 
 ## 1. 约定
 
@@ -321,7 +321,7 @@ offset 44: 00 00 00 00               reserved
 
 ## 8. 读取规则
 
-以下规则描述当前客户端 `VbfReader` 的行为, 也是外部读取程序应遵循的兼容规则.
+以下规则描述当前客户端 `EbfReader` 的行为, 也是外部读取程序应遵循的兼容规则.
 
 ### 8.1 文件头校验
 

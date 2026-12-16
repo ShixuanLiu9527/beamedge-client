@@ -8,7 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include "record/recording_file.h"
-#include "record/vbf_format.h"
+#include "record/ebf_format.h"
 
 beamedge::client::RecordingWriter::RecordingWriter() = default;
 
@@ -207,7 +207,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
     bool has_samples = false;
     if (ok)
     {
-        const QByteArray header = makeVbfFileHeader(metadata, bits);
+        const QByteArray header = makeEbfFileHeader(metadata, bits);
         if (!file.write(header))
         {
             this->setError(QStringLiteral("写入录制文件头失败"));
@@ -234,8 +234,8 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
         if (!has_frame)
             continue;
 
-        VbfRecordInfo record_info;
-        const QByteArray record = makeVbfRecord(frame, bits, &record_info);
+        EbfRecordInfo record_info;
+        const QByteArray record = makeEbfRecord(frame, bits, &record_info);
         if (!file.write(record))
         {
             this->setError(QStringLiteral("写入录制帧失败"));
@@ -279,7 +279,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
             (bits == 16 && global_max_abs > 0)
                 ? static_cast<float>(static_cast<double>(global_max_abs) / 32767.0)
                 : 0.0f;
-        const QByteArray footer = makeVbfFooter(frames, bytes, lastTimestampNs,
+        const QByteArray footer = makeEbfFooter(frames, bytes, lastTimestampNs,
                                                 global_min, global_max, global_scale);
         if (!file.write(footer))
         {

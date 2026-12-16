@@ -69,6 +69,7 @@ namespace beamedge
             ServerLimits serverLimits_;
             QLineEdit *hostEdit_ = nullptr;
             QSpinBox *portSpin_ = nullptr;
+            QLineEdit *updateTokenEdit_ = nullptr;
             QSpinBox *connectTimeoutSpin_ = nullptr;
             QSpinBox *commandTimeoutSpin_ = nullptr;
             QCheckBox *autoReconnectCheck_ = nullptr;

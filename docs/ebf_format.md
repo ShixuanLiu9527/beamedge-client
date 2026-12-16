@@ -2,9 +2,9 @@
 
 [← Back to home](../README.md)
 
-<b>English</b> &nbsp;|&nbsp; <a href="./vbf_format_cn.md">简体中文</a>
+<b>English</b> &nbsp;|&nbsp; <a href="./ebf_format_cn.md">简体中文</a>
 
-This document describes the structure, data types, field meanings and read rules of `.ebf` files byte by byte. The client implementation is located in `record/vbf_format.h`, `record/vbf_format.cpp`, `record/vbf_reader.h`, `record/vbf_reader.cpp` and `record/vbf_csv.cpp`. For ready-to-run Python and MATLAB readers, see [read_recordings.md](read_recordings.md). For usage, see [usage.md](usage.md).
+This document describes the structure, data types, field meanings and read rules of `.ebf` files byte by byte. The client implementation is located in `record/ebf_format.h`, `record/ebf_format.cpp`, `record/ebf_reader.h`, `record/ebf_reader.cpp` and `record/ebf_csv.cpp`. For ready-to-run Python and MATLAB readers, see [read_recordings.md](read_recordings.md). For usage, see [usage.md](usage.md).
 
 ## 1. Conventions
 
@@ -321,7 +321,7 @@ offset 44: 00 00 00 00               reserved
 
 ## 8. Read Rules
 
-The following rules describe the behavior of the current client `VbfReader` and are also compatibility rules that external readers should follow.
+The following rules describe the behavior of the current client `EbfReader` and are also compatibility rules that external readers should follow.
 
 ### 8.1 Header Validation
 

@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <cmath>
 #include <cstring>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -13,20 +14,22 @@
 #include <QJsonObject>
 #include "core/app_config.h"
 #include "core/beam_frame.h"
+#include "core/file_hash.h"
 #include "core/fibonacci.h"
 #include "core/frame_protocol.h"
 #include "core/inference_utils.h"
 #include "core/parameter_limits.h"
 #include "core/waveform_buffer.h"
 #include "net/control_client.h"
+#include "net/update_client.h"
 #include "record/recording_naming.h"
 #include "record/scan_csv.h"
 #include "record/scan_format.h"
 #include "record/scan_reader.h"
 #include "record/scan_recording_writer.h"
-#include "record/vbf_csv.h"
-#include "record/vbf_format.h"
-#include "record/vbf_reader.h"
+#include "record/ebf_csv.h"
+#include "record/ebf_format.h"
+#include "record/ebf_reader.h"
 
 namespace
 {
@@ -161,6 +164,125 @@ private slots:
         QCOMPARE(response.error, 0);
     }
 
+    void extendedFramesAndHash()
+    {
+        const QByteArray model_payload("model-bytes");
+        const QByteArray model_frame = beamedge::client::encodeFrame(
+            beamedge::client::MessageType::ModelData, 0, 0, model_payload);
+        beamedge::client::FrameHeader header;
+        QString error;
+        QVERIFY(beamedge::client::decodeFrameHeader(model_frame.left(40), &header, &error));
+        QCOMPARE(static_cast<quint16>(header.type),
+                 static_cast<quint16>(beamedge::client::MessageType::ModelData));
+        QCOMPARE(model_frame.mid(40), model_payload);
+
+        const QJsonObject hello{{"token", "beamedge-update"}, {"size", "12"}, {"sha256", QString(64, 'a')}};
+        const QByteArray hello_frame = beamedge::client::encodeJsonFrame(
+            beamedge::client::MessageType::UpdateHello, 0, hello);
+        QVERIFY(beamedge::client::decodeFrameHeader(hello_frame.left(40), &header, &error));
+        QCOMPARE(static_cast<quint16>(header.type),
+                 static_cast<quint16>(beamedge::client::MessageType::UpdateHello));
+        QCOMPARE(QJsonDocument::fromJson(hello_frame.mid(40)).object(), hello);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("package.bin"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray content(300000, 'x');
+        QVERIFY(file.write(content) == content.size());
+        file.close();
+        QString sha;
+        qint64 size = 0;
+        error.clear();
+        QVERIFY2(beamedge::client::computeFileSha256(path, &sha, &size, &error), qPrintable(error));
+        QCOMPARE(size, content.size());
+        QCOMPARE(sha.toLatin1(), QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+    }
+
+    void updateClientProtocol()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("BeamEdge-Server-test-aarch64.tar.gz"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QByteArray content;
+        for (int i = 0; i < 15000; ++i)
+            content.append(static_cast<char>(i & 0xFF));
+        QVERIFY(file.write(content) == content.size());
+        file.close();
+        const QString expected_sha = QString::fromLatin1(
+            QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        QTcpSocket *peer = nullptr;
+        QByteArray receive_buffer;
+        QByteArray uploaded;
+        QObject::connect(&server, &QTcpServer::newConnection, [&]()
+                         {
+                             peer = server.nextPendingConnection();
+                             QVERIFY(peer != nullptr);
+                             QObject::connect(peer, &QTcpSocket::readyRead, [&]()
+                                              {
+                                                  receive_buffer.append(peer->readAll());
+                                                  while (true)
+                                                  {
+                                                      beamedge::client::FrameHeader header;
+                                                      QString error;
+                                                      if (receive_buffer.size() < 40 ||
+                                                          !beamedge::client::decodeFrameHeader(receive_buffer.left(40), &header, &error))
+                                                          return;
+                                                      const int total = 40 + static_cast<int>(header.payloadBytes);
+                                                      if (receive_buffer.size() < total)
+                                                          return;
+                                                      const QByteArray payload = receive_buffer.mid(40, static_cast<int>(header.payloadBytes));
+                                                      receive_buffer.remove(0, total);
+                                                      if (header.type == beamedge::client::MessageType::UpdateHello)
+                                                      {
+                                                          const QByteArray response = QJsonDocument(QJsonObject{
+                                                              {"ok", true},
+                                                              {"resume_offset", "0"},
+                                                              {"chunk_size", "4096"}}).toJson(QJsonDocument::Compact);
+                                                          peer->write(MakeFrame(beamedge::client::MessageType::UpdateReady,
+                                                                                0, 0, 0, response));
+                                                      }
+                                                      else if (header.type == beamedge::client::MessageType::UpdateChunk)
+                                                      {
+                                                          QCOMPARE(header.sequence, static_cast<quint64>(uploaded.size()));
+                                                          uploaded.append(payload);
+                                                          const QByteArray response = QJsonDocument(QJsonObject{
+                                                              {"ok", true},
+                                                              {"received", QString::number(uploaded.size())}}).toJson(QJsonDocument::Compact);
+                                                          peer->write(MakeFrame(beamedge::client::MessageType::UpdateAck,
+                                                                                header.requestId, 0, 0, response));
+                                                      }
+                                                      else if (header.type == beamedge::client::MessageType::UpdateFinish)
+                                                      {
+                                                          const QByteArray response = QJsonDocument(QJsonObject{
+                                                              {"ok", true},
+                                                              {"state", "applying"},
+                                                              {"info", "verified"}}).toJson(QJsonDocument::Compact);
+                                                          peer->write(MakeFrame(beamedge::client::MessageType::UpdateResult,
+                                                                                0, 0, 0, response));
+                                                      }
+                                                  }
+                                              });
+                         });
+
+        beamedge::client::UpdateClient update_client;
+        QSignalSpy finished(&update_client, &beamedge::client::UpdateClient::finished);
+        update_client.start(QStringLiteral("127.0.0.1"), server.serverPort(),
+                            QStringLiteral("beamedge-update"), path, expected_sha, 4096, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() >= 1, 5000);
+        const QList<QVariant> args = finished.takeFirst();
+        QVERIFY2(args.at(0).toBool(), qPrintable(args.at(2).toString()));
+        QCOMPARE(args.at(1).toString(), QStringLiteral("applying"));
+        QCOMPARE(uploaded, content);
+        server.close();
+    }
+
     void bfAndScanFrames()
     {
         const QVector<qint32> samples = {0x00010000, -65536, 0, 131072};
@@ -212,6 +334,8 @@ private slots:
             {"fft_points", "512"},
             {"dma_buffer_points", "8192"},
             {"fir_length", "256"},
+            {"fir_min_length", "16"},
+            {"fir_max_length", "512"},
             {"inference_frame_time_ms", "15.0"},
             {"inference_enabled", "1"},
             {"max_scan_points", "10000"},
@@ -221,6 +345,8 @@ private slots:
         QCOMPARE(limits.fftPoints, 512);
         QCOMPARE(limits.dmaBufferPoints, 8192);
         QCOMPARE(limits.firLength, 256);
+        QCOMPARE(limits.firMinLength, 16);
+        QCOMPARE(limits.firMaxLength, 512);
         QCOMPARE(limits.maxWaveVelocity, 8000.0);
         QVERIFY(limits.inferenceEnabled);
 
@@ -345,22 +471,22 @@ private slots:
         const QByteArray all = file.readAll();
         QVERIFY(all.size() > 8);
         QCOMPARE(all.left(8), QByteArray("BEAMBF01"));
-        QCOMPARE(static_cast<quint8>(all.at(all.size() - beamedge::client::VBF_FOOTER_SIZE)),
-                 beamedge::client::VBF_RECORD_END);
+        QCOMPARE(static_cast<quint8>(all.at(all.size() - beamedge::client::EBF_FOOTER_SIZE)),
+                 beamedge::client::EBF_RECORD_END);
 
-        beamedge::client::VbfReader reader;
+        beamedge::client::EbfReader reader;
         QString error;
         QVERIFY2(reader.open(file_path, &error), qPrintable(error));
         QCOMPARE(reader.version(), quint16(1));
         QCOMPARE(reader.bitsPerSample(), 16);
         beamedge::client::BeamFrame read_frame;
-        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::Frame);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::EbfReader::Result::Frame);
         QCOMPARE(read_frame.samples.size(), 3);
         QVERIFY(std::abs(read_frame.samples.at(0) - 65534) <= 2);
         QVERIFY(std::abs(read_frame.samples.at(1) + 65534) <= 2);
         QCOMPARE(read_frame.samples.at(2), 0);
-        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::Frame);
-        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::End);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::EbfReader::Result::Frame);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::EbfReader::Result::End);
         QVERIFY(reader.statistics().hasQuantizationStats);
         QCOMPARE(reader.statistics().bitsPerSample, 16);
         QCOMPARE(reader.statistics().minSample, -65536);
@@ -574,11 +700,11 @@ private slots:
         QCOMPARE(data_rows, grid.size() + 1);
     }
 
-    void vbfReaderAndCsvExport()
+    void ebfReaderAndCsvExport()
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString vbf_path = dir.filePath(QStringLiteral("readback.ebf"));
+        const QString ebf_path = dir.filePath(QStringLiteral("readback.ebf"));
 
         QJsonObject metadata;
         metadata["server"] = "127.0.0.1:18080";
@@ -600,21 +726,21 @@ private slots:
         second.inferenceValid = false;
         second.samples = {131072};
 
-        QFile file(vbf_path);
+        QFile file(ebf_path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(beamedge::client::makeVbfFileHeader(metadata, 32));
-        file.write(beamedge::client::makeVbfRecord(first, 32));
-        file.write(beamedge::client::makeVbfRecord(second, 32));
-        file.write(beamedge::client::makeVbfFooter(2, 16, 456));
+        file.write(beamedge::client::makeEbfFileHeader(metadata, 32));
+        file.write(beamedge::client::makeEbfRecord(first, 32));
+        file.write(beamedge::client::makeEbfRecord(second, 32));
+        file.write(beamedge::client::makeEbfFooter(2, 16, 456));
         file.close();
 
-        beamedge::client::VbfReader reader;
+        beamedge::client::EbfReader reader;
         QString error;
-        QVERIFY2(reader.open(vbf_path, &error), qPrintable(error));
+        QVERIFY2(reader.open(ebf_path, &error), qPrintable(error));
         QCOMPARE(reader.metadata().value("server").toString(), QStringLiteral("127.0.0.1:18080"));
 
         beamedge::client::BeamFrame frame;
-        QVERIFY(reader.next(&frame, &error) == beamedge::client::VbfReader::Result::Frame);
+        QVERIFY(reader.next(&frame, &error) == beamedge::client::EbfReader::Result::Frame);
         QCOMPARE(frame.sequence, 4u);
         QCOMPARE(frame.timestampNs, quint64(123));
         QCOMPARE(frame.samples.size(), 3);
@@ -623,14 +749,14 @@ private slots:
         QCOMPARE(frame.inferenceIdentity, 7);
         QVERIFY(frame.inferenceValid);
 
-        QVERIFY(reader.next(&frame, &error) == beamedge::client::VbfReader::Result::Frame);
+        QVERIFY(reader.next(&frame, &error) == beamedge::client::EbfReader::Result::Frame);
         QCOMPARE(frame.sequence, 5u);
         QCOMPARE(frame.samples.size(), 1);
         QCOMPARE(frame.samples.at(0), 131072);
         QCOMPARE(frame.inferenceIdentity, -1);
         QVERIFY(!frame.inferenceValid);
 
-        QVERIFY(reader.next(&frame, &error) == beamedge::client::VbfReader::Result::End);
+        QVERIFY(reader.next(&frame, &error) == beamedge::client::EbfReader::Result::End);
         QVERIFY(error.isEmpty());
         QCOMPARE(reader.statistics().frameCount, quint64(2));
         QCOMPARE(reader.statistics().sampleCount, quint64(4));
@@ -638,9 +764,9 @@ private slots:
         QVERIFY(!reader.statistics().truncated);
 
         const QString csv_path = dir.filePath(QStringLiteral("readback.csv"));
-        beamedge::client::VbfCsvExportResult result;
-        QVERIFY2(beamedge::client::exportVbfToCsv(vbf_path, csv_path, &error,
-                                               beamedge::client::VbfCsvProgress(), &result),
+        beamedge::client::EbfCsvExportResult result;
+        QVERIFY2(beamedge::client::exportEbfToCsv(ebf_path, csv_path, &error,
+                                               beamedge::client::EbfCsvProgress(), &result),
                  qPrintable(error));
         QCOMPARE(result.frames, quint64(2));
         QCOMPARE(result.rows, quint64(4));
@@ -666,16 +792,16 @@ private slots:
         const QString partial_path = dir.filePath(QStringLiteral("partial.ebf"));
         QFile partial(partial_path);
         QVERIFY(partial.open(QIODevice::WriteOnly));
-        partial.write(beamedge::client::makeVbfFileHeader(metadata, 32));
-        partial.write(beamedge::client::makeVbfRecord(first, 32));
-        const QByteArray second_record = beamedge::client::makeVbfRecord(second, 32);
+        partial.write(beamedge::client::makeEbfFileHeader(metadata, 32));
+        partial.write(beamedge::client::makeEbfRecord(first, 32));
+        const QByteArray second_record = beamedge::client::makeEbfRecord(second, 32);
         partial.write(second_record.left(10));
         partial.close();
 
-        beamedge::client::VbfReader partial_reader;
+        beamedge::client::EbfReader partial_reader;
         QVERIFY2(partial_reader.open(partial_path, &error), qPrintable(error));
-        QVERIFY(partial_reader.next(&frame, &error) == beamedge::client::VbfReader::Result::Frame);
-        QVERIFY(partial_reader.next(&frame, &error) == beamedge::client::VbfReader::Result::End);
+        QVERIFY(partial_reader.next(&frame, &error) == beamedge::client::EbfReader::Result::Frame);
+        QVERIFY(partial_reader.next(&frame, &error) == beamedge::client::EbfReader::Result::End);
         QVERIFY(partial_reader.statistics().truncated);
         QVERIFY(!partial_reader.statistics().hasFooter);
         QCOMPARE(partial_reader.statistics().frameCount, quint64(1));
@@ -687,6 +813,7 @@ private slots:
         QVERIFY(server.listen(QHostAddress::LocalHost, 0));
         QTcpSocket *peer = nullptr;
         QByteArray receive_buffer;
+        QByteArray model_payload;
         QObject::connect(&server, &QTcpServer::newConnection, [&]()
                          {
                              peer = server.nextPendingConnection();
@@ -706,6 +833,11 @@ private slots:
                                                           return;
                                                       const QByteArray payload = receive_buffer.mid(40, static_cast<int>(header.payloadBytes));
                                                       receive_buffer.remove(0, total);
+                                                      if (header.type == beamedge::client::MessageType::ModelData)
+                                                      {
+                                                          model_payload = payload;
+                                                          continue;
+                                                      }
                                                       if (header.type != beamedge::client::MessageType::ControlRequest)
                                                           continue;
                                                       const QJsonObject request = QJsonDocument::fromJson(payload).object();
@@ -754,6 +886,9 @@ private slots:
         const QList<QVariant> response_args = responses.takeFirst();
         QCOMPARE(response_args.at(1).toString(), QStringLiteral("ack"));
         QVERIFY(response_args.at(2).toBool());
+
+        client->sendModelData(QByteArray("model-chunk"));
+        QTRY_VERIFY_WITH_TIMEOUT(model_payload == QByteArray("model-chunk"), 3000);
 
         beamedge::client::BfDataHeader data;
         data.sampleRateMilliHz = 10000000;
@@ -835,7 +970,7 @@ private slots:
         server.close();
     }
 
-    void vbfWriteFormat()
+    void ebfWriteFormat()
     {
         beamedge::client::BeamFrame frame;
         frame.sequence = 3;
@@ -847,38 +982,38 @@ private slots:
 
         QJsonObject metadata;
         metadata["server"] = "127.0.0.1:18080";
-        const QByteArray header16 = beamedge::client::makeVbfFileHeader(metadata, 16);
+        const QByteArray header16 = beamedge::client::makeEbfFileHeader(metadata, 16);
         QCOMPARE(header16.left(8), QByteArray("BEAMBF01"));
         QCOMPARE(static_cast<quint16>(
                      static_cast<quint8>(header16.at(8)) |
                      (static_cast<quint16>(static_cast<quint8>(header16.at(9))) << 8)),
                  quint16(1));
 
-        beamedge::client::VbfRecordInfo info16;
-        const QByteArray record16 = beamedge::client::makeVbfRecord(frame, 16, &info16);
-        QCOMPARE(record16.size(), beamedge::client::VBF_RECORD_HEADER_SIZE +
+        beamedge::client::EbfRecordInfo info16;
+        const QByteArray record16 = beamedge::client::makeEbfRecord(frame, 16, &info16);
+        QCOMPARE(record16.size(), beamedge::client::EBF_RECORD_HEADER_SIZE +
                                       frame.samples.size() * 2);
-        QCOMPARE(static_cast<quint8>(record16[0]), beamedge::client::VBF_RECORD_BF);
+        QCOMPARE(static_cast<quint8>(record16[0]), beamedge::client::EBF_RECORD_BF);
         QCOMPARE(static_cast<quint8>(record16[1]), quint8(1));
         QCOMPARE(info16.minSample, -65536);
         QCOMPARE(info16.maxSample, 65536);
         QVERIFY(std::abs(info16.scale - 2.0f) < 0.001f);
 
-        beamedge::client::VbfRecordInfo info32;
-        const QByteArray record32 = beamedge::client::makeVbfRecord(frame, 32, &info32);
-        QCOMPARE(record32.size(), beamedge::client::VBF_RECORD_HEADER_SIZE +
+        beamedge::client::EbfRecordInfo info32;
+        const QByteArray record32 = beamedge::client::makeEbfRecord(frame, 32, &info32);
+        QCOMPARE(record32.size(), beamedge::client::EBF_RECORD_HEADER_SIZE +
                                       frame.samples.size() * 4);
         QCOMPARE(info32.minSample, -65536);
         QCOMPARE(info32.maxSample, 65536);
         QCOMPARE(info32.scale, 0.0f);
 
-        const QByteArray footer = beamedge::client::makeVbfFooter(
+        const QByteArray footer = beamedge::client::makeEbfFooter(
             1, 8, 123456789, -65536, 65536, 2.0f);
-        QCOMPARE(footer.size(), beamedge::client::VBF_FOOTER_SIZE);
-        QCOMPARE(static_cast<quint8>(footer[0]), beamedge::client::VBF_RECORD_END);
+        QCOMPARE(footer.size(), beamedge::client::EBF_FOOTER_SIZE);
+        QCOMPARE(static_cast<quint8>(footer[0]), beamedge::client::EBF_RECORD_END);
     }
 
-    void vbf16BitRoundTrip()
+    void ebf16BitRoundTrip()
     {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -890,8 +1025,8 @@ private slots:
         frame.sampleRateMilliHz = 10000000;
         frame.samples = {0, 1000, -2000, 32767, -32768, 100000, -200000};
 
-        beamedge::client::VbfRecordInfo info;
-        const QByteArray record = beamedge::client::makeVbfRecord(frame, 16, &info);
+        beamedge::client::EbfRecordInfo info;
+        const QByteArray record = beamedge::client::makeEbfRecord(frame, 16, &info);
         QCOMPARE(info.minSample, -200000);
         QCOMPARE(info.maxSample, 100000);
         QVERIFY(info.scale > 0.0f);
@@ -900,13 +1035,13 @@ private slots:
         metadata["server"] = "127.0.0.1:18080";
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(beamedge::client::makeVbfFileHeader(metadata, 16));
+        file.write(beamedge::client::makeEbfFileHeader(metadata, 16));
         file.write(record);
-        file.write(beamedge::client::makeVbfFooter(1, record.size() - beamedge::client::VBF_RECORD_HEADER_SIZE,
+        file.write(beamedge::client::makeEbfFooter(1, record.size() - beamedge::client::EBF_RECORD_HEADER_SIZE,
                                                 1000, info.minSample, info.maxSample, info.scale));
         file.close();
 
-        beamedge::client::VbfReader reader;
+        beamedge::client::EbfReader reader;
         QString error;
         QVERIFY2(reader.open(path, &error), qPrintable(error));
         QCOMPARE(reader.version(), quint16(1));
@@ -915,7 +1050,7 @@ private slots:
         QCOMPARE(reader.metadata().value("sample_format").toString(),
                  QStringLiteral("int16_symmetric"));
         beamedge::client::BeamFrame read_frame;
-        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::Frame);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::EbfReader::Result::Frame);
         QCOMPARE(read_frame.samples.size(), frame.samples.size());
         const double tolerance = static_cast<double>(info.scale) * 0.51;
         for (int i = 0; i < frame.samples.size(); ++i)
@@ -928,7 +1063,7 @@ private slots:
                                     .arg(frame.samples.at(i))
                                     .arg(info.scale)));
         }
-        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::VbfReader::Result::End);
+        QVERIFY(reader.next(&read_frame, &error) == beamedge::client::EbfReader::Result::End);
         QVERIFY(reader.statistics().hasFooter);
         QVERIFY(reader.statistics().hasQuantizationStats);
         QCOMPARE(reader.statistics().minSample, -200000);

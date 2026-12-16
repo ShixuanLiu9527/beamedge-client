@@ -60,6 +60,13 @@ namespace
         case beamedge::client::MessageType::BfData:
         case beamedge::client::MessageType::ScanData:
         case beamedge::client::MessageType::InferenceData:
+        case beamedge::client::MessageType::ModelData:
+        case beamedge::client::MessageType::UpdateHello:
+        case beamedge::client::MessageType::UpdateReady:
+        case beamedge::client::MessageType::UpdateChunk:
+        case beamedge::client::MessageType::UpdateAck:
+        case beamedge::client::MessageType::UpdateFinish:
+        case beamedge::client::MessageType::UpdateResult:
             return true;
         default:
             return false;
@@ -87,9 +94,52 @@ QString beamedge::client::messageTypeName(MessageType type)
         return "scan_data";
     case MessageType::InferenceData:
         return "inference_data";
+    case MessageType::ModelData:
+        return "model_data";
+    case MessageType::UpdateHello:
+        return "update_hello";
+    case MessageType::UpdateReady:
+        return "update_ready";
+    case MessageType::UpdateChunk:
+        return "update_chunk";
+    case MessageType::UpdateAck:
+        return "update_ack";
+    case MessageType::UpdateFinish:
+        return "update_finish";
+    case MessageType::UpdateResult:
+        return "update_result";
     default:
         return "unknown";
     }
+}
+
+QByteArray beamedge::client::encodeFrame(MessageType type,
+                                         quint32 requestId,
+                                         quint64 sequence,
+                                         const QByteArray &payload)
+{
+    QByteArray frame(FRAME_HEADER_SIZE + payload.size(), Qt::Uninitialized);
+    std::memcpy(frame.data(), FRAME_MAGIC.constData(), 4);
+    PutU16(frame, 4, PROTOCOL_VERSION);
+    PutU16(frame, 6, static_cast<quint16>(type));
+    PutU32(frame, 8, 0);
+    PutU32(frame, 12, static_cast<quint32>(payload.size()));
+    PutU32(frame, 16, requestId);
+    PutU32(frame, 20, 0);
+    PutU64(frame, 24, sequence);
+    PutU64(frame, 32, 0);
+    if (!payload.isEmpty())
+        std::memcpy(frame.data() + FRAME_HEADER_SIZE, payload.constData(), static_cast<size_t>(payload.size()));
+    return frame;
+}
+
+QByteArray beamedge::client::encodeJsonFrame(MessageType type,
+                                             quint32 requestId,
+                                             const QJsonObject &payload,
+                                             quint64 sequence)
+{
+    const QByteArray bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    return encodeFrame(type, requestId, sequence, bytes);
 }
 
 QByteArray beamedge::client::encodeControlRequest(quint32 requestId, const QString &cmd, const QJsonObject &params)
@@ -97,19 +147,7 @@ QByteArray beamedge::client::encodeControlRequest(quint32 requestId, const QStri
     QJsonObject root;
     root["cmd"] = cmd;
     root["params"] = params;
-    const QByteArray payload = QJsonDocument(root).toJson(QJsonDocument::Compact);
-    QByteArray frame(FRAME_HEADER_SIZE + payload.size(), Qt::Uninitialized);
-    std::memcpy(frame.data(), FRAME_MAGIC.constData(), 4);
-    PutU16(frame, 4, PROTOCOL_VERSION);
-    PutU16(frame, 6, static_cast<quint16>(MessageType::ControlRequest));
-    PutU32(frame, 8, 0);
-    PutU32(frame, 12, static_cast<quint32>(payload.size()));
-    PutU32(frame, 16, requestId);
-    PutU32(frame, 20, 0);
-    PutU64(frame, 24, 0);
-    PutU64(frame, 32, 0);
-    std::memcpy(frame.data() + FRAME_HEADER_SIZE, payload.constData(), static_cast<size_t>(payload.size()));
-    return frame;
+    return encodeJsonFrame(MessageType::ControlRequest, requestId, root, 0);
 }
 
 bool beamedge::client::decodeFrameHeader(const QByteArray &bytes, FrameHeader *header, QString *error)

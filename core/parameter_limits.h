@@ -24,6 +24,8 @@ namespace beamedge
             int dmaBufferPoints = 8192;
             int dmaBufferCount = 20;
             int firLength = 256;
+            int firMinLength = 16;
+            int firMaxLength = 512;
             double inferenceFrameTimeMs = 15.0;
             bool inferenceEnabled = false;
             int maxScanPoints = 10000;

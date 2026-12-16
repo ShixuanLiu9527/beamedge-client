@@ -98,6 +98,7 @@ namespace beamedge
             void onExportStftCsv();
             void onExportStftPng();
             void onCheckForUpdates();
+            void onOpenServerManagement();
             void onShowAbout();
             void onOpenSettings();
             void onPlaybackToggle();

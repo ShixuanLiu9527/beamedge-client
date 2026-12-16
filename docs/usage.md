@@ -4,7 +4,7 @@
 
 <b>English</b> &nbsp;|&nbsp; <a href="./usage_cn.md">简体中文</a>
 
-This document is intended for client users and explains connection, control, display, recording, playback and settings. For compilation, environment dependencies and the build script, see [README.md](../README.md) in the repository root. For the `.ebf` file format, see [vbf_format.md](vbf_format.md); for scan recordings see [scan_format.md](scan_format.md). For the network protocol, see [protocol_cmd.md](protocol_cmd.md).
+This document is intended for client users and explains connection, control, display, recording, playback and settings. For compilation, environment dependencies and the build script, see [README.md](../README.md) in the repository root. For the `.ebf` file format, see [ebf_format.md](ebf_format.md); for scan recordings see [scan_format.md](scan_format.md). For the network protocol, see [protocol_cmd.md](protocol_cmd.md).
 
 ## 1. Launching the Program
 
@@ -82,6 +82,7 @@ The top `File`, `Tools`, `Settings` and `Help` buttons provide common actions:
 | Start/stop scan recording | Tools -> Start/stop scan recording | `Ctrl+Shift+R` |
 | Start/stop/restart beamformer | Tools | `F5` / `Shift+F5` / `F6` |
 | Expand/collapse spectrum or STFT plot | Tools | `Ctrl+E` |
+| Server update / model update / device config | Tools -> Server management... | - |
 | Check for updates | Tools -> Check for updates... | `Ctrl+U` |
 | Settings | Settings | `Ctrl+,` |
 | Quit | File -> Quit | `Ctrl+Q` |
@@ -305,7 +306,7 @@ A server connection is required before recording. When not connected, clicking `
 
 Recording writes continuously in a separate writer thread. Finalization after `Stop recording` runs in the background as well; the UI polls the writer state on its status timer (about every 500 ms), so receiving and rendering continue while the file is completed and the UI thread never joins the writer during normal saving. The display queue and the recording queue are separate. The display queue drops old frames when the renderer falls behind; the recording queue never drops frames once recording starts, and a dedicated writer thread saves them continuously. This keeps the display responsive without losing recorded frames.
 
-The recording bit depth is configured in Settings -> `Client` -> `Recording` and applies to the next recording. The default is 16 bit: each record is symmetrically quantized to int16, and the record header stores the original minimum, maximum and quantization scale; the footer stores global min/max/scale. Select 32 bit to store the full Q16.16 int32 samples. Playback and CSV export reconstruct the waveform using the stored scale. See [vbf_format.md](vbf_format.md) for the binary fields.
+The recording bit depth is configured in Settings -> `Client` -> `Recording` and applies to the next recording. The default is 16 bit: each record is symmetrically quantized to int16, and the record header stores the original minimum, maximum and quantization scale; the footer stores global min/max/scale. Select 32 bit to store the full Q16.16 int32 samples. Playback and CSV export reconstruct the waveform using the stored scale. See [ebf_format.md](ebf_format.md) for the binary fields.
 
 Recording stops automatically when the connection is disconnected. A normal program exit also attempts to stop recording and write the file footer.
 
@@ -519,7 +520,15 @@ Logs rotate automatically at 5 MB during a session, and the previous `client.log
 
 To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release page, close the client and run the installer over the existing installation. User configuration, recordings and logs stay in AppData/Documents and are preserved. The portable build can be extracted over the old folder. The release page also provides SHA256 checksums.
 
-### 11.2 Help and licenses
+### 11.2 Server management
+
+`Tools -> Server management...` opens the maintenance dialog after the server identity is confirmed:
+
+- **Server update**: select `BeamEdge-Server-<version>-aarch64.tar.gz` and click `Start update`. The client sends `update_prepare` on port 8080, uploads resumable chunks to the update port returned by the server (default 8081), waits for verification and polls `update_status` while the server restarts. The update token must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`; stored in Settings -> `Client` -> `Update token`). Only `server` and `version.json` are replaced.
+- **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
+- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
+
+### 11.3 Help and licenses
 
 The `Help` menu opens the Chinese user guide, English user guide, developer GitHub, version information, release notes and third-party licenses. The guides link directly to `docs/usage_cn.md` and `docs/usage.md` in the repository. `Version information`/`Third-party licenses` opens the in-app about page with the version, Qt version, build date, config/log paths, and license information and links for Qt (LGPLv3), FFTW (GPLv2+), MinGW-w64 and Inno Setup.
 

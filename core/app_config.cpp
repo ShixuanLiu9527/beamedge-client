@@ -96,6 +96,7 @@ namespace
         const QJsonObject server = root.value(QStringLiteral("server")).toObject();
         config.host = ReadString(server, QStringLiteral("host"), config.host);
         config.port = ReadPort(server, QStringLiteral("port"), config.port);
+        config.updateToken = ReadString(server, QStringLiteral("update_token"), config.updateToken);
         config.connectTimeoutMs = ReadInt(server, QStringLiteral("connect_timeout_ms"), config.connectTimeoutMs);
         config.commandTimeoutMs = ReadInt(server, QStringLiteral("command_timeout_ms"), config.commandTimeoutMs);
         config.autoReconnect = ReadBool(server, QStringLiteral("auto_reconnect"), config.autoReconnect);
@@ -132,6 +133,7 @@ namespace
             config.host = beamedge::client::defaultServerHost();
         if (config.port == 0)
             config.port = beamedge::client::defaultServerPort();
+        config.updateToken = config.updateToken.trimmed();
         config.connectTimeoutMs = qBound(500, config.connectTimeoutMs, 30000);
         config.commandTimeoutMs = qBound(500, config.commandTimeoutMs, 30000);
         config.heartbeatIntervalMs = qBound(500, config.heartbeatIntervalMs, 30000);
@@ -158,6 +160,7 @@ namespace
         QJsonObject server;
         server["host"] = config.host;
         server["port"] = static_cast<int>(config.port);
+        server["update_token"] = config.updateToken;
         server["connect_timeout_ms"] = config.connectTimeoutMs;
         server["command_timeout_ms"] = config.commandTimeoutMs;
         server["auto_reconnect"] = config.autoReconnect;

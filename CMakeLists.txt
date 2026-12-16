@@ -22,13 +22,17 @@ add_library(beamedge_client_core STATIC
     core/waveform_buffer.cpp
     core/app_config.cpp
     core/file_logger.cpp
+    core/file_hash.cpp
     core/parameter_limits.cpp
     core/inference_utils.cpp
     core/update_checker.cpp
     net/control_client.cpp
-    record/vbf_format.cpp
-    record/vbf_reader.cpp
-    record/vbf_csv.cpp
+    net/update_client.h
+    net/update_client.cpp
+    core/file_hash.h
+    record/ebf_format.cpp
+    record/ebf_reader.cpp
+    record/ebf_csv.cpp
     record/scan_format.cpp
     record/scan_reader.cpp
     record/scan_csv.cpp
@@ -48,6 +52,8 @@ add_executable(beamedge_client
     ui/app_icon.cpp
     ui/i18n.cpp
     ui/dialogs/about_dialog.cpp
+    ui/dialogs/server_management_dialog.h
+    ui/dialogs/server_management_dialog.cpp
     ui/dialogs/settings_dialog.cpp
     ui/dialogs/time_range_dialog.cpp
     ui/widgets/waveform_widget.cpp
