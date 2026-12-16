@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_UPDATE_CHECKER_H
-#define VUPRS_CLIENT_UPDATE_CHECKER_H
+#ifndef BEAMEDGE_CLIENT_UPDATE_CHECKER_H
+#define BEAMEDGE_CLIENT_UPDATE_CHECKER_H
 
 #include <QObject>
 #include <QString>
@@ -7,7 +7,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

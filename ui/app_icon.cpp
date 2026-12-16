@@ -6,7 +6,7 @@
 #include <QPixmap>
 #include <QSvgRenderer>
 
-QIcon vuprs::client::makeAppIcon()
+QIcon beamedge::client::makeAppIcon()
 {
     QSvgRenderer renderer(QStringLiteral(":/icons/app_icon.svg"));
     QIcon icon;
@@ -28,7 +28,7 @@ QIcon vuprs::client::makeAppIcon()
     return icon;
 }
 
-QIcon vuprs::client::makeSvgIcon(const QString &resourcePath, const QColor &color, int size)
+QIcon beamedge::client::makeSvgIcon(const QString &resourcePath, const QColor &color, int size)
 {
     QFile file(resourcePath);
     if (!file.open(QIODevice::ReadOnly))

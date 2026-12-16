@@ -20,7 +20,7 @@ namespace
     constexpr int kRowHeight = 24;
 }
 
-vuprs::client::InferenceBarWidget::InferenceBarWidget(QWidget *parent)
+beamedge::client::InferenceBarWidget::InferenceBarWidget(QWidget *parent)
     : QWidget(parent)
 {
     this->setMouseTracking(true);
@@ -29,7 +29,7 @@ vuprs::client::InferenceBarWidget::InferenceBarWidget(QWidget *parent)
     this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::MinimumExpanding);
 }
 
-void vuprs::client::InferenceBarWidget::setInferenceFrame(const InferenceFrame &frame)
+void beamedge::client::InferenceBarWidget::setInferenceFrame(const InferenceFrame &frame)
 {
     this->frame_ = frame;
     this->percentages_ = normalizeInferencePercent(frame.values);
@@ -42,13 +42,13 @@ void vuprs::client::InferenceBarWidget::setInferenceFrame(const InferenceFrame &
     this->update();
 }
 
-void vuprs::client::InferenceBarWidget::setExpectedLength(int length)
+void beamedge::client::InferenceBarWidget::setExpectedLength(int length)
 {
     this->expectedLength_ = std::max(0, length);
     this->update();
 }
 
-void vuprs::client::InferenceBarWidget::clear()
+void beamedge::client::InferenceBarWidget::clear()
 {
     this->frame_ = InferenceFrame();
     this->percentages_.clear();
@@ -60,24 +60,24 @@ void vuprs::client::InferenceBarWidget::clear()
     this->update();
 }
 
-QSize vuprs::client::InferenceBarWidget::sizeHint() const
+QSize beamedge::client::InferenceBarWidget::sizeHint() const
 {
     const int count = std::max(1, static_cast<int>(this->frame_.values.size()));
     return QSize(220, 80 + count * kRowHeight);
 }
 
-QSize vuprs::client::InferenceBarWidget::minimumSizeHint() const
+QSize beamedge::client::InferenceBarWidget::minimumSizeHint() const
 {
     const int count = std::max(1, static_cast<int>(this->frame_.values.size()));
     return QSize(160, 80 + count * kRowHeight);
 }
 
-QRect vuprs::client::InferenceBarWidget::plotRect() const
+QRect beamedge::client::InferenceBarWidget::plotRect() const
 {
     return QRect(44, 62, std::max(48, this->width() - 100), std::max(50, this->height() - 96));
 }
 
-int vuprs::client::InferenceBarWidget::barIndexAt(int y) const
+int beamedge::client::InferenceBarWidget::barIndexAt(int y) const
 {
     if (!this->hasFrame_ || this->frame_.values.isEmpty())
         return -1;
@@ -91,7 +91,7 @@ int vuprs::client::InferenceBarWidget::barIndexAt(int y) const
     return std::max(0, std::min(count - 1, static_cast<int>((y - plot.top()) / slot)));
 }
 
-void vuprs::client::InferenceBarWidget::paintEvent(QPaintEvent *event)
+void beamedge::client::InferenceBarWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);
@@ -181,7 +181,7 @@ void vuprs::client::InferenceBarWidget::paintEvent(QPaintEvent *event)
     }
 }
 
-void vuprs::client::InferenceBarWidget::mouseMoveEvent(QMouseEvent *event)
+void beamedge::client::InferenceBarWidget::mouseMoveEvent(QMouseEvent *event)
 {
     const int index = this->barIndexAt(event->position().toPoint().y());
     if (index != this->hoverIndex_)
@@ -209,7 +209,7 @@ void vuprs::client::InferenceBarWidget::mouseMoveEvent(QMouseEvent *event)
     QWidget::mouseMoveEvent(event);
 }
 
-void vuprs::client::InferenceBarWidget::leaveEvent(QEvent *event)
+void beamedge::client::InferenceBarWidget::leaveEvent(QEvent *event)
 {
     this->hoverIndex_ = -1;
     this->update();

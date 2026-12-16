@@ -1,20 +1,20 @@
-# VUPRS 客户端使用说明
+# BeamEdge 客户端使用说明
 
 [← 返回项目主页](./README_cn.md)
 
 <a href="./usage.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
 
-本文面向客户端使用者, 说明连接, 控制, 显示, 录制, 回放和设置操作. 编译方法, 环境依赖和构建脚本见仓库根目录 [README_cn.md](./README_cn.md). `.vbf` 文件格式见 [vbf_format_cn.md](vbf_format_cn.md), 扫描录制格式见 [scan_format_cn.md](scan_format_cn.md). 网络协议见 [protocol_cmd_cn.md](protocol_cmd_cn.md).
+本文面向客户端使用者, 说明连接, 控制, 显示, 录制, 回放和设置操作. 编译方法, 环境依赖和构建脚本见仓库根目录 [README_cn.md](./README_cn.md). `.ebf` 文件格式见 [ebf_format_cn.md](ebf_format_cn.md), 扫描录制格式见 [scan_format_cn.md](scan_format_cn.md). 网络协议见 [protocol_cmd_cn.md](protocol_cmd_cn.md).
 
 ## 1. 启动程序
 
 构建完成后运行:
 
 ```bash
-./build/vuprs_client.exe
+./build/beamedge_client.exe
 ```
 
-直接在资源管理器中双击 `vuprs_client.exe` 时, 系统必须能找到 Qt DLL. 可以执行 `windeployqt` 部署依赖, 或把 `D:/QT6.11/6.11.0/mingw_64/bin` 加入系统 `PATH`. 具体步骤见 [README_cn.md](./README_cn.md).
+直接在资源管理器中双击 `beamedge_client.exe` 时, 系统必须能找到 Qt DLL. 可以执行 `windeployqt` 部署依赖, 或把 `D:/QT6.11/6.11.0/mingw_64/bin` 加入系统 `PATH`. 具体步骤见 [README_cn.md](./README_cn.md).
 
 ### 1.1 命令行参数
 
@@ -23,8 +23,8 @@
 | `--host <host>` | 配合 `--connect` 使用, 指定服务器地址 |
 | `--port <port>` | 配合 `--connect` 使用, 指定服务器端口 |
 | `--connect` | 启动后自动连接. 未给 `--host` 时使用 `127.0.0.1`, 未给 `--port` 或端口无效时使用 `18080` |
-| `--playback <file>` | 启动后打开指定 `.vbf` 或 `.part` 文件并进入 BF 回放 |
-| `--scan-playback <file>` | 启动后打开指定 `.vscn` 扫描录制并进入扫描回放 |
+| `--playback <file>` | 启动后打开指定 `.ebf` 或 `.part` 文件并进入 BF 回放 |
+| `--scan-playback <file>` | 启动后打开指定 `.escn` 扫描录制并进入扫描回放 |
 | `--tab <index>` | 启动后切换到指定标签页: `0` 为输出波形, `1` 为空间扫描, `2` 为系统状态 |
 | `--screenshot <file>` | 等待一段时间后把主窗口保存为图片并退出, 用于界面自动化 |
 | `--screenshot-delay <ms>` | 截图前等待的毫秒数, 默认 `1500`, 最小 `100` |
@@ -35,19 +35,19 @@
 
 ```bash
 # DHCP 直连
-./build/vuprs_client.exe --connect --host 192.168.50.10 --port 8080
+./build/beamedge_client.exe --connect --host 192.168.50.10 --port 8080
 
 # 连接本机 mock
-./build/vuprs_client.exe --connect --host 127.0.0.1 --port 18080
+./build/beamedge_client.exe --connect --host 127.0.0.1 --port 18080
 
 # 打开 BF 录制文件回放
-./build/vuprs_client.exe --playback recordings/task1234_id1.vbf
+./build/beamedge_client.exe --playback recordings/task1234_id1.ebf
 
 # 打开扫描录制回放
-./build/vuprs_client.exe --scan-playback recordings/task1234_scan1.vscn
+./build/beamedge_client.exe --scan-playback recordings/task1234_scan1.escn
 
 # 截取空间扫描页
-./build/vuprs_client.exe --tab 1 --screenshot hemi.png --screenshot-delay 2000
+./build/beamedge_client.exe --tab 1 --screenshot hemi.png --screenshot-delay 2000
 ```
 
 注意: 命令行 `--connect` 不带 `--host` 时使用 mock 地址 `127.0.0.1:18080`. 界面默认连接板卡 `192.168.50.10:8080`.
@@ -65,7 +65,7 @@
 
 右侧是标签页:
 
-- `输出波形`: 实时 BF 波形或 `.vbf` 回放.
+- `输出波形`: 实时 BF 波形或 `.ebf` 回放.
 - `空间扫描`: 空间扫描热力图和推理结果柱状图.
 - `系统状态`: 运行状态和 `日志` 卡片, 后者记录控制命令, 响应, 连接和错误日志.
 
@@ -85,12 +85,13 @@
 | 开始/停止扫描录制 | 工具 -> 开始/停止扫描录制 | `Ctrl+Shift+R` |
 | 启动/停止/重启波束形成 | 工具 | `F5` / `Shift+F5` / `F6` |
 | 展开/收起频谱或 STFT 图表 | 工具 | `Ctrl+E` |
+| 服务器升级/模型更新/设备配置 | 工具 -> 服务器管理... | - |
 | 检查更新 | 工具 -> 检查更新... | `Ctrl+U` |
 | 设置 | 设置 | `Ctrl+,` |
 | 退出 | 文件 -> 退出 | `Ctrl+Q` |
 | 使用说明/第三方许可证 | 帮助 | - |
 
-`文件 -> 最近录制` 保存最近 10 个成功完成的 `.vbf`/`.vscn` 文件, 点击可直接进入对应回放; 失效的路径会自动跳过, 也可用 `清除最近记录` 清空.
+`文件 -> 最近录制` 保存最近 10 个成功完成的 `.ebf`/`.escn` 文件, 点击可直接进入对应回放; 失效的路径会自动跳过, 也可用 `清除最近记录` 清空.
 
 ## 3. 连接服务器
 
@@ -189,7 +190,7 @@ df = 195.3125 Hz
 
 ### 5.4 BF 录制
 
-`应用指向` 下方的 `开始录制` 把 BF 数据录制为 `.vbf` 文件. 录制前必须先连接服务器. 旁边的 `打开回放...` 用于载入 `.vbf`/`.part` 文件回放. 录制目录在 设置 -> `客户端` -> `录制` 中配置, 文件命名和收尾流程见第 8 节.
+`应用指向` 下方的 `开始录制` 把 BF 数据录制为 `.ebf` 文件. 录制前必须先连接服务器. 旁边的 `打开回放...` 用于载入 `.ebf`/`.part` 文件回放. 录制目录在 设置 -> `客户端` -> `录制` 中配置, 文件命名和收尾流程见第 8 节.
 
 ## 6. 空间扫描
 
@@ -207,15 +208,15 @@ df = 195.3125 Hz
 - 鼠标悬停显示最近的 `alt`, `az` 和 dB 值.
 - 图中标记最大能量点和当前波束指向.
 - 双击热力图会把该位置的 `alt` 和 `az` 填入左侧波束控制, 再点击 `应用指向` 才会下发.
-- 扫描数据不写入 `.vbf` 录制文件, 使用独立的 `.vscn` 扫描录制.
+- 扫描数据不写入 `.ebf` 录制文件, 使用独立的 `.escn` 扫描录制.
 
 <img src="images/client_heat.png" width="900" alt="空间扫描热力图示例" />
 
 ### 6.1 扫描录制, 回放与 CSV
 
 - 热力图上方的显示模式可选择 `功率 (dB)` 或 `线性 (a.u.)`. 服务端发送的是 `10*log10(功率)` 的 dB 值; 线性模式仅显示时按 `10^(dB/10)` 换算.
-- `空间扫描` 分组中的 `开始录制` 把扫描功率录成 `task<任务ID>_scan<序号>.vscn`. 文件只保存功率 (int32 毫 dB), 线性值由显示时换算. 录制中按钮变为 `停止录制` 并显示为蓝色; 停止后按钮显示 `保存中...`, 文件收尾在后台线程完成, 保存路径写入日志和状态栏.
-- `打开回放...` 打开 `.vscn`/`.part` 文件. `空间扫描` 页显示扫描回放条, 包含播放/暂停, 帧序号, 相对时间, 帧滑块, `导出 CSV...` 和退出回放. 回放期间实时扫描仍会接收和录制, 但不会覆盖回放画面.
+- `空间扫描` 分组中的 `开始录制` 把扫描功率录成 `task<任务ID>_scan<序号>.escn`. 文件只保存功率 (int32 毫 dB), 线性值由显示时换算. 录制中按钮变为 `停止录制` 并显示为蓝色; 停止后按钮显示 `保存中...`, 文件收尾在后台线程完成, 保存路径写入日志和状态栏.
+- `打开回放...` 打开 `.escn`/`.part` 文件. `空间扫描` 页显示扫描回放条, 包含播放/暂停, 帧序号, 相对时间, 帧滑块, `导出 CSV...` 和退出回放. 回放期间实时扫描仍会接收和录制, 但不会覆盖回放画面.
 - 扫描回放条中的 `导出 CSV...` 把**当前显示的扫描帧**导出为固定三列: `alt,az,power_db`. 始终导出 dB 功率, 显示模式不影响导出值.
 
 ### 6.2 推理结果柱状图
@@ -262,7 +263,7 @@ df = 195.3125 Hz
 - `零中心固定`: 零线始终居中, 使用固定 `+/-a` 范围.
 - `零中心自适应`: 零线始终居中, 按最大绝对幅度自适应.
 
-实时显示和 `.vbf` 回放默认都使用 `零中心自适应`. Y 轴刻度使用科学计数法; 使用 `Ctrl + 滚轮` 会切换到固定范围并同步更新控件.
+实时显示和 `.ebf` 回放默认都使用 `零中心自适应`. Y 轴刻度使用科学计数法; 使用 `Ctrl + 滚轮` 会切换到固定范围并同步更新控件.
 
 `固定范围` 和 `零中心固定` 会显示 `应用` 按钮: 修改范围值后点击 `应用` 才生效. 两个自适应模式立即生效, 不显示 `应用` 按钮.
 
@@ -288,14 +289,14 @@ STFT 页的 `重叠` 下拉框可选 0%、25%、50%、75%. `窗长` 表示每帧
 - 直接输入路径或点击 `选择目录...`, 然后点击对话框底部的蓝色 `应用` 按钮保存到 `client_config.json`.
 - 之后的 BF/扫描录制以及 BF/扫描回放文件对话框都使用该目录. 可以随时在设置中修改.
 - 相对路径按当前用户的 `文档` 目录解析.
-- 配置模板中的默认值为 `recordings`, 通常解析为 `文档/recordings`. 如果配置中没有录制目录, 客户端回退到 `文档/VUPRS/recordings`.
+- 配置模板中的默认值为 `recordings`, 通常解析为 `文档/recordings`. 如果配置中没有录制目录, 客户端回退到 `文档/BeamEdge/recordings`.
 
 ### 8.2 文件命名
 
 - 客户端每次启动生成一个任务 ID: Unix 秒时间戳的后 4 位十进制数字, 不足 4 位时左侧补零, 例如 `task0427`.
-- 文件名格式为 `task<任务ID>_id<序号>.vbf`, 序号从 1 开始.
+- 文件名格式为 `task<任务ID>_id<序号>.ebf`, 序号从 1 开始.
 - 开始录制前会扫描目录中同一任务 ID 的已有文件, 包括 `.part` 文件, 取最大序号加 1. 因此重启客户端或任务 ID 重复时不会覆盖已有文件.
-- 如果目标 `.vbf` 已存在, 录制启动失败并提示.
+- 如果目标 `.ebf` 已存在, 录制启动失败并提示.
 
 ### 8.3 开始和停止
 
@@ -306,15 +307,15 @@ STFT 页的 `重叠` 下拉框可选 0%、25%、50%、75%. `窗长` 表示每帧
 
 录制持续写入由独立线程完成. 点击停止后的收尾也在后台执行, 界面通过状态定时器(约 500 ms)查询写入线程状态, 保存期间主线程不会等待/join 写入线程, 因此仍可接收和显示数据. 显示队列和录制队列相互独立: 显示队列在界面处理不及时会丢弃旧帧; 录制队列在开始录制后不丢弃帧, 由独立的写入线程持续保存. 这样界面保持流畅, 同时录制数据不丢失.
 
-录制位深在 设置 -> `客户端` -> `录制` 中配置, 下一次录制开始时生效. 默认 16 bit: 每条记录独立对称量化到 int16, 记录头保存原始最小值, 最大值和量化 scale, 文件尾保存全局 min/max/scale. 选择 32 bit 时保存完整的 Q16.16 int32 采样. 回放和 CSV 导出使用文件中保存的 scale 还原波形. 二进制字段见 [vbf_format_cn.md](vbf_format_cn.md).
+录制位深在 设置 -> `客户端` -> `录制` 中配置, 下一次录制开始时生效. 默认 16 bit: 每条记录独立对称量化到 int16, 记录头保存原始最小值, 最大值和量化 scale, 文件尾保存全局 min/max/scale. 选择 32 bit 时保存完整的 Q16.16 int32 采样. 回放和 CSV 导出使用文件中保存的 scale 还原波形. 二进制字段见 [ebf_format_cn.md](ebf_format_cn.md).
 
 断开连接时会自动停止录制. 程序正常退出时也会尝试停止录制并写入文件尾.
 
 ### 8.4 异常退出
 
-如果程序崩溃或被强制结束, 目录中会保留未完成的 `.vbf.part` 文件. 该文件没有文件尾, 但其中完整的记录仍可回放或导出 CSV. 客户端启动时会扫描录制目录, 并在日志中列出发现的 `.part` 文件数量; 在回放时会记录 "文件末尾不完整" 或 "缺少文件尾" 提示.
+如果程序崩溃或被强制结束, 目录中会保留未完成的 `.ebf.part` 文件. 该文件没有文件尾, 但其中完整的记录仍可回放或导出 CSV. 客户端启动时会扫描录制目录, 并在日志中列出发现的 `.part` 文件数量; 在回放时会记录 "文件末尾不完整" 或 "缺少文件尾" 提示.
 
-`.vbf` 只录制 BF 波形; 空间扫描功率单独写入 `.vscn` 文件, 推理 tensor 不写入这两种格式. BF 记录头中旧的推理字段为兼容保留, 新录制的实时帧写 `flags=0`, `inference_identity=-1`; 旧录制文件仍可回放和导出.
+`.ebf` 只录制 BF 波形; 空间扫描功率单独写入 `.escn` 文件, 推理 tensor 不写入这两种格式. BF 记录头中的推理字段为保留字段, 实时帧写 `flags=0`, `inference_identity=-1`; 包含推理元数据的录制文件仍可正常回放和导出.
 
 ## 9. 回放
 
@@ -326,7 +327,7 @@ STFT 页的 `重叠` 下拉框可选 0%、25%、50%、75%. `窗长` 表示每帧
 - `波束控制` 分组中 `开始录制` 旁的 `打开回放...`.
 - 命令行 `--playback <file>`.
 
-文件选择框默认打开设置中配置的录制目录. 文件选择框支持 `.vbf` 和 `.part`. 载入时:
+文件选择框默认打开设置中配置的录制目录. 文件选择框支持 `.ebf` 和 `.part`. 载入时:
 
 - 客户端把整个文件读入内存, 文件大于 512 MiB 时会先弹窗确认.
 - 采样率以第一条 BF 记录为准; 如果该帧采样率为 0, 则使用文件头 JSON 中的 `sample_rate_millihz`.
@@ -373,19 +374,19 @@ STFT 页的 `重叠` 下拉框可选 0%、25%、50%、75%. `窗长` 表示每帧
 
 在回放控制条点击 `导出 CSV...`:
 
-- 默认输出到源 `.vbf` 同目录, 文件名为 `<源文件名>.csv`.
-- 输出路径不能与 `.vbf` 源文件相同.
-- 导出的是整个 `.vbf` 文件, 不是当前选择的时间段.
+- 默认输出到源 `.ebf` 同目录, 文件名为 `<源文件名>.csv`.
+- 输出路径不能与 `.ebf` 源文件相同.
+- 导出的是整个 `.ebf` 文件, 不是当前选择的时间段.
 - 导出过程显示进度, 可以取消.
 - 源文件末尾不完整或缺文件尾时, 只导出完整的帧, 并在日志中提示.
 
 CSV 为 UTF-8, 开头是 4 行注释:
 
 ```text
-# VUPRS BF CSV
+# BeamEdge BF CSV
 # source=<源文件绝对路径>
 # exported_utc=<导出时间, ISO 8601 UTC>
-# metadata=<.vbf 文件头 JSON>
+# metadata=<.ebf 文件头 JSON>
 ```
 
 随后是表头:
@@ -407,12 +408,12 @@ frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_
 | `global_time_s` | 按采样率累计的时间, 秒 |
 | `amplitude` | Q16.16 归一化幅度, 等于 `raw_q16_16 / 65536` |
 | `raw_q16_16` | 原始 `int32` 值 |
-| `inference_identity` | 旧录制文件中的推理结果 ID; 新协议实时录制为 `-1` |
-| `inference_valid` | 旧录制文件中的推理有效标志; 新协议实时录制为 `0` |
+| `inference_identity` | 录制文件保存的推理结果 ID; 无推理结果时为 `-1` |
+| `inference_valid` | 录制文件保存的推理有效标志; 无推理结果时为 `0` |
 
-CSV 每个采样一行, 体积通常远大于原 `.vbf` 文件.
+CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 
-新协议中推理 tensor 独立推送, 不写入 `.vbf`, 因此 CSV 中的推理列只对旧录制文件有意义.
+推理 tensor 独立推送, 不写入 `.ebf`; 当录制文件包含推理元数据时, CSV 中的推理列会被填充.
 
 ## 10. 软件设置
 
@@ -451,7 +452,7 @@ CSV 每个采样一行, 体积通常远大于原 `.vbf` 文件.
 配置文件位置:
 
 ```text
-%LOCALAPPDATA%/VUPRS/VUPRS Client/client_config.json
+%LOCALAPPDATA%/BeamEdge/BeamEdge Client/client_config.json
 ```
 
 首次启动时, 如果该文件不存在, 客户端会从可执行文件目录的 `client_config.json` 或 [client_config.json](client_config.json) 模板创建. 之后所有读写都以 AppData 中的文件为准.
@@ -509,7 +510,7 @@ CSV 每个采样一行, 体积通常远大于原 `.vbf` 文件.
 同一份日志还会写入:
 
 ```text
-%LOCALAPPDATA%/VUPRS/VUPRS Client/logs/client.log
+%LOCALAPPDATA%/BeamEdge/BeamEdge Client/logs/client.log
 ```
 
 日志在运行时超过 5 MB 会自动轮转, 启动时也会把上一次的 `client.log` 归档为 `client-YYYYMMDD-HHmmss-zzz.log`. 目录中最多保留 10 份历史日志, 超出后自动删除最旧的归档; 可通过 `文件/工具 -> 打开日志目录` 直接查看. 连接异常时优先查看该目录.
@@ -518,9 +519,17 @@ CSV 每个采样一行, 体积通常远大于原 `.vbf` 文件.
 
 `工具 -> 检查更新...` (或 `Ctrl+U`) 查询 GitHub 的最新 Release. 如果有新版本, 会显示版本号、发布说明和 `打开发布页` 按钮; 当前版本已是最新时会给出提示. `设置 -> 软件设置` 中的 `启动时检查更新` 控制启动 3 秒后是否自动检查, 默认开启, 失败只写日志不打扰使用.
 
-升级时从 Release 页面下载 `VUPRS-Client-<版本>-x64-setup.exe`, 关闭客户端后运行安装程序覆盖安装. 用户配置、录制文件和日志位于用户 AppData/文档目录, 升级不会删除; 便携版可直接解压覆盖. 发布页同时提供 SHA256 校验文件.
+升级时从 Release 页面下载 `BeamEdge-Client-<版本>-x64-setup.exe`, 关闭客户端后运行安装程序覆盖安装. 用户配置、录制文件和日志位于用户 AppData/文档目录, 升级不会删除; 便携版可直接解压覆盖. 发布页同时提供 SHA256 校验文件.
 
-### 11.2 帮助和许可证
+### 11.2 服务器管理
+
+`工具 -> 服务器管理...` 在服务器身份确认后打开维护对话框:
+
+- **服务器升级**: 选择 `BeamEdge-Server-<版本>-aarch64.tar.gz` 后点击 `开始升级`. 客户端先在 8080 端口发送 `update_prepare`, 再向服务器返回的升级端口 (默认 8081) 分块续传升级包, 校验通过后轮询 `update_status` 等待服务器重启. 升级令牌需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`, 可在 设置 -> `客户端` -> `升级令牌` 中保存). 升级只替换 `server` 和 `version.json`.
+- **模型更新**: 选择 `.rknn` 文件后点击 `开始更新`; 客户端发送 `model_update_begin`, 通过控制连接流式发送 `MODEL_DATA` 帧, 完成后发送 `model_update_end`. 新模型在服务器重启后生效.
+- **设备配置**: 读取或保存阵列 JSON (`get_array_config` / `set_array_config`), 以及设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 下次服务器启动后生效.
+
+### 11.3 帮助和许可证
 
 `帮助` 菜单提供中文使用说明、英文用户指南、开发者 GitHub、版本信息、发布说明和 `第三方许可证`. 使用说明直接指向仓库中的 `docs/usage_cn.md` / `docs/usage.md`; `版本信息`/`第三方许可证` 打开客户端内关于页面, 显示版本、Qt 版本、构建日期、配置/日志路径, 以及 Qt (LGPLv3)、FFTW (GPLv2+)、MinGW-w64 和 Inno Setup 的许可证信息与链接.
 
@@ -531,14 +540,14 @@ CSV 每个采样一行, 体积通常远大于原 `.vbf` 文件.
 先在 server 仓库构建并启动 mock:
 
 ```bash
-cd ../vuprs-server
+cd ../beamedge-server
 cmake -S . -B build -G "MinGW Makefiles" \
   -DCMAKE_PREFIX_PATH="D:/QT6.11/6.11.0/mingw_64" \
   -DCMAKE_MAKE_PROGRAM="D:/QT6.11/Tools/mingw1310_64/bin/mingw32-make.exe" \
   -DCMAKE_C_COMPILER="D:/QT6.11/Tools/mingw1310_64/bin/gcc.exe" \
   -DCMAKE_CXX_COMPILER="D:/QT6.11/Tools/mingw1310_64/bin/g++.exe"
-cmake --build build --target vuprs_mock_server -j
-./build/vuprs_mock_server --bind 127.0.0.1 --port 18080 --rate 2
+cmake --build build --target beamedge_mock_server -j
+./build/beamedge_mock_server --bind 127.0.0.1 --port 18080 --rate 2
 ```
 
 然后启动客户端:
@@ -551,7 +560,7 @@ cmake --build build --target vuprs_mock_server -j
 也可以直接用命令行连接:
 
 ```bash
-./build/vuprs_client.exe --connect --host 127.0.0.1 --port 18080
+./build/beamedge_client.exe --connect --host 127.0.0.1 --port 18080
 ```
 
 ## 13. 常见问题
@@ -561,19 +570,19 @@ cmake --build build --target vuprs_mock_server -j
 双击运行时系统需要找到 Qt DLL. 执行:
 
 ```bash
-D:/QT6.11/6.11.0/mingw_64/bin/windeployqt.exe build/vuprs_client.exe
+D:/QT6.11/6.11.0/mingw_64/bin/windeployqt.exe build/beamedge_client.exe
 ```
 
 或把 `D:/QT6.11/6.11.0/mingw_64/bin` 加入系统 `PATH`.
 
 ### 点击连接后没有反应或连接失败
 
-- 确认板卡 `vuprs-server.service` 或 `run_server.sh` 已启动.
+- 确认板卡 `beamedge-server.service` 或 `run_server.sh` 已启动.
 - Windows 以太网适配器必须为自动 DHCP; 用 `ipconfig /all` 检查是否拿到 `192.168.50.100-200`, DHCP 服务器是否为 `192.168.50.10`.
 - 用 `Test-NetConnection 192.168.50.10 -Port 8080` 检查 TCP 8080.
 - 确认 `设置` 中的连接板卡地址和端口正确; 如果板卡 IP 或端口改过, 也要同步修改.
 - 确认 Windows 防火墙允许该端口.
-- 无板卡时先启动 `vuprs_mock_server`, 再使用 设置 -> `开发者` -> `本地 Mock`.
+- 无板卡时先启动 `beamedge_mock_server`, 再使用 设置 -> `开发者` -> `本地 Mock`.
 
 ### 连接成功但没有波形
 
@@ -603,13 +612,13 @@ D:/QT6.11/6.11.0/mingw_64/bin/windeployqt.exe build/vuprs_client.exe
 
 ### 回放打不开
 
-- 文件必须是本客户端的 `.vbf` 或未完成的 `.vbf.part`.
+- 文件必须是本客户端的 `.ebf` 或未完成的 `.ebf.part`.
 - 文件头损坏, 版本不支持, 元数据无效或没有 BF 数据时会提示错误.
 - 超大文件需要较多内存, 载入前会弹窗确认.
 
 ### CSV 文件过大
 
-CSV 每个采样一行. 长录制会生成很大的 CSV. 如需节省空间, 保留 `.vbf` 原文件, 只对需要的片段另行处理.
+CSV 每个采样一行. 长录制会生成很大的 CSV. 如需节省空间, 保留 `.ebf` 原文件, 只对需要的片段另行处理.
 
 ## 附录: 数据单位
 

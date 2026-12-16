@@ -1,4 +1,4 @@
-#include "record/vbf_format.h"
+#include "record/ebf_format.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -8,7 +8,7 @@
 
 namespace
 {
-    const QByteArray VBF_MAGIC("VUPRSBF1", 8);
+    const QByteArray EBF_MAGIC("BEAMBF01", 8);
     constexpr int INT16_SYMMETRIC_MAX = 32767;
 
     void PutU16(QByteArray &bytes, int offset, quint16 value)
@@ -44,12 +44,12 @@ namespace
     }
 }
 
-QByteArray vuprs::client::makeVbfFileHeader(const QJsonObject &metadata, int bitsPerSample)
+QByteArray beamedge::client::makeEbfFileHeader(const QJsonObject &metadata, int bitsPerSample)
 {
     const int bits = NormalizeBits(bitsPerSample);
     QJsonObject header = metadata;
-    header["format"] = "VUPRS-BF";
-    header["version"] = VBF_FILE_VERSION;
+    header["format"] = "BeamEdge-BF";
+    header["version"] = EBF_FILE_VERSION;
     header["bits_per_sample"] = bits;
     if (bits == 16)
     {
@@ -63,16 +63,16 @@ QByteArray vuprs::client::makeVbfFileHeader(const QJsonObject &metadata, int bit
     }
     const QByteArray json = QJsonDocument(header).toJson(QJsonDocument::Compact);
     QByteArray bytes(8 + 2 + 2 + 4 + json.size(), Qt::Uninitialized);
-    std::memcpy(bytes.data(), VBF_MAGIC.constData(), 8);
-    PutU16(bytes, 8, VBF_FILE_VERSION);
+    std::memcpy(bytes.data(), EBF_MAGIC.constData(), 8);
+    PutU16(bytes, 8, EBF_FILE_VERSION);
     PutU16(bytes, 10, 0);
     PutU32(bytes, 12, static_cast<quint32>(json.size()));
     std::memcpy(bytes.data() + 16, json.constData(), static_cast<size_t>(json.size()));
     return bytes;
 }
 
-QByteArray vuprs::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSample,
-                                        VbfRecordInfo *info)
+QByteArray beamedge::client::makeEbfRecord(const BeamFrame &frame, int bitsPerSample,
+                                        EbfRecordInfo *info)
 {
     const int bits = NormalizeBits(bitsPerSample);
     const int bytes_per_sample = bits / 8;
@@ -100,9 +100,9 @@ QByteArray vuprs::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSampl
                                                  INT16_SYMMETRIC_MAX)
                             : 0.0f;
 
-    QByteArray bytes(VBF_RECORD_HEADER_SIZE + static_cast<int>(payload_bytes),
+    QByteArray bytes(EBF_RECORD_HEADER_SIZE + static_cast<int>(payload_bytes),
                      Qt::Uninitialized);
-    bytes[0] = static_cast<char>(VBF_RECORD_BF);
+    bytes[0] = static_cast<char>(EBF_RECORD_BF);
     bytes[1] = frame.inferenceValid ? 1 : 0;
     PutU16(bytes, 2, 0);
     PutU32(bytes, 4, sample_count);
@@ -118,7 +118,7 @@ QByteArray vuprs::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSampl
     PutF32(bytes, 56, scale);
     PutU32(bytes, 60, 0);
 
-    char *sample_data = bytes.data() + VBF_RECORD_HEADER_SIZE;
+    char *sample_data = bytes.data() + EBF_RECORD_HEADER_SIZE;
     const double divisor = (bits == 16 && scale > 0.0f)
                                ? static_cast<double>(scale)
                                : 1.0;
@@ -153,12 +153,12 @@ QByteArray vuprs::client::makeVbfRecord(const BeamFrame &frame, int bitsPerSampl
     return bytes;
 }
 
-QByteArray vuprs::client::makeVbfFooter(quint64 frameCount, quint64 payloadBytes,
+QByteArray beamedge::client::makeEbfFooter(quint64 frameCount, quint64 payloadBytes,
                                         quint64 endTimestampNs, qint32 minSample,
                                         qint32 maxSample, float scale)
 {
-    QByteArray bytes(VBF_FOOTER_SIZE, '\0');
-    bytes[0] = static_cast<char>(VBF_RECORD_END);
+    QByteArray bytes(EBF_FOOTER_SIZE, '\0');
+    bytes[0] = static_cast<char>(EBF_RECORD_END);
     PutU64(bytes, 8, frameCount);
     PutU64(bytes, 16, payloadBytes);
     PutU64(bytes, 24, endTimestampNs);

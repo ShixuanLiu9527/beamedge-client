@@ -9,7 +9,7 @@
 #include "core/file_logger.h"
 #include "ui/i18n.h"
 
-vuprs::client::AboutDialog::AboutDialog(QWidget *parent)
+beamedge::client::AboutDialog::AboutDialog(QWidget *parent)
     : QDialog(parent)
 {
     this->setWindowTitle(I18N("关于与第三方许可证"));
@@ -18,8 +18,8 @@ vuprs::client::AboutDialog::AboutDialog(QWidget *parent)
     auto *layout = new QVBoxLayout(this);
     auto *browser = new QTextBrowser(this);
     browser->setOpenExternalLinks(true);
-    const QString config_path = vuprs::client::appConfigFilePath().toHtmlEscaped();
-    const QString log_path = vuprs::client::logFilePath().toHtmlEscaped();
+    const QString config_path = beamedge::client::appConfigFilePath().toHtmlEscaped();
+    const QString log_path = beamedge::client::logFilePath().toHtmlEscaped();
 
     const QString html = QStringLiteral(
         "<style>"
@@ -30,14 +30,14 @@ vuprs::client::AboutDialog::AboutDialog(QWidget *parent)
         "td, th { border: 1px solid #7890a8; padding: 5px 8px; text-align: left; }"
         "code { font-family: Consolas, monospace; }"
         "</style>"
-        "<h2>VUPRS Client %1</h2>"
+        "<h2>BeamEdge Client %1</h2>"
         "<p>Qt %2 &nbsp;|&nbsp; Build %3</p>"
         "<p>Config: <code>%4</code><br/>Log: <code>%5</code></p>"
         "<h3>%6</h3>"
         "<table>"
         "<tr><th>Component</th><th>License</th><th>Link</th></tr>"
-        "<tr><td>VUPRS Client</td><td>MIT</td>"
-        "<td><a href=\"https://github.com/ShixuanLiu9527/vuprs-client/blob/main/LICENSE\">LICENSE</a></td></tr>"
+        "<tr><td>BeamEdge Client</td><td>MIT</td>"
+        "<td><a href=\"https://github.com/ShixuanLiu9527/beamedge-client/blob/main/LICENSE\">LICENSE</a></td></tr>"
         "<tr><td>Qt 6</td><td>LGPLv3 / GPLv3 / Commercial</td>"
         "<td><a href=\"https://www.qt.io/licensing/open-source-lgpl-obligations\">Qt licensing</a></td></tr>"
         "<tr><td>FFTW 3 (vendored, static)</td><td>GPLv2 or later</td>"

@@ -1,11 +1,11 @@
-#ifndef VUPRS_CLIENT_TIME_RANGE_DIALOG_H
-#define VUPRS_CLIENT_TIME_RANGE_DIALOG_H
+#ifndef BEAMEDGE_CLIENT_TIME_RANGE_DIALOG_H
+#define BEAMEDGE_CLIENT_TIME_RANGE_DIALOG_H
 
 #include <QDialog>
 
 class QDoubleSpinBox;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

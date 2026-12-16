@@ -1,17 +1,17 @@
-#ifndef VUPRS_CLIENT_VBF_READER_H
-#define VUPRS_CLIENT_VBF_READER_H
+#ifndef BEAMEDGE_CLIENT_EBF_READER_H
+#define BEAMEDGE_CLIENT_EBF_READER_H
 
 #include <QFile>
 #include <QJsonObject>
 #include <QString>
 #include "core/beam_frame.h"
-#include "record/vbf_format.h"
+#include "record/ebf_format.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
-        struct VbfStatistics
+        struct EbfStatistics
         {
             quint64 frameCount = 0;
             quint64 sampleCount = 0;
@@ -26,12 +26,12 @@ namespace vuprs
         };
 
         /**
-         * @brief Sequential reader for self-describing .vbf recordings.
+         * @brief Sequential reader for self-describing .ebf recordings.
          *
-         * A truncated final record (for example an unfinished .vbf.part) is treated
+         * A truncated final record (for example an unfinished .ebf.part) is treated
          * as the end of the file; statistics().truncated reports that case.
          */
-        class VbfReader
+        class EbfReader
         {
         public:
             enum class Result
@@ -41,11 +41,11 @@ namespace vuprs
                 Error
             };
 
-            VbfReader() = default;
-            ~VbfReader();
+            EbfReader() = default;
+            ~EbfReader();
 
-            VbfReader(const VbfReader &) = delete;
-            VbfReader &operator=(const VbfReader &) = delete;
+            EbfReader(const EbfReader &) = delete;
+            EbfReader &operator=(const EbfReader &) = delete;
 
             bool open(const QString &path, QString *error = nullptr);
             void close();
@@ -57,7 +57,7 @@ namespace vuprs
             const QString &path() const { return this->path_; }
             qint64 fileSize() const { return this->fileSize_; }
             qint64 position() const;
-            const VbfStatistics &statistics() const { return this->statistics_; }
+            const EbfStatistics &statistics() const { return this->statistics_; }
 
             Result next(BeamFrame *frame, QString *error = nullptr);
 
@@ -66,11 +66,11 @@ namespace vuprs
             QJsonObject metadata_;
             QString path_;
             qint64 fileSize_ = 0;
-            quint16 version_ = VBF_FILE_VERSION;
+            quint16 version_ = EBF_FILE_VERSION;
             int bitsPerSample_ = 32;
             bool open_ = false;
             bool ended_ = false;
-            VbfStatistics statistics_;
+            EbfStatistics statistics_;
         };
     }
 }

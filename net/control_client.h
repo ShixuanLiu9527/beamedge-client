@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_CONTROL_CLIENT_H
-#define VUPRS_CLIENT_CONTROL_CLIENT_H
+#ifndef BEAMEDGE_CLIENT_CONTROL_CLIENT_H
+#define BEAMEDGE_CLIENT_CONTROL_CLIENT_H
 
 #include <atomic>
 #include <memory>
@@ -18,7 +18,7 @@
 
 class QTimer;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -42,6 +42,10 @@ namespace vuprs
             void connectToServer(const QString &host, quint16 port, int timeoutMs);
             void disconnectFromServer();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
+            /** Send a raw MODEL_DATA frame on the control connection (no response). */
+            void sendModelData(const QByteArray &payload);
+            /** Bytes queued in the socket write buffer (used to throttle model uploads). */
+            qint64 pendingWriteBytes() const { return this->pendingWriteBytes_.load(); }
             void setRecorder(const std::shared_ptr<RecordingWriter> &recorder);
             void setScanRecorder(const std::shared_ptr<ScanRecordingWriter> &recorder);
 
@@ -78,6 +82,7 @@ namespace vuprs
             void doConnect(const QString &host, quint16 port, int timeoutMs);
             void doDisconnect();
             void doSendCommand(const QString &cmd, const QJsonObject &params);
+            void doSendModelData(const QByteArray &payload);
             void onConnected();
             void onDisconnected();
             void onReadyRead();
@@ -122,6 +127,7 @@ namespace vuprs
 
             std::atomic<quint64> receivedBytes_{0};
             std::atomic<quint64> sentBytes_{0};
+            std::atomic<qint64> pendingWriteBytes_{0};
             std::atomic<qint64> lastBfFrameMs_{0};
         };
     }

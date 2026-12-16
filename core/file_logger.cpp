@@ -123,7 +123,7 @@ namespace
     }
 }
 
-QString vuprs::client::logFilePath()
+QString beamedge::client::logFilePath()
 {
     QString directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if (directory.isEmpty())
@@ -135,7 +135,7 @@ QString vuprs::client::logFilePath()
     return QDir(directory).filePath(QStringLiteral("client.log"));
 }
 
-bool vuprs::client::initializeFileLogging(QString *error)
+bool beamedge::client::initializeFileLogging(QString *error)
 {
     if (error != nullptr)
         error->clear();
@@ -177,7 +177,7 @@ bool vuprs::client::initializeFileLogging(QString *error)
     return true;
 }
 
-void vuprs::client::shutdownFileLogging()
+void beamedge::client::shutdownFileLogging()
 {
     QMutexLocker locker(&g_mutex);
     if (!g_installed)

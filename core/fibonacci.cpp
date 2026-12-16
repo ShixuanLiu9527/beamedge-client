@@ -13,7 +13,7 @@ namespace
     }
 }
 
-QVector<vuprs::client::GridPoint> vuprs::client::fibonacciGrid(int pointsHalf, double altMinDeg)
+QVector<beamedge::client::GridPoint> beamedge::client::fibonacciGrid(int pointsHalf, double altMinDeg)
 {
     QVector<GridPoint> result;
     if (pointsHalf <= 0 || !std::isfinite(altMinDeg))

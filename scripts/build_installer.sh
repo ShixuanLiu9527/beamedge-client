@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the VUPRS Client portable bundle and Windows installer.
+# Build the BeamEdge Client portable bundle and Windows installer.
 #
 # This is the shell counterpart of the old PowerShell installer script. It is
 # intended for Git Bash on Windows and is also used by GitHub Actions.
@@ -30,7 +30,7 @@ Options:
   --version VERSION     Installer version (default: from CMakeLists.txt)
   --iscc FILE           Path to ISCC.exe (auto-detected by default)
   --skip-build          Reuse the current executable
-  --skip-portable       Reuse build-portable/VUPRS-Client
+  --skip-portable       Reuse build-portable/BeamEdge-Client
   --optional-iscc       Skip installer creation when ISCC.exe is missing
   -h, --help            Show this help
 EOF
@@ -144,7 +144,7 @@ PORTABLE_DIR="$(cd "${PORTABLE_DIR}" && pwd)"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
 if [ -z "${VERSION}" ]; then
-    VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*vuprs_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
+    VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*beamedge_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
 fi
 if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "Cannot determine a valid version. Use --version."
@@ -158,10 +158,10 @@ if [ "${SKIP_PORTABLE}" -eq 0 ]; then
     bash "${SCRIPT_DIR}/package_windows.sh" "${args[@]}"
 fi
 
-STAGE="${PORTABLE_DIR}/VUPRS-Client"
-EXE="${STAGE}/vuprs_client.exe"
+STAGE="${PORTABLE_DIR}/BeamEdge-Client"
+EXE="${STAGE}/beamedge_client.exe"
 if [ ! -f "${EXE}" ]; then
-    fail "Portable staging directory is missing vuprs_client.exe: ${STAGE}"
+    fail "Portable staging directory is missing beamedge_client.exe: ${STAGE}"
 fi
 
 if ! ISCC_RESOLVED="$(find_iscc)"; then
@@ -173,7 +173,7 @@ if ! ISCC_RESOLVED="$(find_iscc)"; then
 fi
 
 mkdir -p "${OUT_DIR}"
-ISS="${ROOT_DIR}/installer/windows/vuprs_client.iss"
+ISS="${ROOT_DIR}/installer/windows/beamedge_client.iss"
 if [ ! -f "${ISS}" ]; then
     fail "Installer script was not found: ${ISS}"
 fi
@@ -185,7 +185,7 @@ MSYS2_ARG_CONV_EXCL='*' "$(to_posix "${ISCC_RESOLVED}")" \
     "/DOutputDir=$(to_native "${OUT_DIR}")" \
     "$(to_native "${ISS}")"
 
-INSTALLER="${OUT_DIR}/VUPRS-Client-${VERSION}-x64-setup.exe"
+INSTALLER="${OUT_DIR}/BeamEdge-Client-${VERSION}-x64-setup.exe"
 if [ ! -f "${INSTALLER}" ]; then
     fail "Installer was not produced: ${INSTALLER}"
 fi

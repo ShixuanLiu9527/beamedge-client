@@ -1,6 +1,6 @@
 # Build and Packaging Flow
 
-This document describes the full Windows flow from source to installer for VUPRS Client.
+This document describes the full Windows flow from source to installer for BeamEdge Client.
 
 ## Pipeline
 
@@ -8,16 +8,16 @@ This document describes the full Windows flow from source to installer for VUPRS
 CMake configure
       |
       v
-Compile and link  ->  build/vuprs_client.exe
+Compile and link  ->  build/beamedge_client.exe
       |
       v
-Run tests         ->  vuprs_client_tests
+Run tests         ->  beamedge_client_tests
       |
       v
-windeployqt       ->  build-portable/VUPRS-Client/
+windeployqt       ->  build-portable/BeamEdge-Client/
       |
       v
-Inno Setup        ->  dist/VUPRS-Client-<version>-x64-setup.exe
+Inno Setup        ->  dist/BeamEdge-Client-<version>-x64-setup.exe
 ```
 
 ## Prerequisites
@@ -55,14 +55,14 @@ From the repository root in Git Bash:
 2. Reads the project version from `CMakeLists.txt` (currently `1.0.0`).
 3. Generates `app_version.h`.
 4. Configures the Windows resource with the executable icon and version information.
-5. Builds `vuprs_client_core`, the bundled static FFTW3 library and `vuprs_client`.
-6. Builds and runs `vuprs_client_tests`.
+5. Builds `beamedge_client_core`, the bundled static FFTW3 library and `beamedge_client`.
+6. Builds and runs `beamedge_client_tests`.
 
 Build outputs:
 
 ```text
-build/vuprs_client.exe
-build/vuprs_client_tests.exe
+build/beamedge_client.exe
+build/beamedge_client_tests.exe
 ```
 
 Useful options:
@@ -94,19 +94,19 @@ bash scripts/package_windows.sh
 
 The packaging script:
 
-1. Builds `vuprs_client` (unless `--skip-build` is used).
-2. Copies the executable to `build-portable/VUPRS-Client/`.
+1. Builds `beamedge_client` (unless `--skip-build` is used).
+2. Copies the executable to `build-portable/BeamEdge-Client/`.
 3. Runs `windeployqt` to deploy Qt DLLs and required plugins.
 4. Copies any missing MinGW runtime DLLs.
-5. Verifies that `vuprs_client.exe`, `Qt6Core.dll` and `platforms\qwindows.dll` exist.
+5. Verifies that `beamedge_client.exe`, `Qt6Core.dll` and `platforms\qwindows.dll` exist.
 6. Writes a portable README.
-7. Creates `build-portable/VUPRS-Client-portable.zip`.
+7. Creates `build-portable/BeamEdge-Client-portable.zip`.
 
 Outputs:
 
 ```text
-build-portable/VUPRS-Client/              portable folder
-build-portable/VUPRS-Client-portable.zip  portable archive
+build-portable/BeamEdge-Client/              portable folder
+build-portable/BeamEdge-Client-portable.zip  portable archive
 ```
 
 Useful options:
@@ -137,24 +137,24 @@ bash scripts/build_installer.sh
 1. Reads the version from `CMakeLists.txt` unless `--version` is supplied.
 2. Finds `ISCC.exe` in `PATH`, `Program Files`, or `%LOCALAPPDATA%\Programs`.
 3. Calls `package_windows.sh` unless `--skip-portable` is used.
-4. Passes the version, portable staging directory and output directory to `installer/windows/vuprs_client.iss`.
+4. Passes the version, portable staging directory and output directory to `installer/windows/beamedge_client.iss`.
 5. Compiles the installer with Inno Setup.
 
 Output:
 
 ```text
-dist/VUPRS-Client-<version>-x64-setup.exe
+dist/BeamEdge-Client-<version>-x64-setup.exe
 ```
 
 Installer behavior:
 
 - Per-user installation; no administrator prompt.
-- Default location: `%LOCALAPPDATA%\Programs\VUPRS Client`.
+- Default location: `%LOCALAPPDATA%\Programs\BeamEdge Client`.
 - Chinese and English installer UI.
 - Start menu shortcut and optional desktop shortcut.
-- Optional `.vbf` and `.vscn` file associations:
-  - `.vbf` opens with `--playback`.
-  - `.vscn` opens with `--scan-playback`.
+- Optional `.ebf` and `.escn` file associations:
+  - `.ebf` opens with `--playback`.
+  - `.escn` opens with `--scan-playback`.
 - Uninstall entry under Windows Apps & features.
 - Uninstall removes program files and file associations but keeps user configuration and recordings.
 
@@ -162,7 +162,7 @@ Useful options:
 
 ```bash
 --skip-build                     # reuse the current executable
---skip-portable                  # reuse build-portable/VUPRS-Client
+--skip-portable                  # reuse build-portable/BeamEdge-Client
 -Version 1.0.0                 # override the version
 -InnoSetupCompiler <path>      # explicit ISCC.exe path
 ```
@@ -171,11 +171,11 @@ Useful options:
 
 | Path | Description |
 | :--- | :--- |
-| `build/vuprs_client.exe` | Release executable |
+| `build/beamedge_client.exe` | Release executable |
 | `build/app_version.h` | Generated application version header |
-| `build-portable/VUPRS-Client/` | Portable application folder |
-| `build-portable/VUPRS-Client-portable.zip` | Portable archive |
-| `dist/VUPRS-Client-<version>-x64-setup.exe` | Installer |
+| `build-portable/BeamEdge-Client/` | Portable application folder |
+| `build-portable/BeamEdge-Client-portable.zip` | Portable archive |
+| `dist/BeamEdge-Client-<version>-x64-setup.exe` | Installer |
 
 `build*` and `dist/` are ignored by Git.
 
@@ -184,12 +184,12 @@ Useful options:
 The version is defined once in `CMakeLists.txt`:
 
 ```cmake
-project(vuprs_client VERSION 1.0.0 LANGUAGES CXX)
+project(beamedge_client VERSION 1.0.0 LANGUAGES CXX)
 ```
 
 It is used by:
 
-- `app_version.h` and `vuprs_client.exe --version`;
+- `app_version.h` and `beamedge_client.exe --version`;
 - the Windows executable version resource;
 - the portable package README;
 - the installer file name and Add/Remove Programs entry.
@@ -338,8 +338,8 @@ The workflow has `contents: write` permission and uses the temporary `GITHUB_TOK
 
 Release assets:
 
-- `VUPRS-Client-<version>-x64-setup.exe`
-- `VUPRS-Client-portable.zip`
+- `BeamEdge-Client-<version>-x64-setup.exe`
+- `BeamEdge-Client-portable.zip`
 - `SHA256SUMS.txt`
 - Release notes from `docs/releases/<tag>.md`
 
@@ -361,7 +361,7 @@ The workflow currently does not sign the executable or installer. Add a certific
 
 - **Qt not found**: set `QT_ROOT` to the Qt `mingw_64` directory.
 - **MinGW not found**: set `MINGW_BIN` to the Qt `Tools/mingw1310_64/bin` directory.
-- **Link error: cannot open output file vuprs_client.exe**: close any running `vuprs_client.exe` instance.
+- **Link error: cannot open output file beamedge_client.exe**: close any running `beamedge_client.exe` instance.
 - **ISCC.exe not found**: install Inno Setup 6.5+ or pass `--iscc`.
 - **Installer SmartScreen warning**: the current installer is unsigned; code signing requires a certificate and `signtool`.
 - **Installation/upgrade file lock**: close the application before installing a newer version.
@@ -372,5 +372,5 @@ The workflow currently does not sign the executable or installer. Add a certific
 2. Run `./precheckin.sh`; it triggers the pre-checkin build and tests. Add `--package` to include packaging.
 3. Run `./release.sh v<version>` after merging to main.
 4. Install on a clean Windows 10/11 x64 VM as a normal user.
-5. Verify shortcuts, Chinese/English installer UI, `.vbf`/`.vscn` associations, playback and uninstall.
+5. Verify shortcuts, Chinese/English installer UI, `.ebf`/`.escn` associations, playback and uninstall.
 6. Optionally sign the installer and executable.

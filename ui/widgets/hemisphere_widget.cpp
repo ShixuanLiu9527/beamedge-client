@@ -99,7 +99,7 @@ namespace
     }
 }
 
-vuprs::client::HemisphereWidget::HemisphereWidget(QWidget *parent)
+beamedge::client::HemisphereWidget::HemisphereWidget(QWidget *parent)
     : QWidget(parent)
 {
     this->setMouseTracking(true);
@@ -107,7 +107,7 @@ vuprs::client::HemisphereWidget::HemisphereWidget(QWidget *parent)
     this->setAutoFillBackground(false);
 }
 
-void vuprs::client::HemisphereWidget::setScanFrame(const ScanFrame &frame)
+void beamedge::client::HemisphereWidget::setScanFrame(const ScanFrame &frame)
 {
     const bool grid_changed = !this->hasFrame_ ||
                               frame.pointsHalf != this->frame_.pointsHalf ||
@@ -124,7 +124,7 @@ void vuprs::client::HemisphereWidget::setScanFrame(const ScanFrame &frame)
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::setDisplayMode(DisplayMode mode)
+void beamedge::client::HemisphereWidget::setDisplayMode(DisplayMode mode)
 {
     if (this->mode_ == mode)
         return;
@@ -133,7 +133,7 @@ void vuprs::client::HemisphereWidget::setDisplayMode(DisplayMode mode)
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::clear()
+void beamedge::client::HemisphereWidget::clear()
 {
     this->frame_ = ScanFrame();
     this->grid_.clear();
@@ -146,7 +146,7 @@ void vuprs::client::HemisphereWidget::clear()
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::setBeamDirection(double altDeg, double azDeg)
+void beamedge::client::HemisphereWidget::setBeamDirection(double altDeg, double azDeg)
 {
     this->beamAltDeg_ = altDeg;
     this->beamAzDeg_ = azDeg;
@@ -154,7 +154,7 @@ void vuprs::client::HemisphereWidget::setBeamDirection(double altDeg, double azD
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::setColorScaleLocked(bool locked, double minDb, double maxDb)
+void beamedge::client::HemisphereWidget::setColorScaleLocked(bool locked, double minDb, double maxDb)
 {
     this->scaleLocked_ = locked;
     if (locked)
@@ -167,14 +167,14 @@ void vuprs::client::HemisphereWidget::setColorScaleLocked(bool locked, double mi
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::setResolution(int resolution)
+void beamedge::client::HemisphereWidget::setResolution(int resolution)
 {
     this->resolution_ = std::max(64, std::min(resolution, 1024));
     this->imageDirty_ = true;
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::setThreeDEnabled(bool enabled)
+void beamedge::client::HemisphereWidget::setThreeDEnabled(bool enabled)
 {
     if (this->threeD_ == enabled)
         return;
@@ -185,7 +185,7 @@ void vuprs::client::HemisphereWidget::setThreeDEnabled(bool enabled)
     this->update();
 }
 
-void vuprs::client::HemisphereWidget::updateColorScale()
+void beamedge::client::HemisphereWidget::updateColorScale()
 {
     if (this->scaleLocked_)
         return;
@@ -204,7 +204,7 @@ void vuprs::client::HemisphereWidget::updateColorScale()
     }
 }
 
-QRect vuprs::client::HemisphereWidget::circleRect() const
+QRect beamedge::client::HemisphereWidget::circleRect() const
 {
     constexpr int left_margin = 20;
     constexpr int right_reserve = 126;
@@ -217,7 +217,7 @@ QRect vuprs::client::HemisphereWidget::circleRect() const
     return QRect(x, y, side, side);
 }
 
-QRectF vuprs::client::HemisphereWidget::colorBarRect() const
+QRectF beamedge::client::HemisphereWidget::colorBarRect() const
 {
     if (this->threeD_)
         return QRectF(this->width() - 96, 58, 20.0, std::max(120, this->height() - 104));
@@ -225,7 +225,7 @@ QRectF vuprs::client::HemisphereWidget::colorBarRect() const
     return QRectF(this->width() - 96, circle.top(), 20.0, circle.height());
 }
 
-bool vuprs::client::HemisphereWidget::pointToWidget(const GridPoint &point, QPointF *target) const
+bool beamedge::client::HemisphereWidget::pointToWidget(const GridPoint &point, QPointF *target) const
 {
     if (target == nullptr)
         return false;
@@ -238,7 +238,7 @@ bool vuprs::client::HemisphereWidget::pointToWidget(const GridPoint &point, QPoi
     return true;
 }
 
-int vuprs::client::HemisphereWidget::nearestPoint(const QPointF &position, double *distance) const
+int beamedge::client::HemisphereWidget::nearestPoint(const QPointF &position, double *distance) const
 {
     const QRect circle = this->circleRect();
     const double radius = circle.width() / 2.0;
@@ -265,12 +265,12 @@ int vuprs::client::HemisphereWidget::nearestPoint(const QPointF &position, doubl
     return best;
 }
 
-QColor vuprs::client::HemisphereWidget::colorFor(double normalized) const
+QColor beamedge::client::HemisphereWidget::colorFor(double normalized) const
 {
     return Viridis(normalized);
 }
 
-QVector<double> vuprs::client::HemisphereWidget::buildColorGrid() const
+QVector<double> beamedge::client::HemisphereWidget::buildColorGrid() const
 {
     if (!this->hasFrame_ || this->mismatch_ || this->grid_.isEmpty())
         return QVector<double>();
@@ -373,7 +373,7 @@ QVector<double> vuprs::client::HemisphereWidget::buildColorGrid() const
     return color_grid;
 }
 
-void vuprs::client::HemisphereWidget::rebuildImage()
+void beamedge::client::HemisphereWidget::rebuildImage()
 {
     if (!this->hasFrame_ || this->mismatch_ || this->grid_.isEmpty())
     {
@@ -434,7 +434,7 @@ void vuprs::client::HemisphereWidget::rebuildImage()
     this->imageDirty_ = false;
 }
 
-double vuprs::client::HemisphereWidget::displayValue(int index) const
+double beamedge::client::HemisphereWidget::displayValue(int index) const
 {
     if (index < 0 || index >= this->frame_.values.size())
         return 0.0;
@@ -443,21 +443,21 @@ double vuprs::client::HemisphereWidget::displayValue(int index) const
     return this->frame_.powerDbAt(index);
 }
 
-double vuprs::client::HemisphereWidget::scaleMinValue() const
+double beamedge::client::HemisphereWidget::scaleMinValue() const
 {
     if (this->mode_ == DisplayMode::Linear)
         return std::pow(10.0, this->scaleMinDb_ / 10.0);
     return this->scaleMinDb_;
 }
 
-double vuprs::client::HemisphereWidget::scaleMaxValue() const
+double beamedge::client::HemisphereWidget::scaleMaxValue() const
 {
     if (this->mode_ == DisplayMode::Linear)
         return std::pow(10.0, this->scaleMaxDb_ / 10.0);
     return this->scaleMaxDb_;
 }
 
-QString vuprs::client::HemisphereWidget::formatValue(double value) const
+QString beamedge::client::HemisphereWidget::formatValue(double value) const
 {
     if (!std::isfinite(value))
         return QStringLiteral("-");
@@ -466,12 +466,12 @@ QString vuprs::client::HemisphereWidget::formatValue(double value) const
     return QString::number(value, 'g', 4);
 }
 
-QString vuprs::client::HemisphereWidget::unitLabel() const
+QString beamedge::client::HemisphereWidget::unitLabel() const
 {
     return this->mode_ == DisplayMode::Linear ? QStringLiteral("a.u.") : QStringLiteral("dB");
 }
 
-QString vuprs::client::HemisphereWidget::hoverText() const
+QString beamedge::client::HemisphereWidget::hoverText() const
 {
     if (this->hoverIndex_ < 0 || this->hoverIndex_ >= this->grid_.size())
         return QString();
@@ -483,7 +483,7 @@ QString vuprs::client::HemisphereWidget::hoverText() const
         .arg(this->unitLabel());
 }
 
-void vuprs::client::HemisphereWidget::drawColorBar(QPainter &painter)
+void beamedge::client::HemisphereWidget::drawColorBar(QPainter &painter)
 {
     const QRectF bar = this->colorBarRect();
     for (int y = 0; y < static_cast<int>(bar.height()); y++)
@@ -504,7 +504,7 @@ void vuprs::client::HemisphereWidget::drawColorBar(QPainter &painter)
                      Qt::AlignLeft | Qt::AlignVCenter, this->formatValue(this->scaleMinValue()));
 }
 
-void vuprs::client::HemisphereWidget::drawTitle(QPainter &painter)
+void beamedge::client::HemisphereWidget::drawTitle(QPainter &painter)
 {
     painter.setPen(kAxis);
     painter.setFont(this->font());
@@ -520,7 +520,7 @@ void vuprs::client::HemisphereWidget::drawTitle(QPainter &painter)
                      Qt::AlignLeft | Qt::AlignVCenter, subtitle);
 }
 
-void vuprs::client::HemisphereWidget::paint3D(QPainter &painter)
+void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
 {
     const QRectF bar = this->colorBarRect();
     const QRect view(20, 58,
@@ -872,7 +872,7 @@ void vuprs::client::HemisphereWidget::paint3D(QPainter &painter)
     this->drawTitle(painter);
 }
 
-void vuprs::client::HemisphereWidget::paintEvent(QPaintEvent *event)
+void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);
@@ -1035,7 +1035,7 @@ void vuprs::client::HemisphereWidget::paintEvent(QPaintEvent *event)
     this->drawOverlay(painter);
 }
 
-void vuprs::client::HemisphereWidget::drawOverlay(QPainter &painter) const
+void beamedge::client::HemisphereWidget::drawOverlay(QPainter &painter) const
 {
     if (!this->hasFrame_ || !this->cursorInside_)
         return;
@@ -1052,7 +1052,7 @@ void vuprs::client::HemisphereWidget::drawOverlay(QPainter &painter) const
     painter.drawText(rect.adjusted(9, 0, -9, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
 }
 
-void vuprs::client::HemisphereWidget::mousePressEvent(QMouseEvent *event)
+void beamedge::client::HemisphereWidget::mousePressEvent(QMouseEvent *event)
 {
     if (!this->threeD_)
     {
@@ -1073,7 +1073,7 @@ void vuprs::client::HemisphereWidget::mousePressEvent(QMouseEvent *event)
     QWidget::mousePressEvent(event);
 }
 
-void vuprs::client::HemisphereWidget::mouseReleaseEvent(QMouseEvent *event)
+void beamedge::client::HemisphereWidget::mouseReleaseEvent(QMouseEvent *event)
 {
     if (this->threeD_ && (this->rotating_ || this->panning_))
     {
@@ -1086,7 +1086,7 @@ void vuprs::client::HemisphereWidget::mouseReleaseEvent(QMouseEvent *event)
     QWidget::mouseReleaseEvent(event);
 }
 
-void vuprs::client::HemisphereWidget::mouseMoveEvent(QMouseEvent *event)
+void beamedge::client::HemisphereWidget::mouseMoveEvent(QMouseEvent *event)
 {
     if (this->threeD_)
     {
@@ -1132,7 +1132,7 @@ void vuprs::client::HemisphereWidget::mouseMoveEvent(QMouseEvent *event)
     QWidget::mouseMoveEvent(event);
 }
 
-void vuprs::client::HemisphereWidget::mouseDoubleClickEvent(QMouseEvent *event)
+void beamedge::client::HemisphereWidget::mouseDoubleClickEvent(QMouseEvent *event)
 {
     if (this->threeD_)
     {
@@ -1162,7 +1162,7 @@ void vuprs::client::HemisphereWidget::mouseDoubleClickEvent(QMouseEvent *event)
     event->accept();
 }
 
-void vuprs::client::HemisphereWidget::wheelEvent(QWheelEvent *event)
+void beamedge::client::HemisphereWidget::wheelEvent(QWheelEvent *event)
 {
     if (this->threeD_)
     {
@@ -1175,7 +1175,7 @@ void vuprs::client::HemisphereWidget::wheelEvent(QWheelEvent *event)
     QWidget::wheelEvent(event);
 }
 
-void vuprs::client::HemisphereWidget::leaveEvent(QEvent *event)
+void beamedge::client::HemisphereWidget::leaveEvent(QEvent *event)
 {
     if (this->threeD_)
     {
@@ -1188,7 +1188,7 @@ void vuprs::client::HemisphereWidget::leaveEvent(QEvent *event)
     QWidget::leaveEvent(event);
 }
 
-void vuprs::client::HemisphereWidget::resizeEvent(QResizeEvent *event)
+void beamedge::client::HemisphereWidget::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     this->update();

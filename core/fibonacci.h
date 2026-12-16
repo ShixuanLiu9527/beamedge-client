@@ -1,9 +1,9 @@
-#ifndef VUPRS_CLIENT_FIBONACCI_H
-#define VUPRS_CLIENT_FIBONACCI_H
+#ifndef BEAMEDGE_CLIENT_FIBONACCI_H
+#define BEAMEDGE_CLIENT_FIBONACCI_H
 
 #include <QVector>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -14,7 +14,7 @@ namespace vuprs
         };
 
         /**
-         * @brief Same Fibonacci hemisphere grid as vuprs-server.
+         * @brief Same Fibonacci hemisphere grid as beamedge-server.
          */
         QVector<GridPoint> fibonacciGrid(int pointsHalf, double altMinDeg);
     }

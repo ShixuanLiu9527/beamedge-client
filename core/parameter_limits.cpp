@@ -50,7 +50,7 @@ namespace
     }
 }
 
-vuprs::client::ServerLimits vuprs::client::parseServerLimits(const QJsonObject &limits)
+beamedge::client::ServerLimits beamedge::client::parseServerLimits(const QJsonObject &limits)
 {
     ServerLimits parsed;
     if (limits.isEmpty())
@@ -65,6 +65,8 @@ vuprs::client::ServerLimits vuprs::client::parseServerLimits(const QJsonObject &
     parsed.dmaBufferPoints = ReadInt(limits, "dma_buffer_points", parsed.dmaBufferPoints);
     parsed.dmaBufferCount = ReadInt(limits, "dma_buffer_count", parsed.dmaBufferCount);
     parsed.firLength = ReadInt(limits, "fir_length", parsed.firLength);
+    parsed.firMinLength = ReadInt(limits, "fir_min_length", parsed.firMinLength);
+    parsed.firMaxLength = ReadInt(limits, "fir_max_length", parsed.firMaxLength);
     parsed.inferenceFrameTimeMs = ReadDouble(limits, "inference_frame_time_ms", parsed.inferenceFrameTimeMs);
     parsed.inferenceEnabled = ReadBool(limits, "inference_enabled", parsed.inferenceEnabled);
     parsed.maxScanPoints = ReadInt(limits, "max_scan_points", parsed.maxScanPoints);
@@ -89,6 +91,10 @@ vuprs::client::ServerLimits vuprs::client::parseServerLimits(const QJsonObject &
         parsed.dmaBufferCount = 20;
     if (parsed.firLength <= 0)
         parsed.firLength = 256;
+    if (parsed.firMinLength <= 0)
+        parsed.firMinLength = 16;
+    if (parsed.firMaxLength < parsed.firMinLength)
+        parsed.firMaxLength = std::max(parsed.firMinLength, parsed.firLength);
     if (!(parsed.inferenceFrameTimeMs >= 0.0))
         parsed.inferenceFrameTimeMs = 15.0;
     if (parsed.maxScanPoints <= 0)
@@ -99,7 +105,7 @@ vuprs::client::ServerLimits vuprs::client::parseServerLimits(const QJsonObject &
     return parsed;
 }
 
-vuprs::client::ParameterMetrics vuprs::client::computeParameterMetrics(
+beamedge::client::ParameterMetrics beamedge::client::computeParameterMetrics(
     const ServerLimits &limits,
     double fs,
     double lowerHz,

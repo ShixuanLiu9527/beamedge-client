@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_SETTINGS_DIALOG_H
-#define VUPRS_CLIENT_SETTINGS_DIALOG_H
+#ifndef BEAMEDGE_CLIENT_SETTINGS_DIALOG_H
+#define BEAMEDGE_CLIENT_SETTINGS_DIALOG_H
 
 #include <QDialog>
 #include "core/algorithm_values.h"
@@ -15,7 +15,7 @@ class QPushButton;
 class QSpinBox;
 class QTabWidget;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -23,7 +23,7 @@ namespace vuprs
     }
 }
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -69,6 +69,7 @@ namespace vuprs
             ServerLimits serverLimits_;
             QLineEdit *hostEdit_ = nullptr;
             QSpinBox *portSpin_ = nullptr;
+            QLineEdit *updateTokenEdit_ = nullptr;
             QSpinBox *connectTimeoutSpin_ = nullptr;
             QSpinBox *commandTimeoutSpin_ = nullptr;
             QCheckBox *autoReconnectCheck_ = nullptr;

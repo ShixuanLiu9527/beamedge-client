@@ -1,11 +1,11 @@
-#ifndef VUPRS_CLIENT_WAVEFORM_BUFFER_H
-#define VUPRS_CLIENT_WAVEFORM_BUFFER_H
+#ifndef BEAMEDGE_CLIENT_WAVEFORM_BUFFER_H
+#define BEAMEDGE_CLIENT_WAVEFORM_BUFFER_H
 
 #include <QtGlobal>
 #include <QVector>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

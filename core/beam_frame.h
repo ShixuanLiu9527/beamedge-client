@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_BEAM_FRAME_H
-#define VUPRS_CLIENT_BEAM_FRAME_H
+#ifndef BEAMEDGE_CLIENT_BEAM_FRAME_H
+#define BEAMEDGE_CLIENT_BEAM_FRAME_H
 
 #include <cmath>
 #include <QtGlobal>
@@ -7,7 +7,7 @@
 #include <QString>
 #include <QVector>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -16,7 +16,7 @@ namespace vuprs
             quint32 sequence = 0;
             quint64 timestampNs = 0;
             quint32 sampleRateMilliHz = 0;
-            /* Legacy .vbf fields. BF_DATA no longer carries inference results. */
+            /* Reserved recording fields; inference results are delivered via INFERENCE_DATA. */
             qint32 inferenceIdentity = -1;
             bool inferenceValid = false;
             QVector<qint32> samples; /* raw Q16.16 */
@@ -79,8 +79,8 @@ namespace vuprs
     }
 }
 
-Q_DECLARE_METATYPE(vuprs::client::BeamFrame)
-Q_DECLARE_METATYPE(vuprs::client::InferenceFrame)
-Q_DECLARE_METATYPE(vuprs::client::ScanFrame)
+Q_DECLARE_METATYPE(beamedge::client::BeamFrame)
+Q_DECLARE_METATYPE(beamedge::client::InferenceFrame)
+Q_DECLARE_METATYPE(beamedge::client::ScanFrame)
 
 #endif

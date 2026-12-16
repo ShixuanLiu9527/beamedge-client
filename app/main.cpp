@@ -18,15 +18,15 @@
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    QCoreApplication::setOrganizationName(QStringLiteral("VUPRS"));
-    QCoreApplication::setApplicationName(QStringLiteral("VUPRS Client"));
-    QCoreApplication::setApplicationVersion(QStringLiteral(VUPRS_CLIENT_VERSION));
+    QCoreApplication::setOrganizationName(QStringLiteral("BeamEdge"));
+    QCoreApplication::setApplicationName(QStringLiteral("BeamEdge Client"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(BEAMEDGE_CLIENT_VERSION));
     QString log_error;
-    if (!vuprs::client::initializeFileLogging(&log_error))
-        std::fprintf(stderr, "VUPRS Client: %s\n", log_error.toUtf8().constData());
-    qInfo().noquote() << "VUPRS Client" << VUPRS_CLIENT_VERSION << "starting; log file:"
-                      << vuprs::client::logFilePath();
-    vuprs::client::I18n::initialize();
+    if (!beamedge::client::initializeFileLogging(&log_error))
+        std::fprintf(stderr, "BeamEdge Client: %s\n", log_error.toUtf8().constData());
+    qInfo().noquote() << "BeamEdge Client" << BEAMEDGE_CLIENT_VERSION << "starting; log file:"
+                      << beamedge::client::logFilePath();
+    beamedge::client::I18n::initialize();
     QApplication::setStyle(QStringLiteral("Fusion"));
     QFont app_font;
     app_font.setFamilies({QStringLiteral("Microsoft YaHei UI"),
@@ -40,17 +40,17 @@ int main(int argc, char *argv[])
     app_font.setHintingPreference(QFont::PreferFullHinting);
     app_font.setStyleStrategy(QFont::PreferAntialias);
     QApplication::setFont(app_font);
-    app.setWindowIcon(vuprs::client::makeAppIcon());
+    app.setWindowIcon(beamedge::client::makeAppIcon());
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(I18N("VUPRS 上位机"));
+    parser.setApplicationDescription(I18N("BeamEdge 上位机"));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption host_option(QStringLiteral("host"), I18N("服务器地址"), QStringLiteral("host"));
     const QCommandLineOption port_option(QStringLiteral("port"), I18N("服务器端口"), QStringLiteral("port"));
     const QCommandLineOption connect_option(QStringLiteral("connect"), I18N("启动后自动连接"));
-    const QCommandLineOption playback_option(QStringLiteral("playback"), I18N("启动后打开 .vbf 回放"), QStringLiteral("file"));
-    const QCommandLineOption scan_playback_option(QStringLiteral("scan-playback"), I18N("启动后打开 .vscn 扫描回放"), QStringLiteral("file"));
+    const QCommandLineOption playback_option(QStringLiteral("playback"), I18N("启动后打开 .ebf 回放"), QStringLiteral("file"));
+    const QCommandLineOption scan_playback_option(QStringLiteral("scan-playback"), I18N("启动后打开 .escn 扫描回放"), QStringLiteral("file"));
     const QCommandLineOption screenshot_option(QStringLiteral("screenshot"), I18N("截图到文件后退出"), QStringLiteral("file"));
     const QCommandLineOption screenshot_delay_option(QStringLiteral("screenshot-delay"), I18N("截图前等待毫秒"), QStringLiteral("ms"), QStringLiteral("1500"));
     const QCommandLineOption tab_option(QStringLiteral("tab"), I18N("截图时标签页: 0=输出波形 1=空间扫描"), QStringLiteral("index"), QStringLiteral("0"));
@@ -67,16 +67,16 @@ int main(int argc, char *argv[])
     parser.addOption(language_option);
     parser.addOption(theme_option);
     parser.process(app);
-    vuprs::client::I18n::initialize(
+    beamedge::client::I18n::initialize(
         parser.isSet(language_option) ? parser.value(language_option) : QString());
     QString theme = parser.isSet(theme_option)
                         ? parser.value(theme_option).trimmed().toLower()
                         : QSettings().value(QStringLiteral("ui/theme"), QStringLiteral("dark")).toString();
     if (theme != QStringLiteral("light"))
         theme = QStringLiteral("dark");
-    app.setStyleSheet(vuprs::client::appStyleSheet(theme == QStringLiteral("dark")));
+    app.setStyleSheet(beamedge::client::appStyleSheet(theme == QStringLiteral("dark")));
 
-    vuprs::client::MainWindow window;
+    beamedge::client::MainWindow window;
     window.show();
     if (parser.isSet(connect_option))
     {
@@ -120,6 +120,6 @@ int main(int argc, char *argv[])
                            });
     }
     const int exit_code = app.exec();
-    vuprs::client::shutdownFileLogging();
+    beamedge::client::shutdownFileLogging();
     return exit_code;
 }

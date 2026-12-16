@@ -1,10 +1,10 @@
-#ifndef VUPRS_CLIENT_I18N_H
-#define VUPRS_CLIENT_I18N_H
+#ifndef BEAMEDGE_CLIENT_I18N_H
+#define BEAMEDGE_CLIENT_I18N_H
 
 #include <functional>
 #include <QString>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -30,13 +30,13 @@ namespace vuprs
 /** Translate a UTF-8 UI string using the current interface language. */
 inline QString I18N(const char *source)
 {
-    return vuprs::client::I18n::text(source);
+    return beamedge::client::I18n::text(source);
 }
 
 /** English-only text for diagnostic log messages. */
 inline QString LOG(const char *source)
 {
-    return vuprs::client::I18n::englishText(source);
+    return beamedge::client::I18n::englishText(source);
 }
 
 #endif

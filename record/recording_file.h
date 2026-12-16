@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_RECORDING_FILE_H
-#define VUPRS_CLIENT_RECORDING_FILE_H
+#ifndef BEAMEDGE_CLIENT_RECORDING_FILE_H
+#define BEAMEDGE_CLIENT_RECORDING_FILE_H
 
 #include <algorithm>
 #include <cstdio>
@@ -7,7 +7,7 @@
 #include <QString>
 #include <QtGlobal>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

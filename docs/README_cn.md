@@ -1,12 +1,18 @@
-# <img src="./images/logo.svg" alt="VUPRS logo" width="24" height="24" /> VUPRS Client
+# <img src="./images/logo.svg" alt="BeamEdge logo" width="24" height="24" /> BeamEdge Client
 
-**Vehicle Underbody Positioning and Recognition System - Client**
+**声学波束形成与识别一体化平台 · 客户端**
 
 <img src="https://img.shields.io/badge/C%2B%2B-17-00599C.svg?style=flat-square" alt="C++17" /> <img src="https://img.shields.io/badge/Qt-6%20Widgets-064F8C.svg?style=flat-square" alt="Qt 6" /> <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey.svg?style=flat-square" alt="Platform" />
 
 <a href="../README.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
 
-VUPRS 上位机客户端, 基于 Qt 6 Widgets 的 Windows 桌面程序. 通过单条 TCP 连接与板端服务器通信, 实时显示波束形成波形与空间扫描热力图, 支持推理结果展示, `.vbf`/`.vscn` 录制与回放以及 CSV 导出. 属于 [VUPRS](https://github.com/ShixuanLiu9527/vuprs) 项目.
+BeamEdge 上位机客户端, 基于 Qt 6 Widgets 的 Windows 桌面程序. 通过单条 TCP 连接与板端服务器通信, 实时显示波束形成波形与空间扫描热力图, 支持推理结果展示, `.ebf`/`.escn` 录制与回放以及 CSV 导出. 属于 [BeamEdge](https://github.com/ShixuanLiu9527/beamedge) 项目.
+
+> [!NOTE]
+> 客户端使用 BeamEdge TCP 协议 (协议版本 `1`, 帧 magic `"BEAM"`).
+
+> [!TIP]
+> 没有板卡也可以进行界面开发: 启动 `beamedge_mock_server` 后连接本地 mock 端点即可.
 
 ## 功能
 
@@ -15,7 +21,8 @@ VUPRS 上位机客户端, 基于 Qt 6 Widgets 的 Windows 桌面程序. 通过�
 - **BF 波形与频谱** - 自动跟随/冻结, 缩放平移, 多种 Y 轴模式; 可选 FFT 频谱, 支持矩形/汉宁/汉明/布莱克曼窗, 去均值与回放重采样.
 - **短时傅里叶分析** - 可调窗函数, 去均值与帧间隔的时频图.
 - **空间扫描** - 二维热力图与可交互三维半球, 功率(dB)/线性显示与推理柱状图.
-- **录制与回放** - `.vbf`/`.vscn` 录制, 时间段回放, CSV 导出, 频谱 CSV 与 STFT PNG 导出.
+- **录制与回放** - `.ebf`/`.escn` 录制, 时间段回放, CSV 导出, 频谱 CSV 与 STFT PNG 导出.
+- **服务器管理** - 通过 TCP `8081` 端口升级服务器, 通过 `MODEL_DATA` 上传 RKNN 模型, 以及读取/保存阵列与 FIR 配置.
 - **界面** - 中英文切换, 浅色/深色主题与板卡/本地 mock 连接配置.
 
 ## 软件界面
@@ -36,8 +43,8 @@ VUPRS 上位机客户端, 基于 Qt 6 Widgets 的 Windows 桌面程序. 通过�
 | 文档 | 内容 |
 | :--- | :--- |
 | [使用说明](./usage_cn.md) | 连接, 控制, 显示, 录制, 回放, 设置与常见问题 |
-| [`.vbf` 格式](./vbf_format_cn.md) | 逐字节文件结构, 数据类型与读取规则 |
-| [`.vscn` 格式](./scan_format_cn.md) | 扫描功率录制结构与 CSV 列定义 |
+| [`.ebf` 格式](./ebf_format_cn.md) | 逐字节文件结构, 数据类型与读取规则 |
+| [`.escn` 格式](./scan_format_cn.md) | 扫描功率录制结构与 CSV 列定义 |
 | [读取录制文件](./read_recordings_cn.md) | Python(list) 与 MATLAB(矩阵) 读取示例 |
 | [网络协议](./protocol_cmd_cn.md) | 控制命令, 错误码与数据帧格式 |
 | [构建与打包](./build_cn.md) | Windows 构建, 绿色版打包, 安装包与 GitHub Release 流程 |

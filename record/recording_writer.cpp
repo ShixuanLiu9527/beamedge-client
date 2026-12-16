@@ -8,22 +8,22 @@
 #include <QFile>
 #include <QFileInfo>
 #include "record/recording_file.h"
-#include "record/vbf_format.h"
+#include "record/ebf_format.h"
 
-vuprs::client::RecordingWriter::RecordingWriter() = default;
+beamedge::client::RecordingWriter::RecordingWriter() = default;
 
-vuprs::client::RecordingWriter::~RecordingWriter()
+beamedge::client::RecordingWriter::~RecordingWriter()
 {
     this->stop();
 }
 
-void vuprs::client::RecordingWriter::setErrorCallback(ErrorCallback callback)
+void beamedge::client::RecordingWriter::setErrorCallback(ErrorCallback callback)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->errorCallback_ = std::move(callback);
 }
 
-bool vuprs::client::RecordingWriter::start(const QString &path, const QJsonObject &metadata,
+bool beamedge::client::RecordingWriter::start(const QString &path, const QJsonObject &metadata,
                                            int queueFrames, int bitsPerSample)
 {
     const int bits = bitsPerSample == 32 ? 32 : 16;
@@ -45,8 +45,8 @@ bool vuprs::client::RecordingWriter::start(const QString &path, const QJsonObjec
         this->thread_.join();
 
     QString finalPath = path;
-    if (!finalPath.endsWith(QStringLiteral(".vbf"), Qt::CaseInsensitive))
-        finalPath += QStringLiteral(".vbf");
+    if (!finalPath.endsWith(QStringLiteral(".ebf"), Qt::CaseInsensitive))
+        finalPath += QStringLiteral(".ebf");
     const QFileInfo info(finalPath);
     if (!QDir().mkpath(info.absolutePath()))
     {
@@ -96,7 +96,7 @@ bool vuprs::client::RecordingWriter::start(const QString &path, const QJsonObjec
     return true;
 }
 
-void vuprs::client::RecordingWriter::enqueue(const BeamFrame &frame)
+void beamedge::client::RecordingWriter::enqueue(const BeamFrame &frame)
 {
     // Dedicated recording queue: never drop frames once recording started.
     std::lock_guard<std::mutex> lock(this->mutex_);
@@ -106,7 +106,7 @@ void vuprs::client::RecordingWriter::enqueue(const BeamFrame &frame)
     this->condition_.notify_one();
 }
 
-void vuprs::client::RecordingWriter::requestStop()
+void beamedge::client::RecordingWriter::requestStop()
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     if (!this->running_.load() && !this->active_.load())
@@ -119,7 +119,7 @@ void vuprs::client::RecordingWriter::requestStop()
     this->condition_.notify_all();
 }
 
-void vuprs::client::RecordingWriter::wait()
+void beamedge::client::RecordingWriter::wait()
 {
     if (this->thread_.joinable())
         this->thread_.join();
@@ -128,56 +128,56 @@ void vuprs::client::RecordingWriter::wait()
     this->accepting_.store(false);
 }
 
-void vuprs::client::RecordingWriter::stop()
+void beamedge::client::RecordingWriter::stop()
 {
     this->requestStop();
     this->wait();
 }
 
-bool vuprs::client::RecordingWriter::isActive() const
+bool beamedge::client::RecordingWriter::isActive() const
 {
     return this->active_.load();
 }
 
-bool vuprs::client::RecordingWriter::isRunning() const
+bool beamedge::client::RecordingWriter::isRunning() const
 {
     return this->running_.load();
 }
 
-QString vuprs::client::RecordingWriter::lastError() const
+QString beamedge::client::RecordingWriter::lastError() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->lastError_;
 }
 
-quint64 vuprs::client::RecordingWriter::framesWritten() const
+quint64 beamedge::client::RecordingWriter::framesWritten() const
 {
     return this->framesWritten_.load();
 }
 
-quint64 vuprs::client::RecordingWriter::payloadBytes() const
+quint64 beamedge::client::RecordingWriter::payloadBytes() const
 {
     return this->payloadBytes_.load();
 }
 
-quint64 vuprs::client::RecordingWriter::droppedFrames() const
+quint64 beamedge::client::RecordingWriter::droppedFrames() const
 {
     return this->droppedFrames_.load();
 }
 
-qint64 vuprs::client::RecordingWriter::startedMs() const
+qint64 beamedge::client::RecordingWriter::startedMs() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->startedMs_;
 }
 
-quint64 vuprs::client::RecordingWriter::finalizeFrames() const
+quint64 beamedge::client::RecordingWriter::finalizeFrames() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->finalizeFrames_;
 }
 
-void vuprs::client::RecordingWriter::setError(const QString &error)
+void beamedge::client::RecordingWriter::setError(const QString &error)
 {
     ErrorCallback callback;
     {
@@ -190,7 +190,7 @@ void vuprs::client::RecordingWriter::setError(const QString &error)
         callback(error);
 }
 
-void vuprs::client::RecordingWriter::loop(const QString &partPath, const QString &finalPath,
+void beamedge::client::RecordingWriter::loop(const QString &partPath, const QString &finalPath,
                                           QJsonObject metadata, int bitsPerSample)
 {
     const int bits = bitsPerSample == 32 ? 32 : 16;
@@ -207,7 +207,7 @@ void vuprs::client::RecordingWriter::loop(const QString &partPath, const QString
     bool has_samples = false;
     if (ok)
     {
-        const QByteArray header = makeVbfFileHeader(metadata, bits);
+        const QByteArray header = makeEbfFileHeader(metadata, bits);
         if (!file.write(header))
         {
             this->setError(QStringLiteral("写入录制文件头失败"));
@@ -234,8 +234,8 @@ void vuprs::client::RecordingWriter::loop(const QString &partPath, const QString
         if (!has_frame)
             continue;
 
-        VbfRecordInfo record_info;
-        const QByteArray record = makeVbfRecord(frame, bits, &record_info);
+        EbfRecordInfo record_info;
+        const QByteArray record = makeEbfRecord(frame, bits, &record_info);
         if (!file.write(record))
         {
             this->setError(QStringLiteral("写入录制帧失败"));
@@ -279,7 +279,7 @@ void vuprs::client::RecordingWriter::loop(const QString &partPath, const QString
             (bits == 16 && global_max_abs > 0)
                 ? static_cast<float>(static_cast<double>(global_max_abs) / 32767.0)
                 : 0.0f;
-        const QByteArray footer = makeVbfFooter(frames, bytes, lastTimestampNs,
+        const QByteArray footer = makeEbfFooter(frames, bytes, lastTimestampNs,
                                                 global_min, global_max, global_scale);
         if (!file.write(footer))
         {

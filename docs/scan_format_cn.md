@@ -1,24 +1,24 @@
-# VUPRS 扫描录制文件 `.vscn`
+# BeamEdge 扫描录制文件 `.escn`
 
 空间扫描**功率数据**的自描述二进制录制文件. 所有整数均为 little-endian. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md).
 
 ## 文件命名
 
 - 客户端每次启动生成一个任务 ID: Unix 秒时间戳的后 4 位十进制数字, 不足 4 位时补零, 例如 `task0427`.
-- 扫描录制文件写入配置的录制目录, 文件名为 `task<任务ID>_scan<序号>.vscn`, 序号从 1 开始.
+- 扫描录制文件写入配置的录制目录, 文件名为 `task<任务ID>_scan<序号>.escn`, 序号从 1 开始.
 - 开始录制前扫描同一任务 ID 的已有文件 (含 `.part`), 使用最大序号加 1, 避免覆盖.
 
 ## 文件头
 
 ```text
-"VUPRSSC1"                 8 bytes
+"BEAMSC01"                 8 bytes
 uint16 version = 1
 uint16 flags = 0
 uint32 header_json_bytes
 header_json                UTF-8 JSON
 ```
 
-`header_json` 通常包含 `format: "VUPRS-SCAN"`, `sample_format: "int32_millidb"`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg` 和 `scan_algorithm`.
+`header_json` 通常包含 `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg` 和 `scan_algorithm`.
 
 ## 扫描记录 (可重复)
 
@@ -53,7 +53,7 @@ uint64 payload_bytes
 uint64 end_timestamp_ns
 ```
 
-正常停止时先写 `.vscn.part`, 完成后重命名为 `.vscn`. 异常退出时 `.part` 仍可按完整记录回放.
+正常停止时先写 `.escn.part`, 完成后重命名为 `.escn`. 异常退出时 `.part` 仍可按完整记录回放.
 
 ## CSV 导出
 
@@ -63,11 +63,11 @@ uint64 end_timestamp_ns
 alt,az,power_db
 ```
 
-`alt`/`az` 单位为度, `power_db` 为服务端功率值 (`10*log10(功率)`). 线性模式只影响显示; `.vscn` 和 CSV 始终保存 dB 功率.
+`alt`/`az` 单位为度, `power_db` 为服务端功率值 (`10*log10(功率)`). 线性模式只影响显示; `.escn` 和 CSV 始终保存 dB 功率.
 
 ## 回放
 
-- 使用 `空间扫描` 分组中的 `回放...`, 或命令行 `--scan-playback file.vscn`.
+- 使用 `空间扫描` 分组中的 `回放...`, 或命令行 `--scan-playback file.escn`.
 - 扫描回放条显示文件名, 播放/暂停, 帧序号, 相对时间和帧滑块.
 - 扫描回放期间实时扫描仍会接收和录制, 但不会覆盖当前回放画面.
 - 可随时在 `功率 (dB)` 和 `线性 (a.u.)` 显示模式之间切换.

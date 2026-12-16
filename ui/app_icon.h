@@ -1,11 +1,11 @@
-#ifndef VUPRS_CLIENT_APP_ICON_H
-#define VUPRS_CLIENT_APP_ICON_H
+#ifndef BEAMEDGE_CLIENT_APP_ICON_H
+#define BEAMEDGE_CLIENT_APP_ICON_H
 
 #include <QColor>
 #include <QIcon>
 #include <QString>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

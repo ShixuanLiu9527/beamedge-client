@@ -1,12 +1,12 @@
-#ifndef VUPRS_CLIENT_SCAN_FORMAT_H
-#define VUPRS_CLIENT_SCAN_FORMAT_H
+#ifndef BEAMEDGE_CLIENT_SCAN_FORMAT_H
+#define BEAMEDGE_CLIENT_SCAN_FORMAT_H
 
 #include <QByteArray>
 #include <QJsonObject>
 #include <QtGlobal>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

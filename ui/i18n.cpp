@@ -27,7 +27,7 @@ namespace
     QHash<QString, QString> gEnglish;
     QHash<QString, QString> gChinese;
     bool gEnglishLoaded = false;
-    vuprs::client::I18n::LanguageChangedCallback gChangedCallback;
+    beamedge::client::I18n::LanguageChangedCallback gChangedCallback;
 
     void loadEnglish()
     {
@@ -184,7 +184,7 @@ namespace
     }
 }
 
-void vuprs::client::I18n::initialize(const QString &languageOverride)
+void beamedge::client::I18n::initialize(const QString &languageOverride)
 {
     QString language = languageOverride.trimmed().toLower();
     if (language != QStringLiteral("zh") && language != QStringLiteral("en"))
@@ -194,28 +194,28 @@ void vuprs::client::I18n::initialize(const QString &languageOverride)
         loadEnglish();
 }
 
-bool vuprs::client::I18n::english()
+bool beamedge::client::I18n::english()
 {
     return gLanguage == QStringLiteral("en");
 }
 
-QString vuprs::client::I18n::language()
+QString beamedge::client::I18n::language()
 {
     return gLanguage;
 }
 
-void vuprs::client::I18n::saveLanguage(const QString &language)
+void beamedge::client::I18n::saveLanguage(const QString &language)
 {
     const QString normalized = language == QStringLiteral("en") ? QStringLiteral("en") : QStringLiteral("zh");
     QSettings().setValue(QStringLiteral("ui/language"), normalized);
 }
 
-void vuprs::client::I18n::setLanguageChangedCallback(LanguageChangedCallback callback)
+void beamedge::client::I18n::setLanguageChangedCallback(LanguageChangedCallback callback)
 {
     gChangedCallback = std::move(callback);
 }
 
-void vuprs::client::I18n::setLanguage(const QString &language)
+void beamedge::client::I18n::setLanguage(const QString &language)
 {
     const QString normalized = language == QStringLiteral("en") ? QStringLiteral("en") : QStringLiteral("zh");
     const bool changed = normalized != gLanguage;
@@ -231,7 +231,7 @@ void vuprs::client::I18n::setLanguage(const QString &language)
         gChangedCallback();
 }
 
-QString vuprs::client::I18n::text(const char *source)
+QString beamedge::client::I18n::text(const char *source)
 {
     const QString chinese = QString::fromUtf8(source);
     if (gLanguage != QStringLiteral("en"))
@@ -240,7 +240,7 @@ QString vuprs::client::I18n::text(const char *source)
     return gEnglish.value(chinese, chinese);
 }
 
-QString vuprs::client::I18n::text(const QString &source)
+QString beamedge::client::I18n::text(const QString &source)
 {
     if (gLanguage != QStringLiteral("en"))
         return source;
@@ -248,14 +248,14 @@ QString vuprs::client::I18n::text(const QString &source)
     return gEnglish.value(source, source);
 }
 
-QString vuprs::client::I18n::englishText(const char *source)
+QString beamedge::client::I18n::englishText(const char *source)
 {
     loadEnglish();
     const QString chinese = QString::fromUtf8(source);
     return gEnglish.value(chinese, chinese);
 }
 
-QString vuprs::client::I18n::englishText(const QString &source)
+QString beamedge::client::I18n::englishText(const QString &source)
 {
     loadEnglish();
     return gEnglish.value(source, source);

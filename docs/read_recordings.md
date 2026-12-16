@@ -1,20 +1,20 @@
-# Reading `.vbf` and `.vscn` Recordings
+# Reading `.ebf` and `.escn` Recordings
 
 [← Back to home](../README.md)
 
 <b>English</b> &nbsp;|&nbsp; <a href="./read_recordings_cn.md">简体中文</a>
 
-The functions below read recordings outside the client. The Python functions return a **list**; the MATLAB functions return a **matrix** (plus optional metadata outputs). The binary layouts are defined in [vbf_format.md](vbf_format.md) and [scan_format.md](scan_format.md).
+The functions below read recordings outside the client. The Python functions return a **list**; the MATLAB functions return a **matrix** (plus optional metadata outputs). The binary layouts are defined in [ebf_format.md](ebf_format.md) and [scan_format.md](scan_format.md).
 
-- `.vbf` stores BF waveforms. Each record may be 16-bit symmetric-quantized (default) or 32-bit Q16.16.
-- `.vscn` stores spatial-scan power in int32 milli-dB; the grid position is reconstructed from `points_half` and `alt_min_deg`.
+- `.ebf` stores BF waveforms. Each record may be 16-bit symmetric-quantized (default) or 32-bit Q16.16.
+- `.escn` stores spatial-scan power in int32 milli-dB; the grid position is reconstructed from `points_half` and `alt_min_deg`.
 
-## 1. `.vbf` BF waveform
+## 1. `.ebf` BF waveform
 
 ### 1.1 Python (returns a list)
 
 ```python
-frames = read_vbf("task0427_id1.vbf")
+frames = read_ebf("task0427_id1.ebf")
 print(len(frames), frames[0]["samples"][:8])
 ```
 
@@ -28,8 +28,8 @@ def _round_half_away(value):
     return math.floor(value + 0.5) if value >= 0.0 else math.ceil(value - 0.5)
 
 
-def read_vbf(filename):
-    """Read a .vbf file and return a list of BF frames.
+def read_ebf(filename):
+    """Read a .ebf file and return a list of BF frames.
 
     Each frame is a dict:
         sequence, timestamp_ns, sample_rate_hz, arrival_ms,
@@ -40,11 +40,11 @@ def read_vbf(filename):
     frames = []
     with open(filename, "rb") as f:
         prefix = f.read(16)
-        if len(prefix) != 16 or prefix[:8] != b"VUPRSBF1":
-            raise ValueError("not a VUPRS .vbf file")
+        if len(prefix) != 16 or prefix[:8] != b"BEAMBF01":
+            raise ValueError("not a BeamEdge .ebf file")
         version, _flags, json_size = struct.unpack_from("<HHI", prefix, 8)
         if version != 1:
-            raise ValueError("unsupported .vbf version: %d" % version)
+            raise ValueError("unsupported .ebf version: %d" % version)
         header = json.loads(f.read(json_size).decode("utf-8"))
 
         bits = int(header.get(
@@ -104,13 +104,13 @@ def read_vbf(filename):
 ### 1.2 MATLAB (returns a matrix)
 
 ```matlab
-samples = read_vbf('task0427_id1.vbf');
+samples = read_ebf('task0427_id1.ebf');
 size(samples)
 ```
 
 ```matlab
-function [samples, meta, header] = read_vbf(filename)
-% READ_VBF Read a VUPRS .vbf recording.
+function [samples, meta, header] = read_ebf(filename)
+% READ_EBF Read a BeamEdge .ebf recording.
 % samples: N x maxSampleCount matrix of real Q16.16 values, NaN padded.
 % meta:    1 x N struct array with record metadata.
 % header:  decoded file header JSON.
@@ -121,15 +121,15 @@ end
 cleanup = onCleanup(@() fclose(fid));
 
 magic = fread(fid, 8, 'uint8=>char')';
-if ~strcmp(magic, 'VUPRSBF1')
-    error('not a VUPRS .vbf file');
+if ~strcmp(magic, 'BEAMBF01')
+    error('not a BeamEdge .ebf file');
 end
 version = fread(fid, 1, 'uint16', 0, 'ieee-le');
 flags = fread(fid, 1, 'uint16', 0, 'ieee-le');
 json_size = fread(fid, 1, 'uint32', 0, 'ieee-le');
 header = jsondecode(fread(fid, json_size, 'uint8=>char')');
 if version ~= 1
-    error('unsupported .vbf version: %d', version);
+    error('unsupported .ebf version: %d', version);
 end
 
 if isfield(header, 'bits_per_sample')
@@ -206,12 +206,12 @@ end
 end
 ```
 
-## 2. `.vscn` scan power
+## 2. `.escn` scan power
 
 ### 2.1 Python (returns a list)
 
 ```python
-frames = read_vscn("task0427_scan1.vscn")
+frames = read_escn("task0427_scan1.escn")
 print(len(frames), frames[0]["alt"][:8], frames[0]["power_db"][:8])
 ```
 
@@ -241,8 +241,8 @@ def fibonacci_grid(points_half, alt_min_deg):
     return alt, az
 
 
-def read_vscn(filename):
-    """Read a .vscn file and return a list of scan frames.
+def read_escn(filename):
+    """Read a .escn file and return a list of scan frames.
 
     Each frame is a dict:
         sequence, timestamp_ns, arrival_ms, points_half,
@@ -252,11 +252,11 @@ def read_vscn(filename):
     frames = []
     with open(filename, "rb") as f:
         prefix = f.read(16)
-        if len(prefix) != 16 or prefix[:8] != b"VUPRSSC1":
-            raise ValueError("not a VUPRS .vscn file")
+        if len(prefix) != 16 or prefix[:8] != b"BEAMSC01":
+            raise ValueError("not a BeamEdge .escn file")
         version, _flags, json_size = struct.unpack_from("<HHI", prefix, 8)
         if version != 1:
-            raise ValueError("unsupported .vscn version: %d" % version)
+            raise ValueError("unsupported .escn version: %d" % version)
         json.loads(f.read(json_size).decode("utf-8"))  # file metadata
 
         while True:
@@ -309,13 +309,13 @@ def read_vscn(filename):
 ### 2.2 MATLAB (returns a matrix)
 
 ```matlab
-power_db = read_vscn('task0427_scan1.vscn');
+power_db = read_escn('task0427_scan1.escn');
 size(power_db)
 ```
 
 ```matlab
-function [power_db, meta, header] = read_vscn(filename)
-% READ_VSCN Read a VUPRS .vscn scan recording.
+function [power_db, meta, header] = read_escn(filename)
+% READ_ESCN Read a BeamEdge .escn scan recording.
 % power_db: N x maxDataPoints matrix in dB, NaN padded.
 % meta:     1 x N struct array with frame metadata, including alt/az.
 % header:   decoded file header JSON.
@@ -326,15 +326,15 @@ end
 cleanup = onCleanup(@() fclose(fid));
 
 magic = fread(fid, 8, 'uint8=>char')';
-if ~strcmp(magic, 'VUPRSSC1')
-    error('not a VUPRS .vscn file');
+if ~strcmp(magic, 'BEAMSC01')
+    error('not a BeamEdge .escn file');
 end
 version = fread(fid, 1, 'uint16', 0, 'ieee-le');
 flags = fread(fid, 1, 'uint16', 0, 'ieee-le');
 json_size = fread(fid, 1, 'uint32', 0, 'ieee-le');
 header = jsondecode(fread(fid, json_size, 'uint8=>char')');
 if version ~= 1
-    error('unsupported .vscn version: %d', version);
+    error('unsupported .escn version: %d', version);
 end
 
 power_cell = {};

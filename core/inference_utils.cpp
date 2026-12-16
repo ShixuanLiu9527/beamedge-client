@@ -7,7 +7,7 @@ namespace
     constexpr double kQ31Scale = 2147483648.0;
 }
 
-int vuprs::client::inferenceArgMax(const QVector<qint32> &values)
+int beamedge::client::inferenceArgMax(const QVector<qint32> &values)
 {
     if (values.isEmpty())
         return -1;
@@ -20,7 +20,7 @@ int vuprs::client::inferenceArgMax(const QVector<qint32> &values)
     return best;
 }
 
-QVector<double> vuprs::client::normalizeInferencePercent(const QVector<qint32> &values)
+QVector<double> beamedge::client::normalizeInferencePercent(const QVector<qint32> &values)
 {
     QVector<double> percentages;
     if (values.isEmpty())
@@ -48,7 +48,7 @@ QVector<double> vuprs::client::normalizeInferencePercent(const QVector<qint32> &
     return percentages;
 }
 
-double vuprs::client::inferenceQ31ToDouble(qint32 value)
+double beamedge::client::inferenceQ31ToDouble(qint32 value)
 {
     return static_cast<double>(value) / kQ31Scale;
 }

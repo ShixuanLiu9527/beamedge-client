@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_MAIN_WINDOW_H
-#define VUPRS_CLIENT_MAIN_WINDOW_H
+#ifndef BEAMEDGE_CLIENT_MAIN_WINDOW_H
+#define BEAMEDGE_CLIENT_MAIN_WINDOW_H
 
 #include <memory>
 #include <QJsonObject>
@@ -30,7 +30,7 @@ class QTabWidget;
 class QThread;
 class QTimer;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -98,6 +98,7 @@ namespace vuprs
             void onExportStftCsv();
             void onExportStftPng();
             void onCheckForUpdates();
+            void onOpenServerManagement();
             void onShowAbout();
             void onOpenSettings();
             void onPlaybackToggle();

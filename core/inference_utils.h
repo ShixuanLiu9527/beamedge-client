@@ -1,10 +1,10 @@
-#ifndef VUPRS_CLIENT_INFERENCE_UTILS_H
-#define VUPRS_CLIENT_INFERENCE_UTILS_H
+#ifndef BEAMEDGE_CLIENT_INFERENCE_UTILS_H
+#define BEAMEDGE_CLIENT_INFERENCE_UTILS_H
 
 #include <QtGlobal>
 #include <QVector>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

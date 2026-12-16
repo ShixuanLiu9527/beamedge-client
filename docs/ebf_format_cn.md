@@ -1,10 +1,10 @@
-# VUPRS BF 录制文件 `.vbf` 格式
+# BeamEdge BF 录制文件 `.ebf` 格式
 
 [← 返回项目主页](./README_cn.md)
 
-<a href="./vbf_format.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
+<a href="./ebf_format.md">English</a> &nbsp;|&nbsp; <b>简体中文</b>
 
-本文逐字节说明 `.vbf` 文件的结构, 数据类型, 字段含义和读取规则. 客户端实现位于 `record/vbf_format.h`, `record/vbf_format.cpp`, `record/vbf_reader.h`, `record/vbf_reader.cpp` 和 `record/vbf_csv.cpp`. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md). 使用说明见 [usage_cn.md](usage_cn.md).
+本文逐字节说明 `.ebf` 文件的结构, 数据类型, 字段含义和读取规则. 客户端实现位于 `record/ebf_format.h`, `record/ebf_format.cpp`, `record/ebf_reader.h`, `record/ebf_reader.cpp` 和 `record/ebf_csv.cpp`. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md). 使用说明见 [usage_cn.md](usage_cn.md).
 
 ## 1. 约定
 
@@ -52,7 +52,7 @@
 - `N` 是文件头 JSON 的字节数.
 - `Ck` 是第 `k` 条 BF 记录的采样数; `Bk` 在 16 bit 录制时为 2, 32 bit 录制时为 4.
 - BF 记录可以出现 0 次或多次.
-- Footer 在正常停止时写入. 异常退出或强制结束的 `.vbf.part` 可能没有 Footer, 但前面完整的 BF 记录仍然有效.
+- Footer 在正常停止时写入. 异常退出或强制结束的 `.ebf.part` 可能没有 Footer, 但前面完整的 BF 记录仍然有效.
 
 ## 3. 文件头
 
@@ -60,7 +60,7 @@
 
 | 偏移 | 大小 | 类型 | 字段 | 值或含义 |
 | ---: | ---: | :--- | :--- | :--- |
-| 0 | 8 | `char[8]` | `magic` | ASCII `VUPRSBF1`, 即字节 `56 55 50 52 53 42 46 31` |
+| 0 | 8 | `char[8]` | `magic` | ASCII `BEAMBF01`, 即字节 `42 45 41 4D 42 46 30 31` |
 | 8 | 2 | `uint16` | `version` | 文件格式版本, 当前固定为 `1` |
 | 10 | 2 | `uint16` | `flags` | 保留, 当前为 `0`, 读取方忽略 |
 | 12 | 4 | `uint32` | `header_json_bytes` | 后续 JSON 的字节数 `N` |
@@ -87,7 +87,7 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 
 | 键 | JSON 类型 | 写入值或含义 |
 | :--- | :--- | :--- |
-| `format` | string | 固定为 `VUPRS-BF` |
+| `format` | string | 固定为 `BeamEdge-BF` |
 | `version` | number | 格式版本, 当前为 `1` |
 | `sample_format` | string | 16 bit 录制(默认)为 `int16_symmetric`, 32 bit 录制为 `int32_q16.16` |
 | `bits_per_sample` | number | `16` 或 `32`, 决定记录 payload 的元素宽度 |
@@ -119,7 +119,7 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 
 ```json
 {
-  "format": "VUPRS-BF",
+  "format": "BeamEdge-BF",
   "version": 1,
   "sample_format": "int16_symmetric",
   "bits_per_sample": 16,
@@ -188,7 +188,7 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 
 - `sample_count` 可以为 0. 此时 `payload_bytes` 必须为 0, 记录总长仍为 64 字节. 回放时会跳过空帧.
 - `inference_identity` 为有符号 32 位整数. 推理无效时约定为 `-1`, 但判断是否有效应以 `flags` 的 bit 0 为准.
-- 新版服务端协议把推理结果移出 BF_DATA, 改由 `INFERENCE_DATA` 独立推送, 且不写入 `.vbf`. 因此客户端新录制的实时帧通常为 `flags=0`, `inference_identity=-1`; 这两个字段仅为 `.vbf` 格式兼容保留, 旧录制文件仍按原规则读取.
+- 推理结果由 `INFERENCE_DATA` 独立推送, 不写入 `.ebf`. 客户端实时帧写 `flags=0`, `inference_identity=-1`; 这两个字段为格式兼容保留, 包含这些字段的文件仍按上述规则读取.
 - `payload_bytes` 是采样数据字节数, 不包含记录头. 读取方必须校验 `payload_bytes == sample_count * (bits_per_sample / 8)`.
 - `min_sample`, `max_sample` 和 `scale` 描述该记录原始 int32 Q16.16 值的统计信息; 32 bit 记录的 `scale` 为 `0`.
 - `sequence` 由服务端为每个 BF 帧递增. 录制队列丢帧或网络丢帧会造成缺口, 可用于检测丢帧.
@@ -305,28 +305,28 @@ offset 44: 00 00 00 00               reserved
 ## 7. 录制过程和文件命名
 
 - 客户端每次启动生成任务 ID: Unix 秒时间戳对 10000 取余, 左侧补零到 4 位. 例如秒数 `...0427` 对应任务 ID `0427`.
-- 文件名格式: `task<task_id>_id<index>.vbf`, 例如 `task0427_id1.vbf`.
+- 文件名格式: `task<task_id>_id<index>.ebf`, 例如 `task0427_id1.ebf`.
 - `index` 从 1 开始. 开始录制前, 客户端扫描录制目录中前缀为 `task<task_id>_id` 的文件, 包括 `.part` 文件, 取最大序号加 1. 这样重启客户端或任务 ID 重复时不会覆盖旧文件.
-- 如果目标 `.vbf` 已存在, 录制启动失败.
+- 如果目标 `.ebf` 已存在, 录制启动失败.
 - 写入过程:
-  1. 创建 `<最终文件名>.vbf.part`, 以截断方式打开.
+  1. 创建 `<最终文件名>.ebf.part`, 以截断方式打开.
   2. 写入文件头和 JSON.
   3. 每收到一帧 BF 数据, 写入一条 BF 记录.
   4. 正常停止时写入 Footer, flush 并关闭文件.
-  5. 把 `.vbf.part` 重命名为 `.vbf`.
-- 异常退出或写入失败时保留 `.vbf.part`. 该文件没有 Footer, 但已写入的完整 BF 记录仍然有效.
+  5. 把 `.ebf.part` 重命名为 `.ebf`.
+- 异常退出或写入失败时保留 `.ebf.part`. 该文件没有 Footer, 但已写入的完整 BF 记录仍然有效.
 - 录制线程队列满时丢弃最旧的帧并计数. 这会造成 `sequence` 缺口, 但文件结构不受影响.
-- 只录制 BF 数据. 空间扫描数据不写入 `.vbf`.
-- 不要在录制仍在进行时把 `.vbf.part` 当作稳定文件读取. 停止录制或程序异常退出后再读取.
+- 只录制 BF 数据. 空间扫描数据不写入 `.ebf`.
+- 不要在录制仍在进行时把 `.ebf.part` 当作稳定文件读取. 停止录制或程序异常退出后再读取.
 
 ## 8. 读取规则
 
-以下规则描述当前客户端 `VbfReader` 的行为, 也是外部读取程序应遵循的兼容规则.
+以下规则描述当前客户端 `EbfReader` 的行为, 也是外部读取程序应遵循的兼容规则.
 
 ### 8.1 文件头校验
 
 1. 读取 16 字节. 不足 16 字节时文件无效.
-2. 检查 `magic` 是否等于 `VUPRSBF1`.
+2. 检查 `magic` 是否等于 `BEAMBF01`.
 3. 检查 `version` 是否为 1, 其他版本不支持.
 4. 读取 `header_json_bytes`. 值为 0 或超过 4 MiB 时文件无效.
 5. 读取正好 `N` 字节 JSON. 不足时文件无效.
@@ -352,14 +352,14 @@ offset 44: 00 00 00 00               reserved
 
 ### 8.3 不完整文件
 
-- `.vbf.part` 或崩溃后留下的文件通常没有 Footer.
+- `.ebf.part` 或崩溃后留下的文件通常没有 Footer.
 - 末尾不完整的记录会被丢弃. 之前完整的记录仍然有效.
 - 读取方应把 "文件末尾不完整" 和 "缺少 Footer" 作为提示信息, 而不是致命错误.
 - 如果记录头完整但声称的长度超出文件剩余长度, 也按不完整处理.
 
 ### 8.4 回放处理
 
-客户端回放 `.vbf` 时:
+客户端回放 `.ebf` 时:
 
 - 只接受 BF 记录, 不显示扫描数据.
 - 采样率取第一条 BF 记录的 `sample_rate_millihz`. 如果该值为 0, 使用文件头 JSON 中的 `sample_rate_millihz`. 两者都无法确定时回放失败.
@@ -372,7 +372,7 @@ offset 44: 00 00 00 00               reserved
 
 ### 8.5 CSV 导出
 
-- 导出整个 `.vbf` 文件, 不是当前回放时间段.
+- 导出整个 `.ebf` 文件, 不是当前回放时间段.
 - 只导出完整的 BF 记录.
 - 输出 UTF-8 CSV, 开头为 4 行 `#` 注释, 随后每个采样一行.
 - 列定义和单位见 [usage_cn.md](usage_cn.md) 第 9.4 节.
@@ -381,7 +381,7 @@ offset 44: 00 00 00 00               reserved
 
 ```c
 read_exact(16, header);
-require(memcmp(header, "VUPRSBF1", 8) == 0);
+require(memcmp(header, "BEAMBF01", 8) == 0);
 require(le_u16(header + 8) == 1);
 uint32_t n = le_u32(header + 12);
 require(n > 0 && n <= 4 * 1024 * 1024);

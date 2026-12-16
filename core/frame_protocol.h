@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_FRAME_PROTOCOL_H
-#define VUPRS_CLIENT_FRAME_PROTOCOL_H
+#ifndef BEAMEDGE_CLIENT_FRAME_PROTOCOL_H
+#define BEAMEDGE_CLIENT_FRAME_PROTOCOL_H
 
 #include <functional>
 #include <QtGlobal>
@@ -8,7 +8,7 @@
 #include <QString>
 #include "core/beam_frame.h"
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {
@@ -23,7 +23,14 @@ namespace vuprs
             ControlResponse = 0x0002,
             BfData = 0x0003,
             ScanData = 0x0004,
-            InferenceData = 0x0005
+            InferenceData = 0x0005,
+            ModelData = 0x0006,
+            UpdateHello = 0x0010,
+            UpdateReady = 0x0011,
+            UpdateChunk = 0x0012,
+            UpdateAck = 0x0013,
+            UpdateFinish = 0x0014,
+            UpdateResult = 0x0015
         };
 
         struct FrameHeader
@@ -64,6 +71,14 @@ namespace vuprs
         };
 
         QString messageTypeName(MessageType type);
+        QByteArray encodeFrame(MessageType type,
+                               quint32 requestId,
+                               quint64 sequence,
+                               const QByteArray &payload);
+        QByteArray encodeJsonFrame(MessageType type,
+                                   quint32 requestId,
+                                   const QJsonObject &payload,
+                                   quint64 sequence = 0);
         QByteArray encodeControlRequest(quint32 requestId,
                                         const QString &cmd,
                                         const QJsonObject &params = QJsonObject());

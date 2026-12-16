@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build script for the VUPRS client.
+# Build script for the BeamEdge client.
 # Run from Git Bash or MSYS2 Bash on Windows: ./build.sh
 set -euo pipefail
 
@@ -106,5 +106,5 @@ if [[ $RUN_TESTS -eq 1 ]]; then
     ctest --test-dir "$BUILD_DIR_CMAKE" --output-on-failure
 fi
 
-printf '\nBuild complete: %s/vuprs_client.exe\n' "$BUILD_DIR"
+printf '\nBuild complete: %s/beamedge_client.exe\n' "$BUILD_DIR"
 printf 'Before launching directly, add Qt bin to PATH or run windeployqt.\n'

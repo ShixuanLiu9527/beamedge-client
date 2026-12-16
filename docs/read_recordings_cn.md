@@ -1,20 +1,20 @@
-# 读取 `.vbf` 与 `.vscn` 录制文件
+# 读取 `.ebf` 与 `.escn` 录制文件
 
 [← 返回首页](./README_cn.md)
 
 <b>简体中文</b> &nbsp;|&nbsp; <a href="./read_recordings.md">English</a>
 
-下面的函数用于在客户端之外读取录制文件. Python 函数返回 **list**; MATLAB 函数返回 **矩阵**(并可选返回元数据). 二进制格式见 [vbf_format_cn.md](vbf_format_cn.md) 和 [scan_format_cn.md](scan_format_cn.md).
+下面的函数用于在客户端之外读取录制文件. Python 函数返回 **list**; MATLAB 函数返回 **矩阵**(并可选返回元数据). 二进制格式见 [ebf_format_cn.md](ebf_format_cn.md) 和 [scan_format_cn.md](scan_format_cn.md).
 
-- `.vbf` 保存 BF 波形. 每条记录可以是 16 bit 对称量化(默认)或 32 bit Q16.16.
-- `.vscn` 保存空间扫描功率, 数值为 int32 毫 dB; 网格位置由 `points_half` 和 `alt_min_deg` 重建.
+- `.ebf` 保存 BF 波形. 每条记录可以是 16 bit 对称量化(默认)或 32 bit Q16.16.
+- `.escn` 保存空间扫描功率, 数值为 int32 毫 dB; 网格位置由 `points_half` 和 `alt_min_deg` 重建.
 
-## 1. `.vbf` BF 波形
+## 1. `.ebf` BF 波形
 
 ### 1.1 Python(返回 list)
 
 ```python
-frames = read_vbf("task0427_id1.vbf")
+frames = read_ebf("task0427_id1.ebf")
 print(len(frames), frames[0]["samples"][:8])
 ```
 
@@ -28,8 +28,8 @@ def _round_half_away(value):
     return math.floor(value + 0.5) if value >= 0.0 else math.ceil(value - 0.5)
 
 
-def read_vbf(filename):
-    """读取 .vbf, 返回 BF 帧列表.
+def read_ebf(filename):
+    """读取 .ebf, 返回 BF 帧列表.
 
     每一帧是一个 dict:
         sequence, timestamp_ns, sample_rate_hz, arrival_ms,
@@ -40,11 +40,11 @@ def read_vbf(filename):
     frames = []
     with open(filename, "rb") as f:
         prefix = f.read(16)
-        if len(prefix) != 16 or prefix[:8] != b"VUPRSBF1":
-            raise ValueError("不是 VUPRS .vbf 文件")
+        if len(prefix) != 16 or prefix[:8] != b"BEAMBF01":
+            raise ValueError("不是 BeamEdge .ebf 文件")
         version, _flags, json_size = struct.unpack_from("<HHI", prefix, 8)
         if version != 1:
-            raise ValueError("不支持的 .vbf 版本: %d" % version)
+            raise ValueError("不支持的 .ebf 版本: %d" % version)
         header = json.loads(f.read(json_size).decode("utf-8"))
 
         bits = int(header.get(
@@ -104,13 +104,13 @@ def read_vbf(filename):
 ### 1.2 MATLAB(返回矩阵)
 
 ```matlab
-samples = read_vbf('task0427_id1.vbf');
+samples = read_ebf('task0427_id1.ebf');
 size(samples)
 ```
 
 ```matlab
-function [samples, meta, header] = read_vbf(filename)
-% READ_VBF 读取 VUPRS .vbf 录制文件.
+function [samples, meta, header] = read_ebf(filename)
+% READ_EBF 读取 BeamEdge .ebf 录制文件.
 % samples: N x maxSampleCount 矩阵, 存放 Q16.16 实数值, 不足处用 NaN 填充.
 % meta:    1 x N struct 数组, 保存每帧元数据.
 % header:  解析后的文件头 JSON.
@@ -121,15 +121,15 @@ end
 cleanup = onCleanup(@() fclose(fid));
 
 magic = fread(fid, 8, 'uint8=>char')';
-if ~strcmp(magic, 'VUPRSBF1')
-    error('不是 VUPRS .vbf 文件');
+if ~strcmp(magic, 'BEAMBF01')
+    error('不是 BeamEdge .ebf 文件');
 end
 version = fread(fid, 1, 'uint16', 0, 'ieee-le');
 flags = fread(fid, 1, 'uint16', 0, 'ieee-le');
 json_size = fread(fid, 1, 'uint32', 0, 'ieee-le');
 header = jsondecode(fread(fid, json_size, 'uint8=>char')');
 if version ~= 1
-    error('不支持的 .vbf 版本: %d', version);
+    error('不支持的 .ebf 版本: %d', version);
 end
 
 if isfield(header, 'bits_per_sample')
@@ -206,12 +206,12 @@ end
 end
 ```
 
-## 2. `.vscn` 扫描功率
+## 2. `.escn` 扫描功率
 
 ### 2.1 Python(返回 list)
 
 ```python
-frames = read_vscn("task0427_scan1.vscn")
+frames = read_escn("task0427_scan1.escn")
 print(len(frames), frames[0]["alt"][:8], frames[0]["power_db"][:8])
 ```
 
@@ -241,8 +241,8 @@ def fibonacci_grid(points_half, alt_min_deg):
     return alt, az
 
 
-def read_vscn(filename):
-    """读取 .vscn, 返回扫描帧列表.
+def read_escn(filename):
+    """读取 .escn, 返回扫描帧列表.
 
     每一帧是一个 dict:
         sequence, timestamp_ns, arrival_ms, sample_rate_hz,
@@ -253,11 +253,11 @@ def read_vscn(filename):
     frames = []
     with open(filename, "rb") as f:
         prefix = f.read(16)
-        if len(prefix) != 16 or prefix[:8] != b"VUPRSSC1":
-            raise ValueError("不是 VUPRS .vscn 文件")
+        if len(prefix) != 16 or prefix[:8] != b"BEAMSC01":
+            raise ValueError("不是 BeamEdge .escn 文件")
         version, _flags, json_size = struct.unpack_from("<HHI", prefix, 8)
         if version != 1:
-            raise ValueError("不支持的 .vscn 版本: %d" % version)
+            raise ValueError("不支持的 .escn 版本: %d" % version)
         json.loads(f.read(json_size).decode("utf-8"))  # 文件元数据
 
         while True:
@@ -310,13 +310,13 @@ def read_vscn(filename):
 ### 2.2 MATLAB(返回矩阵)
 
 ```matlab
-power_db = read_vscn('task0427_scan1.vscn');
+power_db = read_escn('task0427_scan1.escn');
 size(power_db)
 ```
 
 ```matlab
-function [power_db, meta, header] = read_vscn(filename)
-% READ_VSCN 读取 VUPRS .vscn 扫描录制.
+function [power_db, meta, header] = read_escn(filename)
+% READ_ESCN 读取 BeamEdge .escn 扫描录制.
 % power_db: N x maxDataPoints 矩阵, 单位 dB, 不足处用 NaN 填充.
 % meta:     1 x N struct 数组, 保存帧元数据和 alt/az.
 % header:   解析后的文件头 JSON.
@@ -327,15 +327,15 @@ end
 cleanup = onCleanup(@() fclose(fid));
 
 magic = fread(fid, 8, 'uint8=>char')';
-if ~strcmp(magic, 'VUPRSSC1')
-    error('不是 VUPRS .vscn 文件');
+if ~strcmp(magic, 'BEAMSC01')
+    error('不是 BeamEdge .escn 文件');
 end
 version = fread(fid, 1, 'uint16', 0, 'ieee-le');
 flags = fread(fid, 1, 'uint16', 0, 'ieee-le');
 json_size = fread(fid, 1, 'uint32', 0, 'ieee-le');
 header = jsondecode(fread(fid, json_size, 'uint8=>char')');
 if version ~= 1
-    error('不支持的 .vscn 版本: %d', version);
+    error('不支持的 .escn 版本: %d', version);
 end
 
 power_cell = {};

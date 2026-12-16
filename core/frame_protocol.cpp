@@ -7,7 +7,7 @@
 
 namespace
 {
-    const QByteArray FRAME_MAGIC("VUPR", 4);
+    const QByteArray FRAME_MAGIC("BEAM", 4);
 
     void PutU16(QByteArray &bytes, int offset, quint16 value)
     {
@@ -51,15 +51,22 @@ namespace
         return value;
     }
 
-    bool IsKnownType(vuprs::client::MessageType type)
+    bool IsKnownType(beamedge::client::MessageType type)
     {
         switch (type)
         {
-        case vuprs::client::MessageType::ControlRequest:
-        case vuprs::client::MessageType::ControlResponse:
-        case vuprs::client::MessageType::BfData:
-        case vuprs::client::MessageType::ScanData:
-        case vuprs::client::MessageType::InferenceData:
+        case beamedge::client::MessageType::ControlRequest:
+        case beamedge::client::MessageType::ControlResponse:
+        case beamedge::client::MessageType::BfData:
+        case beamedge::client::MessageType::ScanData:
+        case beamedge::client::MessageType::InferenceData:
+        case beamedge::client::MessageType::ModelData:
+        case beamedge::client::MessageType::UpdateHello:
+        case beamedge::client::MessageType::UpdateReady:
+        case beamedge::client::MessageType::UpdateChunk:
+        case beamedge::client::MessageType::UpdateAck:
+        case beamedge::client::MessageType::UpdateFinish:
+        case beamedge::client::MessageType::UpdateResult:
             return true;
         default:
             return false;
@@ -73,7 +80,7 @@ namespace
     }
 }
 
-QString vuprs::client::messageTypeName(MessageType type)
+QString beamedge::client::messageTypeName(MessageType type)
 {
     switch (type)
     {
@@ -87,32 +94,63 @@ QString vuprs::client::messageTypeName(MessageType type)
         return "scan_data";
     case MessageType::InferenceData:
         return "inference_data";
+    case MessageType::ModelData:
+        return "model_data";
+    case MessageType::UpdateHello:
+        return "update_hello";
+    case MessageType::UpdateReady:
+        return "update_ready";
+    case MessageType::UpdateChunk:
+        return "update_chunk";
+    case MessageType::UpdateAck:
+        return "update_ack";
+    case MessageType::UpdateFinish:
+        return "update_finish";
+    case MessageType::UpdateResult:
+        return "update_result";
     default:
         return "unknown";
     }
 }
 
-QByteArray vuprs::client::encodeControlRequest(quint32 requestId, const QString &cmd, const QJsonObject &params)
+QByteArray beamedge::client::encodeFrame(MessageType type,
+                                         quint32 requestId,
+                                         quint64 sequence,
+                                         const QByteArray &payload)
 {
-    QJsonObject root;
-    root["cmd"] = cmd;
-    root["params"] = params;
-    const QByteArray payload = QJsonDocument(root).toJson(QJsonDocument::Compact);
     QByteArray frame(FRAME_HEADER_SIZE + payload.size(), Qt::Uninitialized);
     std::memcpy(frame.data(), FRAME_MAGIC.constData(), 4);
     PutU16(frame, 4, PROTOCOL_VERSION);
-    PutU16(frame, 6, static_cast<quint16>(MessageType::ControlRequest));
+    PutU16(frame, 6, static_cast<quint16>(type));
     PutU32(frame, 8, 0);
     PutU32(frame, 12, static_cast<quint32>(payload.size()));
     PutU32(frame, 16, requestId);
     PutU32(frame, 20, 0);
-    PutU64(frame, 24, 0);
+    PutU64(frame, 24, sequence);
     PutU64(frame, 32, 0);
-    std::memcpy(frame.data() + FRAME_HEADER_SIZE, payload.constData(), static_cast<size_t>(payload.size()));
+    if (!payload.isEmpty())
+        std::memcpy(frame.data() + FRAME_HEADER_SIZE, payload.constData(), static_cast<size_t>(payload.size()));
     return frame;
 }
 
-bool vuprs::client::decodeFrameHeader(const QByteArray &bytes, FrameHeader *header, QString *error)
+QByteArray beamedge::client::encodeJsonFrame(MessageType type,
+                                             quint32 requestId,
+                                             const QJsonObject &payload,
+                                             quint64 sequence)
+{
+    const QByteArray bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    return encodeFrame(type, requestId, sequence, bytes);
+}
+
+QByteArray beamedge::client::encodeControlRequest(quint32 requestId, const QString &cmd, const QJsonObject &params)
+{
+    QJsonObject root;
+    root["cmd"] = cmd;
+    root["params"] = params;
+    return encodeJsonFrame(MessageType::ControlRequest, requestId, root, 0);
+}
+
+bool beamedge::client::decodeFrameHeader(const QByteArray &bytes, FrameHeader *header, QString *error)
 {
     if (header == nullptr || bytes.size() < FRAME_HEADER_SIZE)
     {
@@ -149,7 +187,7 @@ bool vuprs::client::decodeFrameHeader(const QByteArray &bytes, FrameHeader *head
     return true;
 }
 
-bool vuprs::client::parseBfFrame(const FrameHeader &header,
+bool beamedge::client::parseBfFrame(const FrameHeader &header,
                                  const QByteArray &payload,
                                  BeamFrame *frame,
                                  QString *error)
@@ -192,7 +230,7 @@ bool vuprs::client::parseBfFrame(const FrameHeader &header,
     return true;
 }
 
-bool vuprs::client::parseInferenceFrame(const FrameHeader &header,
+bool beamedge::client::parseInferenceFrame(const FrameHeader &header,
                                         const QByteArray &payload,
                                         InferenceFrame *frame,
                                         QString *error)
@@ -234,7 +272,7 @@ bool vuprs::client::parseInferenceFrame(const FrameHeader &header,
     return true;
 }
 
-bool vuprs::client::parseScanFrame(const FrameHeader &header,
+bool beamedge::client::parseScanFrame(const FrameHeader &header,
                                    const QByteArray &payload,
                                    ScanFrame *frame,
                                    QString *error)
@@ -283,7 +321,7 @@ bool vuprs::client::parseScanFrame(const FrameHeader &header,
     return true;
 }
 
-bool vuprs::client::parseControlResponse(const FrameHeader &header,
+bool beamedge::client::parseControlResponse(const FrameHeader &header,
                                          const QByteArray &payload,
                                          ControlResponse *response,
                                          QString *error)
@@ -315,12 +353,12 @@ bool vuprs::client::parseControlResponse(const FrameHeader &header,
     return true;
 }
 
-vuprs::client::FrameParser::FrameParser(FrameHandler frameHandler, ErrorHandler errorHandler)
+beamedge::client::FrameParser::FrameParser(FrameHandler frameHandler, ErrorHandler errorHandler)
     : frameHandler_(std::move(frameHandler)), errorHandler_(std::move(errorHandler))
 {
 }
 
-void vuprs::client::FrameParser::append(const QByteArray &data)
+void beamedge::client::FrameParser::append(const QByteArray &data)
 {
     if (data.isEmpty())
         return;
@@ -346,12 +384,12 @@ void vuprs::client::FrameParser::append(const QByteArray &data)
     }
 }
 
-void vuprs::client::FrameParser::reset()
+void beamedge::client::FrameParser::reset()
 {
     this->buffer_.clear();
 }
 
-void vuprs::client::FrameParser::fail(const QString &error)
+void beamedge::client::FrameParser::fail(const QString &error)
 {
     this->buffer_.clear();
     if (this->errorHandler_)

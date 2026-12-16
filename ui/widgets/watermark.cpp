@@ -88,7 +88,7 @@ namespace
     }
 }
 
-void vuprs::client::drawEmptyState(QPainter &painter, const QRect &area, const QString &text,
+void beamedge::client::drawEmptyState(QPainter &painter, const QRect &area, const QString &text,
                                    const QColor &textColor)
 {
     if (area.width() <= 0 || area.height() <= 0)

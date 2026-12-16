@@ -34,7 +34,7 @@ namespace
         return QStringLiteral("%1").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
     }
 
-    double WindowValue(vuprs::client::SpectrumWindow window, int index, int count)
+    double WindowValue(beamedge::client::SpectrumWindow window, int index, int count)
     {
         if (count <= 1)
             return 1.0;
@@ -42,13 +42,13 @@ namespace
                              static_cast<double>(count - 1);
         switch (window)
         {
-        case vuprs::client::SpectrumWindow::Rectangular:
+        case beamedge::client::SpectrumWindow::Rectangular:
             return 1.0;
-        case vuprs::client::SpectrumWindow::Hamming:
+        case beamedge::client::SpectrumWindow::Hamming:
             return 0.54 - 0.46 * std::cos(phase);
-        case vuprs::client::SpectrumWindow::Blackman:
+        case beamedge::client::SpectrumWindow::Blackman:
             return 0.42 - 0.5 * std::cos(phase) + 0.08 * std::cos(2.0 * phase);
-        case vuprs::client::SpectrumWindow::Hann:
+        case beamedge::client::SpectrumWindow::Hann:
         default:
             return 0.5 * (1.0 - std::cos(phase));
         }
@@ -103,7 +103,7 @@ namespace
         const int last = std::max(0, static_cast<int>(samples.size()) - 1);
         const int requested = std::max(2, static_cast<int>(std::llround(
             static_cast<double>(last) * targetRate / sourceRate)) + 1);
-        const int count = std::min(vuprs::client::SpectrumWidget::kMaxInputSamples, requested);
+        const int count = std::min(beamedge::client::SpectrumWidget::kMaxInputSamples, requested);
         std::vector<double> result(static_cast<size_t>(count));
         for (int i = 0; i < count; ++i)
         {
@@ -120,7 +120,7 @@ namespace
     }
 }
 
-vuprs::client::SpectrumWidget::SpectrumWidget(QWidget *parent)
+beamedge::client::SpectrumWidget::SpectrumWidget(QWidget *parent)
     : QWidget(parent)
 {
     this->setMinimumWidth(320);
@@ -147,7 +147,7 @@ vuprs::client::SpectrumWidget::SpectrumWidget(QWidget *parent)
     this->refreshTimer_->start();
 }
 
-vuprs::client::SpectrumWidget::~SpectrumWidget()
+beamedge::client::SpectrumWidget::~SpectrumWidget()
 {
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
@@ -159,7 +159,7 @@ vuprs::client::SpectrumWidget::~SpectrumWidget()
     this->destroyPlan();
 }
 
-void vuprs::client::SpectrumWidget::setInput(const QVector<float> &samples, double sampleRateHz)
+void beamedge::client::SpectrumWidget::setInput(const QVector<float> &samples, double sampleRateHz)
 {
     if (samples.isEmpty() || !std::isfinite(sampleRateHz) || sampleRateHz <= 0.0)
         return;
@@ -176,7 +176,7 @@ void vuprs::client::SpectrumWidget::setInput(const QVector<float> &samples, doub
     this->condition_.notify_one();
 }
 
-void vuprs::client::SpectrumWidget::setStatusMessage(const QString &message)
+void beamedge::client::SpectrumWidget::setStatusMessage(const QString &message)
 {
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
@@ -194,7 +194,7 @@ void vuprs::client::SpectrumWidget::setStatusMessage(const QString &message)
     this->update();
 }
 
-void vuprs::client::SpectrumWidget::clear()
+void beamedge::client::SpectrumWidget::clear()
 {
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
@@ -212,19 +212,19 @@ void vuprs::client::SpectrumWidget::clear()
     this->update();
 }
 
-void vuprs::client::SpectrumWidget::setWindow(SpectrumWindow window)
+void beamedge::client::SpectrumWidget::setWindow(SpectrumWindow window)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.window = window;
 }
 
-void vuprs::client::SpectrumWidget::setRemoveDc(bool enabled)
+void beamedge::client::SpectrumWidget::setRemoveDc(bool enabled)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.removeDc = enabled;
 }
 
-void vuprs::client::SpectrumWidget::setResampleRate(double targetRateHz)
+void beamedge::client::SpectrumWidget::setResampleRate(double targetRateHz)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.resampleRateHz = std::isfinite(targetRateHz) && targetRateHz > 0.0
@@ -232,13 +232,13 @@ void vuprs::client::SpectrumWidget::setResampleRate(double targetRateHz)
                                          : 0.0;
 }
 
-void vuprs::client::SpectrumWidget::setDisplayMode(SpectrumDisplayMode mode)
+void beamedge::client::SpectrumWidget::setDisplayMode(SpectrumDisplayMode mode)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.displayMode = mode;
 }
 
-void vuprs::client::SpectrumWidget::setStftIntervalSeconds(double seconds)
+void beamedge::client::SpectrumWidget::setStftIntervalSeconds(double seconds)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.stftIntervalSeconds = std::isfinite(seconds) && seconds > 0.0
@@ -246,26 +246,26 @@ void vuprs::client::SpectrumWidget::setStftIntervalSeconds(double seconds)
                                               : 0.02;
 }
 
-void vuprs::client::SpectrumWidget::setTimeOffsetSeconds(double seconds)
+void beamedge::client::SpectrumWidget::setTimeOffsetSeconds(double seconds)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.timeOffsetSeconds =
         std::isfinite(seconds) && seconds > 0.0 ? seconds : 0.0;
 }
 
-void vuprs::client::SpectrumWidget::setSpectrumPowerMode(bool powerDb)
+void beamedge::client::SpectrumWidget::setSpectrumPowerMode(bool powerDb)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.spectrumPowerDb = powerDb;
 }
 
-void vuprs::client::SpectrumWidget::setStftPowerMode(bool powerDb)
+void beamedge::client::SpectrumWidget::setStftPowerMode(bool powerDb)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.stftPowerDb = powerDb;
 }
 
-void vuprs::client::SpectrumWidget::setStftOverlap(double overlapFraction)
+void beamedge::client::SpectrumWidget::setStftOverlap(double overlapFraction)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->settings_.stftOverlap =
@@ -274,13 +274,13 @@ void vuprs::client::SpectrumWidget::setStftOverlap(double overlapFraction)
             : 0.5;
 }
 
-void vuprs::client::SpectrumWidget::setStftInfoText(const QString &text)
+void beamedge::client::SpectrumWidget::setStftInfoText(const QString &text)
 {
     this->stftInfoText_ = text;
     this->update();
 }
 
-void vuprs::client::SpectrumWidget::setSpectrumMeasureCursorsVisible(bool visible)
+void beamedge::client::SpectrumWidget::setSpectrumMeasureCursorsVisible(bool visible)
 {
     this->spectrumMeasureCursorsVisible_ = visible;
     if (!visible)
@@ -292,7 +292,7 @@ void vuprs::client::SpectrumWidget::setSpectrumMeasureCursorsVisible(bool visibl
     this->update();
 }
 
-void vuprs::client::SpectrumWidget::setStftMeasureCursorsVisible(bool visible)
+void beamedge::client::SpectrumWidget::setStftMeasureCursorsVisible(bool visible)
 {
     this->stftMeasureCursorsVisible_ = visible;
     if (!visible)
@@ -304,7 +304,7 @@ void vuprs::client::SpectrumWidget::setStftMeasureCursorsVisible(bool visible)
     this->update();
 }
 
-void vuprs::client::SpectrumWidget::setFrequencyRange(double minHz, double maxHz)
+void beamedge::client::SpectrumWidget::setFrequencyRange(double minHz, double maxHz)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     if (!std::isfinite(minHz) || minHz < 0.0)
@@ -317,13 +317,13 @@ void vuprs::client::SpectrumWidget::setFrequencyRange(double minHz, double maxHz
     this->settings_.frequencyLimitHz = maxHz;
 }
 
-bool vuprs::client::SpectrumWidget::hasData() const
+bool beamedge::client::SpectrumWidget::hasData() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->hasData_;
 }
 
-bool vuprs::client::SpectrumWidget::spectrumExportData(ExportData *data) const
+bool beamedge::client::SpectrumWidget::spectrumExportData(ExportData *data) const
 {
     if (data == nullptr)
         return false;
@@ -338,7 +338,7 @@ bool vuprs::client::SpectrumWidget::spectrumExportData(ExportData *data) const
     return true;
 }
 
-bool vuprs::client::SpectrumWidget::stftExportData(StftExportData *data) const
+bool beamedge::client::SpectrumWidget::stftExportData(StftExportData *data) const
 {
     if (data == nullptr)
         return false;
@@ -360,7 +360,7 @@ bool vuprs::client::SpectrumWidget::stftExportData(StftExportData *data) const
     return true;
 }
 
-QImage vuprs::client::SpectrumWidget::renderImage(const QSize &logicalSize, qreal scale)
+QImage beamedge::client::SpectrumWidget::renderImage(const QSize &logicalSize, qreal scale)
 {
     scale = std::max(1.0, scale);
     const QSize logical = logicalSize.isValid() && logicalSize.width() > 0 &&
@@ -377,7 +377,7 @@ QImage vuprs::client::SpectrumWidget::renderImage(const QSize &logicalSize, qrea
     return image;
 }
 
-void vuprs::client::SpectrumWidget::workerLoop()
+void beamedge::client::SpectrumWidget::workerLoop()
 {
     while (true)
     {
@@ -411,7 +411,7 @@ void vuprs::client::SpectrumWidget::workerLoop()
     }
 }
 
-void vuprs::client::SpectrumWidget::destroyPlan()
+void beamedge::client::SpectrumWidget::destroyPlan()
 {
     if (this->plan_ != nullptr)
     {
@@ -431,7 +431,7 @@ void vuprs::client::SpectrumWidget::destroyPlan()
     this->planSize_ = 0;
 }
 
-vuprs::client::SpectrumWidget::Result vuprs::client::SpectrumWidget::compute(
+beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::compute(
     const QVector<float> &samples, double sampleRateHz, const Settings &settings)
 {
     Result result;
@@ -459,7 +459,7 @@ vuprs::client::SpectrumWidget::Result vuprs::client::SpectrumWidget::compute(
     return this->computeSpectrum(data, effectiveRate, settings);
 }
 
-vuprs::client::SpectrumWidget::Result vuprs::client::SpectrumWidget::computeSpectrum(
+beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::computeSpectrum(
     const std::vector<double> &samples, double sampleRateHz, const Settings &settings)
 {
     Result result;
@@ -549,7 +549,7 @@ vuprs::client::SpectrumWidget::Result vuprs::client::SpectrumWidget::computeSpec
     return result;
 }
 
-vuprs::client::SpectrumWidget::Result vuprs::client::SpectrumWidget::computeStft(
+beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::computeStft(
     const std::vector<double> &samples, double sampleRateHz, const Settings &settings)
 {
     Result result;
@@ -670,28 +670,28 @@ vuprs::client::SpectrumWidget::Result vuprs::client::SpectrumWidget::computeStft
     return result;
 }
 
-QSize vuprs::client::SpectrumWidget::sizeHint() const
+QSize beamedge::client::SpectrumWidget::sizeHint() const
 {
     return QSize(640, 220);
 }
 
-QSize vuprs::client::SpectrumWidget::minimumSizeHint() const
+QSize beamedge::client::SpectrumWidget::minimumSizeHint() const
 {
     return QSize(320, 150);
 }
 
-QRect vuprs::client::SpectrumWidget::plotRect() const
+QRect beamedge::client::SpectrumWidget::plotRect() const
 {
     return this->plotRectForSize(this->size());
 }
 
-QRect vuprs::client::SpectrumWidget::plotRectForSize(const QSize &size) const
+QRect beamedge::client::SpectrumWidget::plotRectForSize(const QSize &size) const
 {
     return QRect(72, 34, std::max(80, size.width() - 92),
                  std::max(40, size.height() - 64));
 }
 
-QRect vuprs::client::SpectrumWidget::stftHeatRect() const
+QRect beamedge::client::SpectrumWidget::stftHeatRect() const
 {
     QRect heat = this->plotRect();
     if (heat.width() > 180)
@@ -699,13 +699,13 @@ QRect vuprs::client::SpectrumWidget::stftHeatRect() const
     return heat;
 }
 
-bool vuprs::client::SpectrumWidget::stftMode() const
+bool beamedge::client::SpectrumWidget::stftMode() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->settings_.displayMode == SpectrumDisplayMode::Stft;
 }
 
-int vuprs::client::SpectrumWidget::stftMeasureCursorAt(const QPoint &position) const
+int beamedge::client::SpectrumWidget::stftMeasureCursorAt(const QPoint &position) const
 {
     const QRect heat = this->stftHeatRect();
     if (!heat.contains(position))
@@ -719,7 +719,7 @@ int vuprs::client::SpectrumWidget::stftMeasureCursorAt(const QPoint &position) c
     return 0;
 }
 
-void vuprs::client::SpectrumWidget::drawStftMeasureCursors(QPainter &painter,
+void beamedge::client::SpectrumWidget::drawStftMeasureCursors(QPainter &painter,
                                                            const QRect &heat)
 {
     if (heat.width() <= 1)
@@ -757,7 +757,7 @@ void vuprs::client::SpectrumWidget::drawStftMeasureCursors(QPainter &painter,
     draw_one(this->stftCursorB_, kStftB, QStringLiteral("B"), b_active);
 }
 
-int vuprs::client::SpectrumWidget::spectrumMeasureCursorAt(const QPoint &position) const
+int beamedge::client::SpectrumWidget::spectrumMeasureCursorAt(const QPoint &position) const
 {
     const QRect plot = this->plotRect();
     if (!plot.contains(position))
@@ -771,7 +771,7 @@ int vuprs::client::SpectrumWidget::spectrumMeasureCursorAt(const QPoint &positio
     return 0;
 }
 
-void vuprs::client::SpectrumWidget::drawSpectrumMeasureCursors(
+void beamedge::client::SpectrumWidget::drawSpectrumMeasureCursors(
     QPainter &painter, const QRect &plot, const Result &result, bool powerDb,
     double minFrequency, double frequencySpan)
 {
@@ -857,7 +857,7 @@ void vuprs::client::SpectrumWidget::drawSpectrumMeasureCursors(
                      Qt::AlignLeft | Qt::AlignVCenter, line2);
 }
 
-void vuprs::client::SpectrumWidget::drawStftHover(QPainter &painter, const QRect &heat,
+void beamedge::client::SpectrumWidget::drawStftHover(QPainter &painter, const QRect &heat,
                                                   const Result &result, bool powerDb)
 {
     if (!this->stftHoverVisible_ || !heat.contains(this->stftHoverPos_) ||
@@ -911,7 +911,7 @@ void vuprs::client::SpectrumWidget::drawStftHover(QPainter &painter, const QRect
     painter.drawText(box, Qt::AlignCenter, text);
 }
 
-void vuprs::client::SpectrumWidget::repaintSpectrumCursor(int oldX, int newX)
+void beamedge::client::SpectrumWidget::repaintSpectrumCursor(int oldX, int newX)
 {
     const QRect plot = this->plotRect();
     if (plot.width() <= 0)
@@ -932,7 +932,7 @@ void vuprs::client::SpectrumWidget::repaintSpectrumCursor(int oldX, int newX)
     this->update(region);
 }
 
-void vuprs::client::SpectrumWidget::repaintSpectrumMeasureCursors(
+void beamedge::client::SpectrumWidget::repaintSpectrumMeasureCursors(
     int oldAX, int newAX, int oldBX, int newBX)
 {
     const QRect plot = this->plotRect();
@@ -952,7 +952,7 @@ void vuprs::client::SpectrumWidget::repaintSpectrumMeasureCursors(
     this->update(region);
 }
 
-void vuprs::client::SpectrumWidget::mousePressEvent(QMouseEvent *event)
+void beamedge::client::SpectrumWidget::mousePressEvent(QMouseEvent *event)
 {
     if (this->stftMode())
     {
@@ -1005,7 +1005,7 @@ void vuprs::client::SpectrumWidget::mousePressEvent(QMouseEvent *event)
     QWidget::mousePressEvent(event);
 }
 
-void vuprs::client::SpectrumWidget::mouseMoveEvent(QMouseEvent *event)
+void beamedge::client::SpectrumWidget::mouseMoveEvent(QMouseEvent *event)
 {
     if (this->stftMode())
     {
@@ -1108,7 +1108,7 @@ void vuprs::client::SpectrumWidget::mouseMoveEvent(QMouseEvent *event)
     QWidget::mouseMoveEvent(event);
 }
 
-void vuprs::client::SpectrumWidget::mouseReleaseEvent(QMouseEvent *event)
+void beamedge::client::SpectrumWidget::mouseReleaseEvent(QMouseEvent *event)
 {
     if (this->stftMode())
     {
@@ -1154,7 +1154,7 @@ void vuprs::client::SpectrumWidget::mouseReleaseEvent(QMouseEvent *event)
     QWidget::mouseReleaseEvent(event);
 }
 
-void vuprs::client::SpectrumWidget::leaveEvent(QEvent *event)
+void beamedge::client::SpectrumWidget::leaveEvent(QEvent *event)
 {
     if (this->stftMode())
     {
@@ -1191,14 +1191,14 @@ void vuprs::client::SpectrumWidget::leaveEvent(QEvent *event)
     QWidget::leaveEvent(event);
 }
 
-void vuprs::client::SpectrumWidget::paintEvent(QPaintEvent *event)
+void beamedge::client::SpectrumWidget::paintEvent(QPaintEvent *event)
 {
     Q_UNUSED(event);
     QPainter painter(this);
     this->paintScene(painter, this->size(), true);
 }
 
-void vuprs::client::SpectrumWidget::paintScene(QPainter &painter, const QSize &size,
+void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize &size,
                                                bool drawCursor)
 {
     painter.setRenderHint(QPainter::Antialiasing, true);

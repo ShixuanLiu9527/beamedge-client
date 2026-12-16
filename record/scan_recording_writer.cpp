@@ -8,20 +8,20 @@
 #include "record/recording_file.h"
 #include "record/scan_format.h"
 
-vuprs::client::ScanRecordingWriter::ScanRecordingWriter() = default;
+beamedge::client::ScanRecordingWriter::ScanRecordingWriter() = default;
 
-vuprs::client::ScanRecordingWriter::~ScanRecordingWriter()
+beamedge::client::ScanRecordingWriter::~ScanRecordingWriter()
 {
     this->stop();
 }
 
-void vuprs::client::ScanRecordingWriter::setErrorCallback(ErrorCallback callback)
+void beamedge::client::ScanRecordingWriter::setErrorCallback(ErrorCallback callback)
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     this->errorCallback_ = std::move(callback);
 }
 
-bool vuprs::client::ScanRecordingWriter::start(const QString &path, const QJsonObject &metadata, int queueFrames)
+bool beamedge::client::ScanRecordingWriter::start(const QString &path, const QJsonObject &metadata, int queueFrames)
 {
     Q_UNUSED(queueFrames);
     if (path.trimmed().isEmpty())
@@ -41,8 +41,8 @@ bool vuprs::client::ScanRecordingWriter::start(const QString &path, const QJsonO
         this->thread_.join();
 
     QString finalPath = path;
-    if (!finalPath.endsWith(QStringLiteral(".vscn"), Qt::CaseInsensitive))
-        finalPath += QStringLiteral(".vscn");
+    if (!finalPath.endsWith(QStringLiteral(".escn"), Qt::CaseInsensitive))
+        finalPath += QStringLiteral(".escn");
     const QFileInfo info(finalPath);
     if (!QDir().mkpath(info.absolutePath()))
     {
@@ -92,7 +92,7 @@ bool vuprs::client::ScanRecordingWriter::start(const QString &path, const QJsonO
     return true;
 }
 
-void vuprs::client::ScanRecordingWriter::enqueue(const ScanFrame &frame)
+void beamedge::client::ScanRecordingWriter::enqueue(const ScanFrame &frame)
 {
     // Dedicated recording queue: never drop frames once recording started.
     std::lock_guard<std::mutex> lock(this->mutex_);
@@ -102,7 +102,7 @@ void vuprs::client::ScanRecordingWriter::enqueue(const ScanFrame &frame)
     this->condition_.notify_one();
 }
 
-void vuprs::client::ScanRecordingWriter::requestStop()
+void beamedge::client::ScanRecordingWriter::requestStop()
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     if (!this->running_.load() && !this->active_.load())
@@ -115,7 +115,7 @@ void vuprs::client::ScanRecordingWriter::requestStop()
     this->condition_.notify_all();
 }
 
-void vuprs::client::ScanRecordingWriter::wait()
+void beamedge::client::ScanRecordingWriter::wait()
 {
     if (this->thread_.joinable())
         this->thread_.join();
@@ -124,56 +124,56 @@ void vuprs::client::ScanRecordingWriter::wait()
     this->accepting_.store(false);
 }
 
-void vuprs::client::ScanRecordingWriter::stop()
+void beamedge::client::ScanRecordingWriter::stop()
 {
     this->requestStop();
     this->wait();
 }
 
-bool vuprs::client::ScanRecordingWriter::isActive() const
+bool beamedge::client::ScanRecordingWriter::isActive() const
 {
     return this->active_.load();
 }
 
-bool vuprs::client::ScanRecordingWriter::isRunning() const
+bool beamedge::client::ScanRecordingWriter::isRunning() const
 {
     return this->running_.load();
 }
 
-QString vuprs::client::ScanRecordingWriter::lastError() const
+QString beamedge::client::ScanRecordingWriter::lastError() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->lastError_;
 }
 
-quint64 vuprs::client::ScanRecordingWriter::framesWritten() const
+quint64 beamedge::client::ScanRecordingWriter::framesWritten() const
 {
     return this->framesWritten_.load();
 }
 
-quint64 vuprs::client::ScanRecordingWriter::payloadBytes() const
+quint64 beamedge::client::ScanRecordingWriter::payloadBytes() const
 {
     return this->payloadBytes_.load();
 }
 
-quint64 vuprs::client::ScanRecordingWriter::droppedFrames() const
+quint64 beamedge::client::ScanRecordingWriter::droppedFrames() const
 {
     return this->droppedFrames_.load();
 }
 
-qint64 vuprs::client::ScanRecordingWriter::startedMs() const
+qint64 beamedge::client::ScanRecordingWriter::startedMs() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->startedMs_;
 }
 
-quint64 vuprs::client::ScanRecordingWriter::finalizeFrames() const
+quint64 beamedge::client::ScanRecordingWriter::finalizeFrames() const
 {
     std::lock_guard<std::mutex> lock(this->mutex_);
     return this->finalizeFrames_;
 }
 
-void vuprs::client::ScanRecordingWriter::setError(const QString &error)
+void beamedge::client::ScanRecordingWriter::setError(const QString &error)
 {
     ErrorCallback callback;
     {
@@ -186,7 +186,7 @@ void vuprs::client::ScanRecordingWriter::setError(const QString &error)
         callback(error);
 }
 
-void vuprs::client::ScanRecordingWriter::loop(const QString &partPath,
+void beamedge::client::ScanRecordingWriter::loop(const QString &partPath,
                                               const QString &finalPath,
                                               QJsonObject metadata)
 {

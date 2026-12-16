@@ -1,9 +1,9 @@
-#ifndef VUPRS_CLIENT_ABOUT_DIALOG_H
-#define VUPRS_CLIENT_ABOUT_DIALOG_H
+#ifndef BEAMEDGE_CLIENT_ABOUT_DIALOG_H
+#define BEAMEDGE_CLIENT_ABOUT_DIALOG_H
 
 #include <QDialog>
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

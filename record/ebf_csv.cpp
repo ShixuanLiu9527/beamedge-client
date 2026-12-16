@@ -1,22 +1,22 @@
-#include "record/vbf_csv.h"
+#include "record/ebf_csv.h"
 
 #include <QDateTime>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QSaveFile>
-#include "record/vbf_reader.h"
+#include "record/ebf_reader.h"
 
-bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
+bool beamedge::client::exportEbfToCsv(const QString &ebfPath,
                                    const QString &csvPath,
                                    QString *error,
-                                   const VbfCsvProgress &progress,
-                                   VbfCsvExportResult *result)
+                                   const EbfCsvProgress &progress,
+                                   EbfCsvExportResult *result)
 {
     if (error != nullptr)
         error->clear();
 
-    VbfReader reader;
-    if (!reader.open(vbfPath, error))
+    EbfReader reader;
+    if (!reader.open(ebfPath, error))
         return false;
 
     QSaveFile file(csvPath);
@@ -36,8 +36,8 @@ bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
     };
 
     QByteArray header;
-    header += "# VUPRS BF CSV\n";
-    header += "# source=" + QFileInfo(vbfPath).absoluteFilePath().toUtf8() + "\n";
+    header += "# BeamEdge BF CSV\n";
+    header += "# source=" + QFileInfo(ebfPath).absoluteFilePath().toUtf8() + "\n";
     header += "# exported_utc=" + QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toUtf8() + "\n";
     header += "# metadata=" + QJsonDocument(reader.metadata()).toJson(QJsonDocument::Compact) + "\n";
     header += "frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_sample,"
@@ -69,8 +69,8 @@ bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
     };
 
     BeamFrame frame;
-    VbfReader::Result read_result = VbfReader::Result::End;
-    while ((read_result = reader.next(&frame, error)) == VbfReader::Result::Frame)
+    EbfReader::Result read_result = EbfReader::Result::End;
+    while ((read_result = reader.next(&frame, error)) == EbfReader::Result::Frame)
     {
         const double sample_rate_hz = frame.sampleRateHz();
         const double sample_period_s = sample_rate_hz > 0.0 ? 1.0 / sample_rate_hz : 0.0;
@@ -118,10 +118,10 @@ bool vuprs::client::exportVbfToCsv(const QString &vbfPath,
         ++frame_index;
     }
 
-    if (read_result == VbfReader::Result::Error)
+    if (read_result == EbfReader::Result::Error)
     {
         if (error != nullptr && error->isEmpty())
-            *error = QStringLiteral("读取 .vbf 失败");
+            *error = QStringLiteral("读取 .ebf 失败");
         file.cancelWriting();
         return false;
     }

@@ -1,5 +1,5 @@
-#ifndef VUPRS_CLIENT_SPECTRUM_WIDGET_H
-#define VUPRS_CLIENT_SPECTRUM_WIDGET_H
+#ifndef BEAMEDGE_CLIENT_SPECTRUM_WIDGET_H
+#define BEAMEDGE_CLIENT_SPECTRUM_WIDGET_H
 
 #include <condition_variable>
 #include <memory>
@@ -14,7 +14,7 @@ class QImage;
 class QPainter;
 class QTimer;
 
-namespace vuprs
+namespace beamedge
 {
     namespace client
     {

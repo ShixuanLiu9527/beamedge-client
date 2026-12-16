@@ -6,7 +6,7 @@
 
 namespace
 {
-    const QByteArray VSCAN_MAGIC("VUPRSSC1", 8);
+    const QByteArray VSCAN_MAGIC("BEAMSC01", 8);
 
     void PutU16(QByteArray &bytes, int offset, quint16 value)
     {
@@ -29,10 +29,10 @@ namespace
     }
 }
 
-QByteArray vuprs::client::makeScanFileHeader(const QJsonObject &metadata)
+QByteArray beamedge::client::makeScanFileHeader(const QJsonObject &metadata)
 {
     QJsonObject header = metadata;
-    header["format"] = "VUPRS-SCAN";
+    header["format"] = "BeamEdge-SCAN";
     header["version"] = 1;
     header["sample_format"] = "int32_millidb";
     const QByteArray json = QJsonDocument(header).toJson(QJsonDocument::Compact);
@@ -45,7 +45,7 @@ QByteArray vuprs::client::makeScanFileHeader(const QJsonObject &metadata)
     return bytes;
 }
 
-QByteArray vuprs::client::makeScanRecord(const ScanFrame &frame)
+QByteArray beamedge::client::makeScanRecord(const ScanFrame &frame)
 {
     const quint32 data_points = static_cast<quint32>(frame.values.size());
     QByteArray bytes(VSCAN_RECORD_HEADER_SIZE + static_cast<int>(data_points) * 4,
@@ -77,7 +77,7 @@ QByteArray vuprs::client::makeScanRecord(const ScanFrame &frame)
     return bytes;
 }
 
-QByteArray vuprs::client::makeScanFooter(quint64 frameCount, quint64 payloadBytes, quint64 endTimestampNs)
+QByteArray beamedge::client::makeScanFooter(quint64 frameCount, quint64 payloadBytes, quint64 endTimestampNs)
 {
     QByteArray bytes(VSCAN_FOOTER_SIZE, Qt::Uninitialized);
     bytes[0] = static_cast<char>(VSCAN_RECORD_END);

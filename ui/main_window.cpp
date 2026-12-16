@@ -76,13 +76,14 @@
 #include "record/scan_csv.h"
 #include "record/scan_reader.h"
 #include "record/scan_recording_writer.h"
-#include "record/vbf_csv.h"
-#include "record/vbf_reader.h"
+#include "record/ebf_csv.h"
+#include "record/ebf_reader.h"
 #include "ui/app_icon.h"
 #include "ui/dialogs/about_dialog.h"
 #include "ui/widgets/hemisphere_widget.h"
 #include "ui/widgets/inference_bar_widget.h"
 #include "ui/widgets/panel_card.h"
+#include "ui/dialogs/server_management_dialog.h"
 #include "ui/dialogs/settings_dialog.h"
 #include "ui/widgets/spectrum_widget.h"
 #include "ui/dialogs/time_range_dialog.h"
@@ -136,7 +137,7 @@ namespace
         {
             QPainter painter(this);
             painter.setRenderHint(QPainter::Antialiasing, true);
-            const bool dark = vuprs::client::darkTheme();
+            const bool dark = beamedge::client::darkTheme();
             painter.setPen(QPen(dark ? QColor(52, 65, 78) : QColor(216, 225, 236), 1));
             painter.setBrush(dark ? QColor(37, 47, 58) : QColor(255, 255, 255));
             painter.drawRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5),
@@ -147,7 +148,7 @@ namespace
     private:
         void applyThemeStyle()
         {
-            const bool dark = vuprs::client::darkTheme();
+            const bool dark = beamedge::client::darkTheme();
             const QString text = dark ? QStringLiteral("#c9d5df") : QStringLiteral("#334155");
             const QString text_sel = dark ? QStringLiteral("#e0edf8") : QStringLiteral("#2f5f95");
             const QString selected = dark ? QStringLiteral("#34414d") : QStringLiteral("#e9eff6");
@@ -304,17 +305,17 @@ namespace
         }
     };
 
-    QString SpectrumWindowName(vuprs::client::SpectrumWindow window)
+    QString SpectrumWindowName(beamedge::client::SpectrumWindow window)
     {
         switch (window)
         {
-        case vuprs::client::SpectrumWindow::Rectangular:
+        case beamedge::client::SpectrumWindow::Rectangular:
             return QStringLiteral("Rectangular");
-        case vuprs::client::SpectrumWindow::Hamming:
+        case beamedge::client::SpectrumWindow::Hamming:
             return QStringLiteral("Hamming");
-        case vuprs::client::SpectrumWindow::Blackman:
+        case beamedge::client::SpectrumWindow::Blackman:
             return QStringLiteral("Blackman");
-        case vuprs::client::SpectrumWindow::Hann:
+        case beamedge::client::SpectrumWindow::Hann:
         default:
             return QStringLiteral("Hann");
         }
@@ -370,14 +371,14 @@ namespace
     {
         if (button == nullptr)
             return;
-        button->setIcon(vuprs::client::makeSvgIcon(
+        button->setIcon(beamedge::client::makeSvgIcon(
             QStringLiteral(":/icons/action/%1.svg").arg(action), color, 16));
         button->setIconSize(QSize(16, 16));
     }
 
 }
 
-vuprs::client::MainWindow::MainWindow(QWidget *parent)
+beamedge::client::MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     bool config_created = false;
@@ -464,7 +465,7 @@ vuprs::client::MainWindow::MainWindow(QWidget *parent)
                                this->scanModeCombo_->style()->polish(this->scanModeCombo_);
                            }
                        });
-    this->logMessage(LOG("VUPRS 上位机已启动;协议版本 1,单连接控制 + 数据推送."));
+    this->logMessage(LOG("BeamEdge 上位机已启动;协议版本 1,单连接控制 + 数据推送."));
     this->logMessage(LOG("任务ID: task%1,录制目录: %2")
                          .arg(this->taskId_, this->recordingDirectoryPath()));
     const QStringList partial_recordings =
@@ -550,7 +551,7 @@ vuprs::client::MainWindow::MainWindow(QWidget *parent)
                                      { this->retranslateDynamicUi(); });
 }
 
-vuprs::client::MainWindow::~MainWindow()
+beamedge::client::MainWindow::~MainWindow()
 {
     I18n::setLanguageChangedCallback(nullptr);
     if (this->recorder_)
@@ -566,9 +567,9 @@ vuprs::client::MainWindow::~MainWindow()
     this->shutdownNetwork();
 }
 
-void vuprs::client::MainWindow::buildUi()
+void beamedge::client::MainWindow::buildUi()
 {
-    this->setWindowTitle(QStringLiteral("Vehicle Underbody Positioning and Recognition System"));
+    this->setWindowTitle(QStringLiteral("BeamEdge Client"));
     this->setWindowIcon(makeAppIcon());
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("appRoot"));
@@ -711,10 +712,10 @@ void vuprs::client::MainWindow::buildUi()
     this->recordButton_ = MakeButton(I18N("开始录制"));
     SetButtonIcon(this->recordButton_, QStringLiteral("record"), kIconOnAccent);
     this->recordButton_->setToolTip(
-        I18N("开始/停止录制 BF 数据;文件名为 task<任务ID>_id<序号>.vbf."));
+        I18N("开始/停止录制 BF 数据;文件名为 task<任务ID>_id<序号>.ebf."));
     this->openPlaybackButton_ = MakeButton(I18N("打开回放..."));
     SetButtonIcon(this->openPlaybackButton_, QStringLiteral("open"), kIconIdle);
-    this->openPlaybackButton_->setToolTip(I18N("载入 .vbf 录制文件并在波形页回放."));
+    this->openPlaybackButton_->setToolTip(I18N("载入 .ebf 录制文件并在波形页回放."));
     auto *record_row = new QHBoxLayout;
     record_row->setContentsMargins(0, 0, 0, 0);
     record_row->setSpacing(8);
@@ -769,11 +770,11 @@ void vuprs::client::MainWindow::buildUi()
     this->scanRecordButton_ = MakeButton(I18N("开始录制"));
     SetButtonIcon(this->scanRecordButton_, QStringLiteral("record"), kIconOnAccent);
     this->scanRecordButton_->setToolTip(
-        I18N("录制服务器扫描功率(dB),文件名为 task<任务ID>_scan<序号>.vscn."));
+        I18N("录制服务器扫描功率(dB),文件名为 task<任务ID>_scan<序号>.escn."));
     this->scanOpenPlaybackButton_ = MakeButton(I18N("打开回放..."));
     SetButtonIcon(this->scanOpenPlaybackButton_, QStringLiteral("open"), kIconIdle);
     this->scanOpenPlaybackButton_->setToolTip(
-        I18N("打开 .vscn 扫描录制并在半球图上回放."));
+        I18N("打开 .escn 扫描录制并在半球图上回放."));
     scan_file_buttons->addWidget(this->scanRecordButton_);
     scan_file_buttons->addWidget(this->scanOpenPlaybackButton_);
     scan_form->addRow(scan_file_buttons);
@@ -913,7 +914,7 @@ void vuprs::client::MainWindow::buildUi()
     this->playbackCloseButton_ = MakeButton(I18N("退出回放"));
     this->playbackCloseButton_->setToolTip(I18N("退出回放并返回实时波形."));
     this->playbackExportButton_ = MakeButton(I18N("导出 CSV..."));
-    this->playbackExportButton_->setToolTip(I18N("将当前回放的 .vbf 逐采样导出为 CSV"));
+    this->playbackExportButton_->setToolTip(I18N("将当前回放的 .ebf 逐采样导出为 CSV"));
     this->playbackZoomOutButton_ = new QPushButton(QStringLiteral("-"));
     this->playbackZoomOutButton_->setFixedWidth(28);
     this->playbackZoomOutButton_->setProperty("compact", true);
@@ -933,7 +934,7 @@ void vuprs::client::MainWindow::buildUi()
     this->playbackFileLabel_ = new QLabel;
     this->playbackFileLabel_->setMinimumWidth(0);
     this->playbackFileLabel_->setMaximumWidth(260);
-    this->playbackFileLabel_->setToolTip(I18N("当前打开的 .vbf 回放文件."));
+    this->playbackFileLabel_->setToolTip(I18N("当前打开的 .ebf 回放文件."));
     this->playbackSlider_ = new QSlider(Qt::Horizontal);
     this->playbackSlider_->setRange(0, 0);
     this->playbackSlider_->setToolTip(
@@ -1388,7 +1389,7 @@ void vuprs::client::MainWindow::buildUi()
     this->scanPlaybackFileLabel_ = new QLabel;
     this->scanPlaybackFileLabel_->setMinimumWidth(0);
     this->scanPlaybackFileLabel_->setMaximumWidth(240);
-    this->scanPlaybackFileLabel_->setToolTip(I18N("当前打开的 .vscn 扫描录制文件."));
+    this->scanPlaybackFileLabel_->setToolTip(I18N("当前打开的 .escn 扫描录制文件."));
     this->scanPlaybackSlider_ = new QSlider(Qt::Horizontal);
     this->scanPlaybackSlider_->setRange(0, 0);
     this->scanPlaybackSlider_->setToolTip(I18N("拖动定位扫描录制帧."));
@@ -1808,6 +1809,10 @@ void vuprs::client::MainWindow::buildUi()
     this->addAction(this->expandPlotAction_);
     connect(this->expandPlotAction_, &QAction::toggled,
             this, &MainWindow::setSpectrumPlotExpanded);
+    QAction *server_management_action = tools_menu->addAction(I18N("服务器管理..."));
+    connect(server_management_action, &QAction::triggered,
+            this, &MainWindow::onOpenServerManagement);
+    tools_menu->addSeparator();
     this->checkUpdatesAction_ = tools_menu->addAction(I18N("检查更新..."));
     this->checkUpdatesAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
     this->addAction(this->checkUpdatesAction_);
@@ -1822,13 +1827,13 @@ void vuprs::client::MainWindow::buildUi()
     connect(help_cn_action, &QAction::triggered, this, []()
             {
                 QDesktopServices::openUrl(QUrl(
-                    QStringLiteral("https://github.com/ShixuanLiu9527/vuprs-client/blob/main/docs/usage_cn.md")));
+                    QStringLiteral("https://github.com/ShixuanLiu9527/beamedge-client/blob/main/docs/usage_cn.md")));
             });
     QAction *help_en_action = help_menu->addAction(I18N("User Guide (English)"));
     connect(help_en_action, &QAction::triggered, this, []()
             {
                 QDesktopServices::openUrl(QUrl(
-                    QStringLiteral("https://github.com/ShixuanLiu9527/vuprs-client/blob/main/docs/usage.md")));
+                    QStringLiteral("https://github.com/ShixuanLiu9527/beamedge-client/blob/main/docs/usage.md")));
             });
     QAction *github_action = help_menu->addAction(I18N("开发者 GitHub"));
     github_action->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/web.svg"), kIconIdle, 16));
@@ -1846,7 +1851,7 @@ void vuprs::client::MainWindow::buildUi()
     connect(release_action, &QAction::triggered, this, []()
             {
                 QDesktopServices::openUrl(QUrl(
-                    QStringLiteral("https://github.com/ShixuanLiu9527/vuprs-client/releases/tag/v%1")
+                    QStringLiteral("https://github.com/ShixuanLiu9527/beamedge-client/releases/tag/v%1")
                         .arg(QCoreApplication::applicationVersion())));
             });
     connect(help_button, &QPushButton::clicked, this, [this, help_button, help_menu]()
@@ -1860,7 +1865,7 @@ void vuprs::client::MainWindow::buildUi()
 
 }
 
-void vuprs::client::MainWindow::setupNetwork()
+void beamedge::client::MainWindow::setupNetwork()
 {
     this->networkThread_ = new QThread(this);
     this->client_ = new ControlClient(this->beamQueue_, this->scanQueue_, this->inferenceQueue_,
@@ -1879,7 +1884,7 @@ void vuprs::client::MainWindow::setupNetwork()
     this->networkThread_->start();
 }
 
-void vuprs::client::MainWindow::shutdownNetwork()
+void beamedge::client::MainWindow::shutdownNetwork()
 {
     if (this->client_ != nullptr && this->networkThread_ != nullptr && this->networkThread_->isRunning())
     {
@@ -1895,7 +1900,7 @@ void vuprs::client::MainWindow::shutdownNetwork()
     }
 }
 
-void vuprs::client::MainWindow::closeEvent(QCloseEvent *event)
+void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
 {
     this->closing_ = true;
     if (this->reconnectTimer_ != nullptr)
@@ -1932,7 +1937,7 @@ void vuprs::client::MainWindow::closeEvent(QCloseEvent *event)
     QMainWindow::closeEvent(event);
 }
 
-void vuprs::client::MainWindow::logMessage(const QString &message)
+void beamedge::client::MainWindow::logMessage(const QString &message)
 {
     if (this->logView_ == nullptr)
         return;
@@ -1942,7 +1947,7 @@ void vuprs::client::MainWindow::logMessage(const QString &message)
     this->logView_->appendPlainText(line);
 }
 
-void vuprs::client::MainWindow::sendCommand(const QString &cmd, const QJsonObject &params)
+void beamedge::client::MainWindow::sendCommand(const QString &cmd, const QJsonObject &params)
 {
     if (this->client_ == nullptr)
         return;
@@ -1951,28 +1956,28 @@ void vuprs::client::MainWindow::sendCommand(const QString &cmd, const QJsonObjec
     this->client_->sendCommand(cmd, params);
 }
 
-void vuprs::client::MainWindow::connectToServer(const QString &host, quint16 port)
+void beamedge::client::MainWindow::connectToServer(const QString &host, quint16 port)
 {
     this->startConnection(host, port, I18N("连接"));
 }
 
-void vuprs::client::MainWindow::openPlayback(const QString &path)
+void beamedge::client::MainWindow::openPlayback(const QString &path)
 {
     this->loadPlaybackFile(path);
 }
 
-void vuprs::client::MainWindow::openScanPlayback(const QString &path)
+void beamedge::client::MainWindow::openScanPlayback(const QString &path)
 {
     this->loadScanPlaybackFile(path);
 }
 
-void vuprs::client::MainWindow::setTabIndex(int index)
+void beamedge::client::MainWindow::setTabIndex(int index)
 {
     if (index >= 0 && index < this->tabs_->count())
         this->tabs_->setCurrentIndex(index);
 }
 
-void vuprs::client::MainWindow::onDisconnectClicked()
+void beamedge::client::MainWindow::onDisconnectClicked()
 {
     if (this->client_ == nullptr || !this->connected_)
         return;
@@ -1985,7 +1990,7 @@ void vuprs::client::MainWindow::onDisconnectClicked()
     this->client_->disconnectFromServer();
 }
 
-bool vuprs::client::MainWindow::startConnection(const QString &host, quint16 port, const QString &source,
+bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 port, const QString &source,
                                                 bool reconnect)
 {
     if (this->connected_)
@@ -2031,7 +2036,7 @@ bool vuprs::client::MainWindow::startConnection(const QString &host, quint16 por
     return true;
 }
 
-void vuprs::client::MainWindow::scheduleReconnect(const QString &reason)
+void beamedge::client::MainWindow::scheduleReconnect(const QString &reason)
 {
     if (this->closing_ || this->reconnectSuppressed_ || !this->config_.autoReconnect)
         return;
@@ -2056,7 +2061,7 @@ void vuprs::client::MainWindow::scheduleReconnect(const QString &reason)
     this->updateConnectSpinnerState();
 }
 
-void vuprs::client::MainWindow::attemptReconnect()
+void beamedge::client::MainWindow::attemptReconnect()
 {
     if (this->closing_ || this->reconnectSuppressed_ || !this->config_.autoReconnect)
         return;
@@ -2072,7 +2077,7 @@ void vuprs::client::MainWindow::attemptReconnect()
     }
 }
 
-void vuprs::client::MainWindow::updateDataWatchdog(qint64 now)
+void beamedge::client::MainWindow::updateDataWatchdog(qint64 now)
 {
     if (!this->connected_)
     {
@@ -2128,7 +2133,7 @@ void vuprs::client::MainWindow::updateDataWatchdog(qint64 now)
     }
 }
 
-void vuprs::client::MainWindow::updateDiskStatus(qint64 now)
+void beamedge::client::MainWindow::updateDiskStatus(qint64 now)
 {
     if (this->diskStatusLabel_ == nullptr || now - this->lastDiskMonitorMs_ < 5000)
         return;
@@ -2193,7 +2198,7 @@ void vuprs::client::MainWindow::updateDiskStatus(qint64 now)
     this->diskWarningLevel_ = level;
 }
 
-void vuprs::client::MainWindow::addRecentRecording(const QString &path)
+void beamedge::client::MainWindow::addRecentRecording(const QString &path)
 {
     if (path.trimmed().isEmpty())
         return;
@@ -2206,7 +2211,7 @@ void vuprs::client::MainWindow::addRecentRecording(const QString &path)
     this->rebuildRecentRecordingsMenu();
 }
 
-void vuprs::client::MainWindow::rebuildRecentRecordingsMenu()
+void beamedge::client::MainWindow::rebuildRecentRecordingsMenu()
 {
     if (this->recentRecordingsMenu_ == nullptr)
         return;
@@ -2221,7 +2226,7 @@ void vuprs::client::MainWindow::rebuildRecentRecordingsMenu()
         action->setToolTip(QDir::toNativeSeparators(path));
         connect(action, &QAction::triggered, this, [this, path]()
                 {
-                    if (path.endsWith(QStringLiteral(".vscn"), Qt::CaseInsensitive))
+                    if (path.endsWith(QStringLiteral(".escn"), Qt::CaseInsensitive))
                         this->openScanPlayback(path);
                     else
                         this->openPlayback(path);
@@ -2243,7 +2248,7 @@ void vuprs::client::MainWindow::rebuildRecentRecordingsMenu()
             });
 }
 
-void vuprs::client::MainWindow::openRecordingDirectory()
+void beamedge::client::MainWindow::openRecordingDirectory()
 {
     const QString directory = this->recordingDirectoryPath();
     if (!QDir().mkpath(directory))
@@ -2255,9 +2260,9 @@ void vuprs::client::MainWindow::openRecordingDirectory()
     QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
 }
 
-void vuprs::client::MainWindow::openLogDirectory()
+void beamedge::client::MainWindow::openLogDirectory()
 {
-    const QString directory = QFileInfo(vuprs::client::logFilePath()).absolutePath();
+    const QString directory = QFileInfo(beamedge::client::logFilePath()).absolutePath();
     if (!QDir().mkpath(directory))
     {
         QMessageBox::warning(this, I18N("打开日志目录"),
@@ -2267,7 +2272,7 @@ void vuprs::client::MainWindow::openLogDirectory()
     QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
 }
 
-void vuprs::client::MainWindow::checkForUpdates(bool manual)
+void beamedge::client::MainWindow::checkForUpdates(bool manual)
 {
     if (this->updateChecker_ == nullptr)
         return;
@@ -2285,18 +2290,40 @@ void vuprs::client::MainWindow::checkForUpdates(bool manual)
     this->updateChecker_->checkLatest();
 }
 
-void vuprs::client::MainWindow::onCheckForUpdates()
+void beamedge::client::MainWindow::onCheckForUpdates()
 {
     this->checkForUpdates(true);
 }
 
-void vuprs::client::MainWindow::onShowAbout()
+void beamedge::client::MainWindow::onOpenServerManagement()
+{
+    if (!this->serverReady() || this->client_ == nullptr)
+    {
+        this->statusBar()->showMessage(I18N("请先连接服务器并确认身份"), 4000);
+        return;
+    }
+    const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
+    const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
+    ServerManagementDialog dialog(this->client_,
+                                  host,
+                                  port,
+                                  this->config_.updateToken,
+                                  this->serverLimits_,
+                                  this->serverVersion_,
+                                  this);
+    connect(&dialog, &ServerManagementDialog::logMessage,
+            this, [this](const QString &message)
+            { this->logMessage(message); });
+    dialog.exec();
+}
+
+void beamedge::client::MainWindow::onShowAbout()
 {
     AboutDialog dialog(this);
     dialog.exec();
 }
 
-bool vuprs::client::MainWindow::hasRecordingDiskSpace(qint64 required_bytes, bool notify)
+bool beamedge::client::MainWindow::hasRecordingDiskSpace(qint64 required_bytes, bool notify)
 {
     const QString directory = this->recordingDirectoryPath();
     QDir().mkpath(directory);
@@ -2321,17 +2348,17 @@ bool vuprs::client::MainWindow::hasRecordingDiskSpace(qint64 required_bytes, boo
     return false;
 }
 
-void vuprs::client::MainWindow::onMockClicked()
+void beamedge::client::MainWindow::onMockClicked()
 {
     this->startConnection(QStringLiteral("127.0.0.1"), 18080, I18N("本地 Mock"));
 }
 
-void vuprs::client::MainWindow::onBoardConnectClicked()
+void beamedge::client::MainWindow::onBoardConnectClicked()
 {
     this->startConnection(this->config_.host, this->config_.port, I18N("连接板卡"));
 }
 
-void vuprs::client::MainWindow::onConnectionChanged(bool connected, const QString &detail)
+void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QString &detail)
 {
     if (detail == QStringLiteral("连接中..."))
     {
@@ -2425,7 +2452,7 @@ void vuprs::client::MainWindow::onConnectionChanged(bool connected, const QStrin
     }
 }
 
-void vuprs::client::MainWindow::onCommandFinished(quint32 requestId,
+void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                                                    const QString &cmd,
                                                    bool ok,
                                                    int error,
@@ -2630,6 +2657,13 @@ void vuprs::client::MainWindow::onCommandFinished(quint32 requestId,
         if (this->settingsPendingScanAcks_ > 0)
             --this->settingsPendingScanAcks_;
     }
+    else if (cmd == QStringLiteral("update_prepare"))
+    {
+        // The server stops signal processing before a package upload.
+        this->deviceRunning_ = false;
+        this->dataStalled_ = false;
+        this->updateStatusLabels();
+    }
 
     if (this->settingsApplyActive_)
         this->finishSettingsApply();
@@ -2648,13 +2682,13 @@ void vuprs::client::MainWindow::onCommandFinished(quint32 requestId,
     }
 }
 
-void vuprs::client::MainWindow::onProtocolError(const QString &detail)
+void beamedge::client::MainWindow::onProtocolError(const QString &detail)
 {
     this->logMessage(LOG("协议/网络错误: ") + I18n::englishText(detail));
     this->statusBar()->showMessage(detail, 5000);
 }
 
-void vuprs::client::MainWindow::onDataTimer()
+void beamedge::client::MainWindow::onDataTimer()
 {
     QVector<BeamFrame> frames;
     const int count = this->beamQueue_->drain(&frames, 128);
@@ -2752,7 +2786,7 @@ void vuprs::client::MainWindow::onDataTimer()
     this->updateStatusLabels();
 }
 
-void vuprs::client::MainWindow::onStatusTimer()
+void beamedge::client::MainWindow::onStatusTimer()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const qint64 elapsed = std::max<qint64>(1, now - this->statusWindowStartMs_);
@@ -2798,7 +2832,7 @@ void vuprs::client::MainWindow::onStatusTimer()
     this->updateStatusLabels();
 }
 
-void vuprs::client::MainWindow::onApplyAlgorithmFromMain()
+void beamedge::client::MainWindow::onApplyAlgorithmFromMain()
 {
     AlgorithmValues values = this->algorithmValues_;
     values.samplingFrequency = this->fsSpin_->value();
@@ -2824,7 +2858,7 @@ void vuprs::client::MainWindow::onApplyAlgorithmFromMain()
     this->logMessage(LOG("算法参数已下发, 等待服务端重启波束形成器"));
 }
 
-void vuprs::client::MainWindow::onApplyBeamformer()
+void beamedge::client::MainWindow::onApplyBeamformer()
 {
     if (!this->serverReady())
         return;
@@ -2836,28 +2870,28 @@ void vuprs::client::MainWindow::onApplyBeamformer()
     this->sendCommand(QStringLiteral("change_beamformer"), params);
 }
 
-void vuprs::client::MainWindow::onStart()
+void beamedge::client::MainWindow::onStart()
 {
     if (!this->serverReady())
         return;
     this->sendCommand(QStringLiteral("start"));
 }
 
-void vuprs::client::MainWindow::onStop()
+void beamedge::client::MainWindow::onStop()
 {
     if (!this->serverReady())
         return;
     this->sendCommand(QStringLiteral("stop"));
 }
 
-void vuprs::client::MainWindow::onReset()
+void beamedge::client::MainWindow::onReset()
 {
     if (!this->serverReady())
         return;
     this->sendCommand(QStringLiteral("reset"));
 }
 
-void vuprs::client::MainWindow::onApplyRedirect()
+void beamedge::client::MainWindow::onApplyRedirect()
 {
     if (!this->serverReady())
         return;
@@ -2872,7 +2906,7 @@ void vuprs::client::MainWindow::onApplyRedirect()
     this->sendCommand(QStringLiteral("redirect"), params);
 }
 
-void vuprs::client::MainWindow::sendEnableScanCommand(const QString &reason)
+void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
 {
     const int max_points = std::max(1, this->serverLimits_.maxScanPoints);
     const int points = std::max(1, std::min(this->config_.scanPointsHalf, max_points));
@@ -2890,7 +2924,7 @@ void vuprs::client::MainWindow::sendEnableScanCommand(const QString &reason)
     this->sendCommand(QStringLiteral("enable_scan"), params);
 }
 
-void vuprs::client::MainWindow::onScanToggleClicked()
+void beamedge::client::MainWindow::onScanToggleClicked()
 {
     if (!this->serverReady())
         return;
@@ -2900,7 +2934,7 @@ void vuprs::client::MainWindow::onScanToggleClicked()
         this->sendEnableScanCommand(I18N("用户开启"));
 }
 
-void vuprs::client::MainWindow::onRecordClicked()
+void beamedge::client::MainWindow::onRecordClicked()
 {
     if (this->recordingFinalizing_)
     {
@@ -2962,7 +2996,7 @@ void vuprs::client::MainWindow::onRecordClicked()
     this->updateRecordingUi();
 }
 
-void vuprs::client::MainWindow::onOpenMediaFile()
+void beamedge::client::MainWindow::onOpenMediaFile()
 {
     QString start_dir = this->recordingDirectoryPath();
     if (start_dir.isEmpty() || !QDir(start_dir).exists())
@@ -2970,21 +3004,21 @@ void vuprs::client::MainWindow::onOpenMediaFile()
 
     const QString path = QFileDialog::getOpenFileName(
         this, I18N("打开回放"), start_dir,
-        I18N("VUPRS 录制 (*.vbf *.vscn *.part);;所有文件 (*)"));
+        I18N("BeamEdge 录制 (*.ebf *.escn *.part);;所有文件 (*)"));
     if (path.isEmpty())
         return;
 
     const QString suffix = QFileInfo(path).completeSuffix().toLower();
-    if (suffix == QStringLiteral("vscn") || suffix == QStringLiteral("vscn.part"))
+    if (suffix == QStringLiteral("escn") || suffix == QStringLiteral("escn.part"))
         this->openScanPlayback(path);
-    else if (suffix == QStringLiteral("vbf") || suffix == QStringLiteral("vbf.part"))
+    else if (suffix == QStringLiteral("ebf") || suffix == QStringLiteral("ebf.part"))
         this->openPlayback(path);
     else
         QMessageBox::warning(this, I18N("打开回放"),
-                             I18N("无法识别录制类型, 请选择 .vbf 或 .vscn 文件."));
+                             I18N("无法识别录制类型, 请选择 .ebf 或 .escn 文件."));
 }
 
-void vuprs::client::MainWindow::onOpenPlayback()
+void beamedge::client::MainWindow::onOpenPlayback()
 {
     QString start_dir = this->recordingDirectoryPath();
     if (start_dir.isEmpty() || !QDir(start_dir).exists())
@@ -2992,14 +3026,14 @@ void vuprs::client::MainWindow::onOpenPlayback()
 
     const QString path = QFileDialog::getOpenFileName(
         this, I18N("打开回放"), start_dir,
-        I18N("VUPRS BF 录制 (*.vbf *.part);;所有文件 (*)"));
+        I18N("BeamEdge BF 录制 (*.ebf *.part);;所有文件 (*)"));
     if (!path.isEmpty())
         this->loadPlaybackFile(path);
 }
 
-bool vuprs::client::MainWindow::loadPlaybackFile(const QString &path)
+bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
 {
-    VbfReader reader;
+    EbfReader reader;
     QString error;
     if (!reader.open(path, &error))
     {
@@ -3020,14 +3054,14 @@ bool vuprs::client::MainWindow::loadPlaybackFile(const QString &path)
     }
 
     BeamFrame first;
-    VbfReader::Result read_result = reader.next(&first, &error);
-    if (read_result == VbfReader::Result::Error)
+    EbfReader::Result read_result = reader.next(&first, &error);
+    if (read_result == EbfReader::Result::Error)
     {
         this->logMessage(LOG("回放失败: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
         return false;
     }
-    if (read_result == VbfReader::Result::End)
+    if (read_result == EbfReader::Result::End)
     {
         const QString message = I18N("文件中没有 BF 数据");
         this->logMessage(LOG("回放失败: ") + message);
@@ -3094,7 +3128,7 @@ bool vuprs::client::MainWindow::loadPlaybackFile(const QString &path)
     append_frame(first);
     BeamFrame frame;
     int since_progress = 0;
-    while ((read_result = reader.next(&frame, &error)) == VbfReader::Result::Frame)
+    while ((read_result = reader.next(&frame, &error)) == EbfReader::Result::Frame)
     {
         append_frame(frame);
         if (++since_progress >= 200)
@@ -3112,7 +3146,7 @@ bool vuprs::client::MainWindow::loadPlaybackFile(const QString &path)
         }
     }
     progress.setValue(1000);
-    if (read_result == VbfReader::Result::Error)
+    if (read_result == EbfReader::Result::Error)
     {
         this->logMessage(LOG("回放失败: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
@@ -3133,7 +3167,7 @@ bool vuprs::client::MainWindow::loadPlaybackFile(const QString &path)
                          .arg(loaded.totalSamples())
                          .arg(duration_s, 0, 'f', 3)
                          .arg(sample_rate_hz, 0, 'f', 3));
-    const VbfStatistics &statistics = reader.statistics();
+    const EbfStatistics &statistics = reader.statistics();
     if (statistics.bitsPerSample == 16)
     {
         if (statistics.hasQuantizationStats)
@@ -3187,7 +3221,7 @@ bool vuprs::client::MainWindow::loadPlaybackFile(const QString &path)
     return true;
 }
 
-void vuprs::client::MainWindow::enterPlayback()
+void beamedge::client::MainWindow::enterPlayback()
 {
     this->playbackRangeActive_ = false;
     this->playbackRangeStart_ = 0;
@@ -3256,7 +3290,7 @@ void vuprs::client::MainWindow::enterPlayback()
     this->applyStftSettings();
 }
 
-void vuprs::client::MainWindow::exitPlayback()
+void beamedge::client::MainWindow::exitPlayback()
 {
     if (!this->playbackActive_)
         return;
@@ -3320,10 +3354,10 @@ void vuprs::client::MainWindow::exitPlayback()
     this->lastSpectrumUpdateMs_ = 0;
     this->applySpectrumSettings();
     this->applyStftSettings();
-    this->logMessage(LOG("已退出 .vbf 回放"));
+    this->logMessage(LOG("已退出 .ebf 回放"));
 }
 
-void vuprs::client::MainWindow::onPlaybackToggle()
+void beamedge::client::MainWindow::onPlaybackToggle()
 {
     if (!this->playbackActive_)
         return;
@@ -3367,7 +3401,7 @@ void vuprs::client::MainWindow::onPlaybackToggle()
     this->updatePlaybackUi();
 }
 
-void vuprs::client::MainWindow::pausePlayback()
+void beamedge::client::MainWindow::pausePlayback()
 {
     if (this->playbackTimer_ != nullptr)
         this->playbackTimer_->stop();
@@ -3377,12 +3411,12 @@ void vuprs::client::MainWindow::pausePlayback()
     this->updatePlaybackUi();
 }
 
-void vuprs::client::MainWindow::onPlaybackClose()
+void beamedge::client::MainWindow::onPlaybackClose()
 {
     this->exitPlayback();
 }
 
-void vuprs::client::MainWindow::onPlaybackTimer()
+void beamedge::client::MainWindow::onPlaybackTimer()
 {
     if (!this->playbackActive_ || !this->playbackPlaying_ ||
         this->playbackSampleRateHz_ <= 0.0)
@@ -3412,7 +3446,7 @@ void vuprs::client::MainWindow::onPlaybackTimer()
     this->updatePlaybackUi();
 }
 
-void vuprs::client::MainWindow::onPlaybackSliderMoved(int ms)
+void beamedge::client::MainWindow::onPlaybackSliderMoved(int ms)
 {
     if (!this->playbackActive_ || this->playbackSampleRateHz_ <= 0.0)
         return;
@@ -3420,7 +3454,7 @@ void vuprs::client::MainWindow::onPlaybackSliderMoved(int ms)
         std::llround(static_cast<double>(ms) / 1000.0 * this->playbackSampleRateHz_)));
 }
 
-void vuprs::client::MainWindow::seekPlayback(qint64 sample)
+void beamedge::client::MainWindow::seekPlayback(qint64 sample)
 {
     if (!this->playbackActive_)
         return;
@@ -3442,14 +3476,14 @@ void vuprs::client::MainWindow::seekPlayback(qint64 sample)
     this->updatePlaybackUi();
 }
 
-void vuprs::client::MainWindow::onWaveformRangeSelected(qint64 startSample, qint64 endSample)
+void beamedge::client::MainWindow::onWaveformRangeSelected(qint64 startSample, qint64 endSample)
 {
     if (!this->playbackActive_)
         return;
     this->selectPlaybackRange(startSample, endSample);
 }
 
-void vuprs::client::MainWindow::onSelectPlaybackRange()
+void beamedge::client::MainWindow::onSelectPlaybackRange()
 {
     if (!this->playbackActive_ || this->playbackSampleRateHz_ <= 0.0 ||
         this->playbackTotalSamples_ <= 0)
@@ -3481,7 +3515,7 @@ void vuprs::client::MainWindow::onSelectPlaybackRange()
     this->selectPlaybackRange(start, end);
 }
 
-void vuprs::client::MainWindow::selectPlaybackRange(qint64 startSample, qint64 endSample)
+void beamedge::client::MainWindow::selectPlaybackRange(qint64 startSample, qint64 endSample)
 {
     if (!this->playbackActive_ || this->playbackSampleRateHz_ <= 0.0 ||
         this->playbackTotalSamples_ <= 0)
@@ -3519,14 +3553,14 @@ void vuprs::client::MainWindow::selectPlaybackRange(qint64 startSample, qint64 e
         5000);
 }
 
-void vuprs::client::MainWindow::clearPlaybackRange()
+void beamedge::client::MainWindow::clearPlaybackRange()
 {
     this->playbackRangeActive_ = false;
     this->playbackRangeStart_ = 0;
     this->playbackRangeEnd_ = 0;
 }
 
-void vuprs::client::MainWindow::updatePlaybackUi()
+void beamedge::client::MainWindow::updatePlaybackUi()
 {
     if (!this->playbackActive_)
         return;
@@ -3549,7 +3583,7 @@ void vuprs::client::MainWindow::updatePlaybackUi()
                                                                 : I18N("播放"));
 }
 
-void vuprs::client::MainWindow::updatePlaybackView()
+void beamedge::client::MainWindow::updatePlaybackView()
 {
     if (!this->playbackActive_ || this->playbackTotalSamples_ <= 0)
         return;
@@ -3563,7 +3597,7 @@ void vuprs::client::MainWindow::updatePlaybackView()
     this->waveformWidget_->setViewRange(start, span);
 }
 
-qint64 vuprs::client::MainWindow::playbackDurationMs() const
+qint64 beamedge::client::MainWindow::playbackDurationMs() const
 {
     if (this->playbackSampleRateHz_ <= 0.0)
         return 0;
@@ -3571,7 +3605,7 @@ qint64 vuprs::client::MainWindow::playbackDurationMs() const
         static_cast<double>(this->playbackTotalSamples_) * 1000.0 / this->playbackSampleRateHz_));
 }
 
-QString vuprs::client::MainWindow::formatPlaybackTime(qint64 ms) const
+QString beamedge::client::MainWindow::formatPlaybackTime(qint64 ms) const
 {
     ms = std::max<qint64>(0, ms);
     const qint64 total_seconds = ms / 1000;
@@ -3593,7 +3627,7 @@ QString vuprs::client::MainWindow::formatPlaybackTime(qint64 ms) const
         .arg(millis, 3, 10, QLatin1Char('0'));
 }
 
-void vuprs::client::MainWindow::onExportPlaybackCsv()
+void beamedge::client::MainWindow::onExportPlaybackCsv()
 {
     if (!this->playbackActive_ || this->playbackPath_.isEmpty())
     {
@@ -3601,19 +3635,19 @@ void vuprs::client::MainWindow::onExportPlaybackCsv()
         return;
     }
 
-    const QString vbf_path = this->playbackPath_;
-    const QFileInfo vbf_info(vbf_path);
-    const QString suggested = vbf_info.absolutePath() + QLatin1Char('/') +
-                              vbf_info.completeBaseName() + QStringLiteral(".csv");
+    const QString ebf_path = this->playbackPath_;
+    const QFileInfo ebf_info(ebf_path);
+    const QString suggested = ebf_info.absolutePath() + QLatin1Char('/') +
+                              ebf_info.completeBaseName() + QStringLiteral(".csv");
     const QString csv_path = QFileDialog::getSaveFileName(
         this, I18N("导出 CSV"), suggested,
         I18N("CSV 文件 (*.csv);;所有文件 (*)"));
     if (csv_path.isEmpty())
         return;
-    if (QFileInfo(csv_path).absoluteFilePath() == vbf_info.absoluteFilePath())
+    if (QFileInfo(csv_path).absoluteFilePath() == ebf_info.absoluteFilePath())
     {
         QMessageBox::warning(this, I18N("导出 CSV"),
-                             I18N("CSV 输出路径不能与 .vbf 相同"));
+                             I18N("CSV 输出路径不能与 .ebf 相同"));
         return;
     }
 
@@ -3624,9 +3658,9 @@ void vuprs::client::MainWindow::onExportPlaybackCsv()
     progress.setValue(0);
 
     QString error;
-    VbfCsvExportResult result;
-    const bool ok = exportVbfToCsv(
-        vbf_path, csv_path, &error,
+    EbfCsvExportResult result;
+    const bool ok = exportEbfToCsv(
+        ebf_path, csv_path, &error,
         [&progress](qint64 processed, qint64 total)
         {
             if (total > 0)
@@ -3658,15 +3692,15 @@ void vuprs::client::MainWindow::onExportPlaybackCsv()
                          .arg(result.frames)
                          .arg(result.rows));
     if (result.truncated)
-        this->logMessage(LOG("源 .vbf 末尾不完整,已导出完整的帧"));
+        this->logMessage(LOG("源 .ebf 末尾不完整,已导出完整的帧"));
     if (!result.hasFooter)
-        this->logMessage(LOG("源 .vbf 缺少文件尾,可能是未正常停止的录制"));
+        this->logMessage(LOG("源 .ebf 缺少文件尾,可能是未正常停止的录制"));
     this->statusBar()->showMessage(
         I18N("CSV 导出完成: %1(%2 行)").arg(QFileInfo(csv_path).fileName()).arg(result.rows),
         5000);
 }
 
-void vuprs::client::MainWindow::onExportSpectrumCsv()
+void beamedge::client::MainWindow::onExportSpectrumCsv()
 {
     SpectrumWidget::ExportData data;
     if (this->spectrumWidget_ == nullptr || !this->spectrumWidget_->spectrumExportData(&data))
@@ -3736,7 +3770,7 @@ void vuprs::client::MainWindow::onExportSpectrumCsv()
     this->logMessage(LOG("已导出频谱 CSV: ") + path);
 }
 
-void vuprs::client::MainWindow::onExportStftPng()
+void beamedge::client::MainWindow::onExportStftPng()
 {
     if (this->stftWidget_ == nullptr || !this->stftWidget_->hasData())
     {
@@ -3769,7 +3803,7 @@ void vuprs::client::MainWindow::onExportStftPng()
     this->logMessage(LOG("已导出 STFT 图片: ") + path);
 }
 
-void vuprs::client::MainWindow::onExportStftCsv()
+void beamedge::client::MainWindow::onExportStftCsv()
 {
     SpectrumWidget::StftExportData data;
     if (this->stftWidget_ == nullptr || !this->stftWidget_->stftExportData(&data))
@@ -3862,12 +3896,12 @@ void vuprs::client::MainWindow::onExportStftCsv()
     this->logMessage(LOG("已导出 STFT CSV: ") + path);
 }
 
-void vuprs::client::MainWindow::onOpenSettings()
+void beamedge::client::MainWindow::onOpenSettings()
 {
     this->showSettings(0);
 }
 
-void vuprs::client::MainWindow::showSettings(int tab_index)
+void beamedge::client::MainWindow::showSettings(int tab_index)
 {
     AppConfig initial = this->config_;
     initial.recordingDirectory = this->recordingDirectoryPath();
@@ -3915,7 +3949,7 @@ void vuprs::client::MainWindow::showSettings(int tab_index)
     this->settingsDialog_ = nullptr;
 }
 
-void vuprs::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialog)
+void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialog)
 {
     if (!dialog.applyChanges())
     {
@@ -4009,7 +4043,7 @@ void vuprs::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialog)
         this->finishSettingsApply();
 }
 
-void vuprs::client::MainWindow::finishSettingsApply()
+void beamedge::client::MainWindow::finishSettingsApply()
 {
     if (!this->settingsApplyActive_)
         return;
@@ -4035,7 +4069,7 @@ void vuprs::client::MainWindow::finishSettingsApply()
     }
 }
 
-void vuprs::client::MainWindow::noteSettingsApplyFailure(const QString &detail)
+void beamedge::client::MainWindow::noteSettingsApplyFailure(const QString &detail)
 {
     if (!this->settingsApplyActive_)
         return;
@@ -4047,7 +4081,7 @@ void vuprs::client::MainWindow::noteSettingsApplyFailure(const QString &detail)
     this->finishSettingsApply();
 }
 
-void vuprs::client::MainWindow::applyConfig(const AppConfig &config)
+void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
 {
     const AppConfig previous = this->config_;
     this->config_ = config;
@@ -4087,14 +4121,14 @@ void vuprs::client::MainWindow::applyConfig(const AppConfig &config)
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::onScanModeChanged(int index)
+void beamedge::client::MainWindow::onScanModeChanged(int index)
 {
     this->hemisphereWidget_->setDisplayMode(
         index == 1 ? HemisphereWidget::DisplayMode::Linear
                    : HemisphereWidget::DisplayMode::PowerDb);
 }
 
-void vuprs::client::MainWindow::onOpenScanPlayback()
+void beamedge::client::MainWindow::onOpenScanPlayback()
 {
     QString start_dir = this->recordingDirectoryPath();
     if (start_dir.isEmpty() || !QDir(start_dir).exists())
@@ -4102,12 +4136,12 @@ void vuprs::client::MainWindow::onOpenScanPlayback()
 
     const QString path = QFileDialog::getOpenFileName(
         this, I18N("打开扫描回放"), start_dir,
-        I18N("VUPRS 扫描录制 (*.vscn *.part);;所有文件 (*)"));
+        I18N("BeamEdge 扫描录制 (*.escn *.part);;所有文件 (*)"));
     if (!path.isEmpty())
         this->loadScanPlaybackFile(path);
 }
 
-bool vuprs::client::MainWindow::loadScanPlaybackFile(const QString &path)
+bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
 {
     ScanReader reader;
     QString error;
@@ -4199,7 +4233,7 @@ bool vuprs::client::MainWindow::loadScanPlaybackFile(const QString &path)
     return true;
 }
 
-void vuprs::client::MainWindow::showScanPlaybackFrame()
+void beamedge::client::MainWindow::showScanPlaybackFrame()
 {
     if (!this->scanPlaybackActive_ || this->scanPlaybackFrames_.isEmpty())
         return;
@@ -4210,7 +4244,7 @@ void vuprs::client::MainWindow::showScanPlaybackFrame()
     this->updateScanPlaybackUi();
 }
 
-void vuprs::client::MainWindow::updateScanPlaybackUi()
+void beamedge::client::MainWindow::updateScanPlaybackUi()
 {
     if (!this->scanPlaybackActive_)
         return;
@@ -4235,7 +4269,7 @@ void vuprs::client::MainWindow::updateScanPlaybackUi()
                                                  : I18N("播放"));
 }
 
-void vuprs::client::MainWindow::onScanPlaybackToggle()
+void beamedge::client::MainWindow::onScanPlaybackToggle()
 {
     if (!this->scanPlaybackActive_ || this->scanPlaybackFrames_.isEmpty())
         return;
@@ -4254,7 +4288,7 @@ void vuprs::client::MainWindow::onScanPlaybackToggle()
     this->updateScanPlaybackUi();
 }
 
-void vuprs::client::MainWindow::pauseScanPlayback()
+void beamedge::client::MainWindow::pauseScanPlayback()
 {
     if (this->scanPlaybackTimer_ != nullptr)
         this->scanPlaybackTimer_->stop();
@@ -4264,7 +4298,7 @@ void vuprs::client::MainWindow::pauseScanPlayback()
     this->updateScanPlaybackUi();
 }
 
-void vuprs::client::MainWindow::onScanPlaybackTimer()
+void beamedge::client::MainWindow::onScanPlaybackTimer()
 {
     if (!this->scanPlaybackActive_ || !this->scanPlaybackPlaying_)
         return;
@@ -4277,7 +4311,7 @@ void vuprs::client::MainWindow::onScanPlaybackTimer()
     this->showScanPlaybackFrame();
 }
 
-void vuprs::client::MainWindow::onScanPlaybackSliderMoved(int index)
+void beamedge::client::MainWindow::onScanPlaybackSliderMoved(int index)
 {
     if (!this->scanPlaybackActive_)
         return;
@@ -4285,12 +4319,12 @@ void vuprs::client::MainWindow::onScanPlaybackSliderMoved(int index)
     this->showScanPlaybackFrame();
 }
 
-void vuprs::client::MainWindow::onScanPlaybackClose()
+void beamedge::client::MainWindow::onScanPlaybackClose()
 {
     this->exitScanPlayback();
 }
 
-void vuprs::client::MainWindow::exitScanPlayback()
+void beamedge::client::MainWindow::exitScanPlayback()
 {
     if (!this->scanPlaybackActive_)
         return;
@@ -4317,7 +4351,7 @@ void vuprs::client::MainWindow::exitScanPlayback()
     this->logMessage(LOG("已退出扫描回放"));
 }
 
-vuprs::client::ScanFrame vuprs::client::MainWindow::currentScanFrame() const
+beamedge::client::ScanFrame beamedge::client::MainWindow::currentScanFrame() const
 {
     if (this->scanPlaybackActive_ &&
         this->scanPlaybackIndex_ >= 0 &&
@@ -4330,7 +4364,7 @@ vuprs::client::ScanFrame vuprs::client::MainWindow::currentScanFrame() const
     return ScanFrame();
 }
 
-void vuprs::client::MainWindow::onExportScanCsv()
+void beamedge::client::MainWindow::onExportScanCsv()
 {
     const ScanFrame frame = this->currentScanFrame();
     if (frame.values.isEmpty())
@@ -4377,7 +4411,7 @@ void vuprs::client::MainWindow::onExportScanCsv()
                                    5000);
 }
 
-void vuprs::client::MainWindow::onBeamDirectionPicked(double altDeg, double azDeg)
+void beamedge::client::MainWindow::onBeamDirectionPicked(double altDeg, double azDeg)
 {
     this->altSpin_->setValue(altDeg);
     this->azSpin_->setValue(azDeg);
@@ -4387,17 +4421,17 @@ void vuprs::client::MainWindow::onBeamDirectionPicked(double altDeg, double azDe
                          .arg(azDeg, 0, 'f', 2));
 }
 
-void vuprs::client::MainWindow::onAutoFollowChanged(bool enabled)
+void beamedge::client::MainWindow::onAutoFollowChanged(bool enabled)
 {
     this->waveformWidget_->setAutoFollow(enabled);
 }
 
-void vuprs::client::MainWindow::onFreezeChanged(bool frozen)
+void beamedge::client::MainWindow::onFreezeChanged(bool frozen)
 {
     this->waveformWidget_->setFrozen(frozen);
 }
 
-void vuprs::client::MainWindow::onYModeChanged(int index)
+void beamedge::client::MainWindow::onYModeChanged(int index)
 {
     if (this->yFixedRangePanel_ != nullptr)
         this->yFixedRangePanel_->setVisible(index == 1);
@@ -4416,7 +4450,7 @@ void vuprs::client::MainWindow::onYModeChanged(int index)
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::onYRangeChanged()
+void beamedge::client::MainWindow::onYRangeChanged()
 {
     if (this->yModeCombo_ == nullptr)
         return;
@@ -4429,7 +4463,7 @@ void vuprs::client::MainWindow::onYRangeChanged()
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::onYViewChanged(int mode, double minimum, double maximum)
+void beamedge::client::MainWindow::onYViewChanged(int mode, double minimum, double maximum)
 {
     if (this->yModeCombo_ == nullptr)
         return;
@@ -4447,7 +4481,7 @@ void vuprs::client::MainWindow::onYViewChanged(int mode, double minimum, double 
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::onApplyWindowSeconds()
+void beamedge::client::MainWindow::onApplyWindowSeconds()
 {
     const double seconds = this->windowSecondsSpin_->value();
     this->waveformWidget_->setViewWindowSeconds(seconds);
@@ -4462,7 +4496,7 @@ void vuprs::client::MainWindow::onApplyWindowSeconds()
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::onApplyYAxis()
+void beamedge::client::MainWindow::onApplyYAxis()
 {
     if (this->yModeCombo_ == nullptr)
         return;
@@ -4498,7 +4532,7 @@ void vuprs::client::MainWindow::onApplyYAxis()
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::updateWaveformApplyFeedback()
+void beamedge::client::MainWindow::updateWaveformApplyFeedback()
 {
     if (this->windowApplyButton_ == nullptr || this->yApplyButton_ == nullptr)
         return;
@@ -4525,7 +4559,7 @@ void vuprs::client::MainWindow::updateWaveformApplyFeedback()
         y_applied ? I18N("应用 ✓") : I18N("应用"));
 }
 
-void vuprs::client::MainWindow::onResetView()
+void beamedge::client::MainWindow::onResetView()
 {
     if (this->playbackActive_)
     {
@@ -4544,13 +4578,13 @@ void vuprs::client::MainWindow::onResetView()
     this->waveformWidget_->resetView();
 }
 
-void vuprs::client::MainWindow::onWindowSecondsEdited(double seconds)
+void beamedge::client::MainWindow::onWindowSecondsEdited(double seconds)
 {
     Q_UNUSED(seconds);
     this->updateWaveformApplyFeedback();
 }
 
-void vuprs::client::MainWindow::onSpectrumToggled(bool enabled)
+void beamedge::client::MainWindow::onSpectrumToggled(bool enabled)
 {
     if (this->spectrumCard_ == nullptr || this->spectrumWidget_ == nullptr)
         return;
@@ -4581,7 +4615,7 @@ void vuprs::client::MainWindow::onSpectrumToggled(bool enabled)
     }
 }
 
-void vuprs::client::MainWindow::updateSpectrum()
+void beamedge::client::MainWindow::updateSpectrum()
 {
     if (this->spectrumCard_ == nullptr || this->spectrumWidget_ == nullptr ||
         this->stftWidget_ == nullptr || !this->spectrumCard_->isVisible())
@@ -4660,7 +4694,7 @@ void vuprs::client::MainWindow::updateSpectrum()
     widget->setInput(samples, rate);
 }
 
-void vuprs::client::MainWindow::applySpectrumSettings()
+void beamedge::client::MainWindow::applySpectrumSettings()
 {
     if (this->spectrumWidget_ == nullptr)
         return;
@@ -4679,7 +4713,7 @@ void vuprs::client::MainWindow::applySpectrumSettings()
     this->updateSpectrum();
 }
 
-void vuprs::client::MainWindow::applyStftSettings()
+void beamedge::client::MainWindow::applyStftSettings()
 {
     if (this->stftWidget_ == nullptr)
         return;
@@ -4704,7 +4738,7 @@ void vuprs::client::MainWindow::applyStftSettings()
     this->updateSpectrum();
 }
 
-void vuprs::client::MainWindow::updateSpectrumResampleApplyState()
+void beamedge::client::MainWindow::updateSpectrumResampleApplyState()
 {
     if (this->spectrumResampleApplyButton_ == nullptr)
         return;
@@ -4720,7 +4754,7 @@ void vuprs::client::MainWindow::updateSpectrumResampleApplyState()
                       kIconOnAccent);
 }
 
-void vuprs::client::MainWindow::updateStftApplyState()
+void beamedge::client::MainWindow::updateStftApplyState()
 {
     if (this->stftApplyButton_ == nullptr)
         return;
@@ -4730,7 +4764,7 @@ void vuprs::client::MainWindow::updateStftApplyState()
         SetButtonIcon(this->stftApplyButton_, QStringLiteral("apply"), kIconOnAccent);
 }
 
-void vuprs::client::MainWindow::updateStftIntervalLimit()
+void beamedge::client::MainWindow::updateStftIntervalLimit()
 {
     if (this->stftIntervalSpin_ == nullptr)
         return;
@@ -4766,7 +4800,7 @@ void vuprs::client::MainWindow::updateStftIntervalLimit()
     }
 }
 
-void vuprs::client::MainWindow::setSpectrumPlotExpanded(bool expanded)
+void beamedge::client::MainWindow::setSpectrumPlotExpanded(bool expanded)
 {
     if (this->wavePlotSplitter_ == nullptr || this->spectrumCard_ == nullptr)
         return;
@@ -4795,7 +4829,7 @@ void vuprs::client::MainWindow::setSpectrumPlotExpanded(bool expanded)
     this->updateSpectrumExpandButtons();
 }
 
-void vuprs::client::MainWindow::updateSpectrumExpandButtons()
+void beamedge::client::MainWindow::updateSpectrumExpandButtons()
 {
     const auto update_one = [this](QPushButton *button)
     {
@@ -4814,7 +4848,7 @@ void vuprs::client::MainWindow::updateSpectrumExpandButtons()
     }
 }
 
-void vuprs::client::MainWindow::updateSpectrumControls()
+void beamedge::client::MainWindow::updateSpectrumControls()
 {
     if (this->spectrumPlaybackControls_ != nullptr)
         this->spectrumPlaybackControls_->setVisible(this->playbackActive_);
@@ -4826,7 +4860,7 @@ void vuprs::client::MainWindow::updateSpectrumControls()
     }
 }
 
-void vuprs::client::MainWindow::setConnectingUi(bool connecting)
+void beamedge::client::MainWindow::setConnectingUi(bool connecting)
 {
     if (!connecting)
         return;
@@ -4836,12 +4870,12 @@ void vuprs::client::MainWindow::setConnectingUi(bool connecting)
     this->updateConnectionButtons();
 }
 
-bool vuprs::client::MainWindow::serverReady() const
+bool beamedge::client::MainWindow::serverReady() const
 {
     return this->connected_ && this->identityConfirmed_;
 }
 
-void vuprs::client::MainWindow::updateConnectionButtons()
+void beamedge::client::MainWindow::updateConnectionButtons()
 {
     const QString board_text = I18N("连接板卡");
     QString board_label = board_text;
@@ -4853,7 +4887,7 @@ void vuprs::client::MainWindow::updateConnectionButtons()
     this->boardButton_->setText(board_label);
 }
 
-void vuprs::client::MainWindow::setConnectedUi(bool connected)
+void beamedge::client::MainWindow::setConnectedUi(bool connected)
 {
     this->boardButton_->setEnabled(!connected);
     this->disconnectButton_->setEnabled(connected);
@@ -4872,7 +4906,7 @@ void vuprs::client::MainWindow::setConnectedUi(bool connected)
     this->updateScanRecordingUi();
 }
 
-void vuprs::client::MainWindow::updateConnectionStatus(const QString &detail)
+void beamedge::client::MainWindow::updateConnectionStatus(const QString &detail)
 {
     this->connectionLabel_->setText(I18N("连接状态: %1").arg(detail));
     QPalette palette = this->connectionLabel_->palette();
@@ -4881,7 +4915,7 @@ void vuprs::client::MainWindow::updateConnectionStatus(const QString &detail)
     this->connectionLabel_->setPalette(palette);
 }
 
-void vuprs::client::MainWindow::updateConnectSpinner()
+void beamedge::client::MainWindow::updateConnectSpinner()
 {
     if (this->boardButton_ == nullptr)
         return;
@@ -4899,7 +4933,7 @@ void vuprs::client::MainWindow::updateConnectSpinner()
     this->boardButton_->setIcon(QIcon(pixmap));
 }
 
-void vuprs::client::MainWindow::updateConnectSpinnerState()
+void beamedge::client::MainWindow::updateConnectSpinnerState()
 {
     if (this->connectSpinnerTimer_ == nullptr)
         return;
@@ -4920,7 +4954,7 @@ void vuprs::client::MainWindow::updateConnectSpinnerState()
     SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
 }
 
-void vuprs::client::MainWindow::clearData()
+void beamedge::client::MainWindow::clearData()
 {
     this->waveformBuffer_.clear();
     this->waveformWidget_->update();
@@ -4953,7 +4987,7 @@ void vuprs::client::MainWindow::clearData()
     this->updateStatusLabels();
 }
 
-void vuprs::client::MainWindow::updateStatusLabels()
+void beamedge::client::MainWindow::updateStatusLabels()
 {
     this->runningLabel_->setText(I18N("运行: %1").arg(this->deviceRunning_ ? I18N("是") : I18N("否")));
     this->inferenceLabel_->setText(I18N("推理: %1").arg(this->inferenceReady_ ? I18N("可用") : I18N("未就绪")));
@@ -4990,7 +5024,7 @@ void vuprs::client::MainWindow::updateStatusLabels()
     }
 }
 
-void vuprs::client::MainWindow::updateRecordingUi()
+void beamedge::client::MainWindow::updateRecordingUi()
 {
     this->recordButton_->setText(this->recordingFinalizing_
                                      ? I18N("保存中...")
@@ -5016,7 +5050,7 @@ void vuprs::client::MainWindow::updateRecordingUi()
     }
 }
 
-void vuprs::client::MainWindow::updateRecordPulse()
+void beamedge::client::MainWindow::updateRecordPulse()
 {
     const bool bf_recording = this->recordingUi_;
     const bool scan_recording = this->scanRecordingUi_;
@@ -5032,7 +5066,7 @@ void vuprs::client::MainWindow::updateRecordPulse()
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const double period_ms = 1500.0;
-    const QColor base = vuprs::client::darkTheme() ? QColor(87, 123, 158)
+    const QColor base = beamedge::client::darkTheme() ? QColor(87, 123, 158)
                                                    : QColor(63, 111, 168);
     const QColor highlight(196, 62, 62);
     const auto apply = [&](QPushButton *button, bool active, qint64 start_ms)
@@ -5056,7 +5090,7 @@ void vuprs::client::MainWindow::updateRecordPulse()
     apply(this->scanRecordButton_, scan_recording, this->scanRecordingStartedMs_);
 }
 
-void vuprs::client::MainWindow::updateScanControlsUi()
+void beamedge::client::MainWindow::updateScanControlsUi()
 {
     if (this->scanToggleButton_ == nullptr)
         return;
@@ -5072,7 +5106,7 @@ void vuprs::client::MainWindow::updateScanControlsUi()
             : I18N("开启空间扫描."));
 }
 
-void vuprs::client::MainWindow::updateThreeDView(bool enabled)
+void beamedge::client::MainWindow::updateThreeDView(bool enabled)
 {
     if (this->threeDButton_ == nullptr || this->hemisphereWidget_ == nullptr)
         return;
@@ -5091,7 +5125,7 @@ void vuprs::client::MainWindow::updateThreeDView(bool enabled)
     QSettings().setValue(QStringLiteral("scan/threeD"), enabled);
 }
 
-void vuprs::client::MainWindow::retranslateDynamicUi()
+void beamedge::client::MainWindow::retranslateDynamicUi()
 {
     if (!this->connected_)
     {
@@ -5141,7 +5175,7 @@ void vuprs::client::MainWindow::retranslateDynamicUi()
     this->inferenceBarWidget_->update();
 }
 
-void vuprs::client::MainWindow::updateApplyFeedback()
+void beamedge::client::MainWindow::updateApplyFeedback()
 {
     if (this->applyParametersButton_ == nullptr || this->fsSpin_ == nullptr ||
         this->beamformerCombo_ == nullptr || this->altSpin_ == nullptr ||
@@ -5205,7 +5239,7 @@ void vuprs::client::MainWindow::updateApplyFeedback()
                    : I18N("把当前指向 alt/az 下发到服务器.")));
 }
 
-void vuprs::client::MainWindow::updateSaveStatusUi()
+void beamedge::client::MainWindow::updateSaveStatusUi()
 {
     QStringList parts;
     if (this->recordingFinalizing_ && this->recorder_)
@@ -5250,7 +5284,7 @@ void vuprs::client::MainWindow::updateSaveStatusUi()
     }
 }
 
-void vuprs::client::MainWindow::stopRecording(const QString &reason, bool notify)
+void beamedge::client::MainWindow::stopRecording(const QString &reason, bool notify)
 {
     if (this->recordingFinalizing_)
     {
@@ -5275,7 +5309,7 @@ void vuprs::client::MainWindow::stopRecording(const QString &reason, bool notify
     this->updateSaveStatusUi();
 }
 
-void vuprs::client::MainWindow::maybeFinishRecording()
+void beamedge::client::MainWindow::maybeFinishRecording()
 {
     if (this->recordingFinalizing_)
     {
@@ -5335,7 +5369,7 @@ void vuprs::client::MainWindow::maybeFinishRecording()
     }
 }
 
-void vuprs::client::MainWindow::onScanRecordClicked()
+void beamedge::client::MainWindow::onScanRecordClicked()
 {
     if (this->scanRecordingFinalizing_)
     {
@@ -5397,7 +5431,7 @@ void vuprs::client::MainWindow::onScanRecordClicked()
     this->updateScanRecordingUi();
 }
 
-QJsonObject vuprs::client::MainWindow::scanRecordingMetadata(int index) const
+QJsonObject beamedge::client::MainWindow::scanRecordingMetadata(int index) const
 {
     QJsonObject metadata;
     metadata["protocol_version"] = 1;
@@ -5417,7 +5451,7 @@ QJsonObject vuprs::client::MainWindow::scanRecordingMetadata(int index) const
     return metadata;
 }
 
-void vuprs::client::MainWindow::updateScanRecordingUi()
+void beamedge::client::MainWindow::updateScanRecordingUi()
 {
     this->scanRecordButton_->setText(this->scanRecordingFinalizing_
                                          ? I18N("保存中...")
@@ -5444,7 +5478,7 @@ void vuprs::client::MainWindow::updateScanRecordingUi()
     }
 }
 
-void vuprs::client::MainWindow::stopScanRecording(const QString &reason, bool notify)
+void beamedge::client::MainWindow::stopScanRecording(const QString &reason, bool notify)
 {
     if (this->scanRecordingFinalizing_)
     {
@@ -5469,7 +5503,7 @@ void vuprs::client::MainWindow::stopScanRecording(const QString &reason, bool no
     this->updateSaveStatusUi();
 }
 
-void vuprs::client::MainWindow::maybeFinishScanRecording()
+void beamedge::client::MainWindow::maybeFinishScanRecording()
 {
     if (this->scanRecordingFinalizing_)
     {
@@ -5530,14 +5564,14 @@ void vuprs::client::MainWindow::maybeFinishScanRecording()
     }
 }
 
-double vuprs::client::MainWindow::currentSampleRateHz() const
+double beamedge::client::MainWindow::currentSampleRateHz() const
 {
     if (this->waveformBuffer_.sampleRateHz() > 0.0)
         return this->waveformBuffer_.sampleRateHz();
     return this->algorithmValues_.samplingFrequency;
 }
 
-QJsonObject vuprs::client::MainWindow::algorithmParameters(const AlgorithmValues &values) const
+QJsonObject beamedge::client::MainWindow::algorithmParameters(const AlgorithmValues &values) const
 {
     QJsonObject params;
     params["fs"] = this->numberString(values.samplingFrequency);
@@ -5549,7 +5583,7 @@ QJsonObject vuprs::client::MainWindow::algorithmParameters(const AlgorithmValues
     return params;
 }
 
-bool vuprs::client::MainWindow::validateAlgorithmValues(const AlgorithmValues &values,
+bool beamedge::client::MainWindow::validateAlgorithmValues(const AlgorithmValues &values,
                                                          QString *error) const
 {
     const auto fail = [error](const QString &message)
@@ -5583,7 +5617,7 @@ bool vuprs::client::MainWindow::validateAlgorithmValues(const AlgorithmValues &v
     return true;
 }
 
-QJsonObject vuprs::client::MainWindow::recordingMetadata(int index) const
+QJsonObject beamedge::client::MainWindow::recordingMetadata(int index) const
 {
     QJsonObject metadata;
     metadata["protocol_version"] = 1;
@@ -5607,7 +5641,7 @@ QJsonObject vuprs::client::MainWindow::recordingMetadata(int index) const
     return metadata;
 }
 
-QString vuprs::client::MainWindow::recordingDirectoryPath() const
+QString beamedge::client::MainWindow::recordingDirectoryPath() const
 {
     QString directory = this->config_.recordingDirectory.trimmed();
     if (directory.isEmpty())
@@ -5623,12 +5657,12 @@ QString vuprs::client::MainWindow::recordingDirectoryPath() const
 }
 
 
-QString vuprs::client::MainWindow::numberString(double value) const
+QString beamedge::client::MainWindow::numberString(double value) const
 {
     return QString::number(value, 'f', 6);
 }
 
-void vuprs::client::MainWindow::applyAlgorithmParameters(const QJsonObject &params)
+void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &params)
 {
     const auto read_double = [&params](const QString &key, double *target)
     {
@@ -5685,7 +5719,7 @@ void vuprs::client::MainWindow::applyAlgorithmParameters(const QJsonObject &para
     this->updateApplyFeedback();
 }
 
-void vuprs::client::MainWindow::applyInferenceMetadata(const QJsonObject &params)
+void beamedge::client::MainWindow::applyInferenceMetadata(const QJsonObject &params)
 {
     const QJsonValue length_value = params.value(QStringLiteral("inference_tensor_length"));
     int length = 0;
@@ -5720,7 +5754,7 @@ void vuprs::client::MainWindow::applyInferenceMetadata(const QJsonObject &params
         this->logMessage(LOG("不支持的推理格式: ") + format);
 }
 
-void vuprs::client::MainWindow::applyServerLimits()
+void beamedge::client::MainWindow::applyServerLimits()
 {
     const ServerLimits &limits = this->serverLimits_;
     const double fs_min = std::max(0.001, limits.minSamplingFrequencyHz);

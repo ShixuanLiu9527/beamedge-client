@@ -1060,13 +1060,13 @@ QToolTip {
     }
 }
 
-QString vuprs::client::appStyleSheet(bool dark)
+QString beamedge::client::appStyleSheet(bool dark)
 {
     gDarkTheme = dark;
     return dark ? darkStyleSheet() : lightStyleSheet();
 }
 
-bool vuprs::client::darkTheme()
+bool beamedge::client::darkTheme()
 {
     return gDarkTheme;
 }
