@@ -259,8 +259,10 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     const int algorithm_index = this->scanAlgorithmCombo_->findData(this->config_.scanAlgorithm);
     this->scanAlgorithmCombo_->setCurrentIndex(algorithm_index >= 0 ? algorithm_index : 0);
     this->scanPointsSpin_ = MakeSpin(1, 10000, this->config_.scanPointsHalf);
+    const double scan_alt_min_min =
+        std::max(1.0, std::min(this->serverLimits_.minScanAltDeg, 90.0));
     this->scanAltMinSpin_ = MakeDoubleSpin(
-        10.1, 90.0, this->config_.scanAltMinDeg, QStringLiteral(" °"));
+        scan_alt_min_min, 90.0, this->config_.scanAltMinDeg, QStringLiteral(" °"));
     this->scanTaperCombo_ = new QComboBox;
     this->scanTaperCombo_->addItem(QStringLiteral("Chebyshev"), QStringLiteral("chebyshev"));
     this->scanTaperCombo_->addItem(I18N("无 (均匀)"), QStringLiteral("none"));

@@ -2935,9 +2935,14 @@ void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
 {
     const int max_points = std::max(1, this->serverLimits_.maxScanPoints);
     const int points = std::max(1, std::min(this->config_.scanPointsHalf, max_points));
-    const double alt_min = std::max(10.01, std::min(this->config_.scanAltMinDeg, 90.0));
+    const double min_alt =
+        std::max(1.0, std::min(this->serverLimits_.minScanAltDeg, 90.0));
+    const double alt_min = std::max(min_alt, std::min(this->config_.scanAltMinDeg, 90.0));
     if (points != this->config_.scanPointsHalf)
         this->logMessage(LOG("扫描点数已按服务端上限调整为 %1").arg(points));
+    if (alt_min != this->config_.scanAltMinDeg)
+        this->logMessage(LOG("扫描最低俯仰角已按服务端下限调整为 %1°")
+                             .arg(alt_min, 0, 'f', 1));
     QJsonObject params;
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);

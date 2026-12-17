@@ -148,7 +148,7 @@ namespace
             config.recordingBitDepth = 16;
         config.heatmapResolution = qBound(64, config.heatmapResolution, 1024);
         config.scanPointsHalf = qBound(1, config.scanPointsHalf, 10000);
-        config.scanAltMinDeg = qBound(10.01, config.scanAltMinDeg, 90.0);
+        config.scanAltMinDeg = qBound(1.0, config.scanAltMinDeg, 90.0);
         if (config.scanAlgorithm != QStringLiteral("mvdr_dl") && config.scanAlgorithm != QStringLiteral("cbf"))
             config.scanAlgorithm = QStringLiteral("cbf");
         config.scanTaper = config.scanTaper.trimmed().toLower();

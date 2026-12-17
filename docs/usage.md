@@ -445,7 +445,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Algorithm & scan | Scan | Scan algorithm | CBF | CBF or MVDR-DL | Next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan taper | Chebyshev | Chebyshev or None | Shown only for CBF; next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan points (half) | 100 | 1 to 10000 | Next scan enable, or auto-restart if scan is enabled |
-| Algorithm & scan | Scan | Minimum elevation | 15 degrees | 10.1 to 90 | Next scan enable, or auto-restart if scan is enabled |
+| Algorithm & scan | Scan | Minimum elevation | 15 degrees | Server `min_scan_alt_deg` to 90 (server default 1.0) | Next scan enable, or auto-restart if scan is enabled |
 | Software settings | Interface | Language | Chinese | Chinese or English | Immediately on `Apply` |
 | Software settings | Interface | Theme | Dark | Dark or light | Immediately on `Apply` |
 

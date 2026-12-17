@@ -29,6 +29,7 @@ namespace beamedge
             double inferenceFrameTimeMs = 15.0;
             bool inferenceEnabled = false;
             int maxScanPoints = 10000;
+            double minScanAltDeg = 1.0;
             double maxWaveVelocity = 100000.0;
             bool fromServer = false;
         };
