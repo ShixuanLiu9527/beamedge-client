@@ -193,14 +193,14 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 Operations:
 
-- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off and sends `enable_scan` with `points`, `alt_min` and `algorithm`; once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
+- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off and sends `enable_scan` with `points`, `alt_min` and `algorithm`; for CBF it also sends `taper` and `sidelobe_level_db` (30 dB). Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
 - Once enabled, the server continuously pushes scan frames, and the client draws the heat map on the `Spatial scan` tab.
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
 
 Heat map notes:
 
 - The center is near the zenith and the outer ring is at low elevation. North `N` is up, east `E` is right, south `S` is down, and west `W` is left.
-- The sparse Fibonacci samples are interpolated onto a regular 1 degree grid before display. Scan algorithm, points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, 100 and 15 degrees. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
+- The sparse Fibonacci samples are interpolated onto a regular 1 degree grid before display. Scan algorithm, scan taper, points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
 - Colors are normalized by the server-provided minimum/maximum power to `uint16`; the client restores dB values using `min_power_mdb` and `max_power_mdb`.
 - Hovering the mouse shows the nearest `alt`, `az` and dB value.
 - The map marks the peak energy point and the current beam pointing.
@@ -443,6 +443,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Algorithm & scan | Algorithm | Snapshot window | 200 | 1 to 1000000 | On `Apply` |
 | Algorithm & scan | Algorithm | Covariance averaging | 0.8 | 0 to 0.9 | On `Apply` |
 | Algorithm & scan | Scan | Scan algorithm | CBF | CBF or MVDR-DL | Next scan enable, or auto-restart if scan is enabled |
+| Algorithm & scan | Scan | Scan taper | Chebyshev | Chebyshev or None | Shown only for CBF; next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan points (half) | 100 | 1 to 10000 | Next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Minimum elevation | 15 degrees | 10.1 to 90 | Next scan enable, or auto-restart if scan is enabled |
 | Software settings | Interface | Language | Chinese | Chinese or English | Immediately on `Apply` |
@@ -526,7 +527,7 @@ To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release 
 
 - **Server update**: select `BeamEdge-Server-<version>-aarch64.tar.gz` and click `Start update`. The client sends `update_prepare` on port 8080, uploads resumable chunks to the update port returned by the server (default 8081), waits for verification and polls `update_status` while the server restarts. The update token must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`; stored in Settings -> `Client` -> `Update token`). Only `server` and `version.json` are replaced.
 - **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
-- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`), configure the CBF scan amplitude taper (`none` or `chebyshev` with sidelobe attenuation 10–80 dB; MVDR-DL remains adaptive), and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
+- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
 
 ### 11.3 Help and licenses
 

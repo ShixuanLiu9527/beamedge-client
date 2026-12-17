@@ -363,10 +363,12 @@
 | `points` | string | 是 | 扫描网格半计数, 整数, `[1, 10000]` |
 | `alt_min` | string | 是 | 最低仰角 (度), 严格 `> 10.0` 且 `<= 90.0` |
 | `algorithm` | string | 否 | `"mvdr_dl"` (默认) 或 `"cbf"` |
+| `taper` | string | 否 | CBF 扫描幅度加权: `"none"` 或 `"chebyshev"` |
+| `sidelobe_level_db` | string | 否 | Chebyshev 目标旁瓣衰减 (dB), 默认 `"30.0"`, 范围 `[10, 80]` |
 
 响应 `params`: 无.
 
-使用当前 `wave_velocity` 更新扫描网格和算法选项, 并开启 `SCAN_DATA` 推送. MVDR-DL 在求解失败时逐频点回退均匀 CBF. CBF 扫描模式使用 `configs/array_config.json` 中配置的扫描 taper. 扫描帧推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (30 Hz). 错误: `3` 参数非法; `6` 扫描选项设置失败.
+使用当前 `wave_velocity` 更新扫描网格和算法选项, 并开启 `SCAN_DATA` 推送. MVDR-DL 在求解失败时逐频点回退均匀 CBF. CBF 扫描模式应用 `taper` 选择的扫描幅度加权 (客户端默认 `"chebyshev"`, 旁瓣衰减 30 dB); MVDR-DL 保持自适应, 不使用固定加权. 扫描帧推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (30 Hz). 错误: `3` 参数非法; `6` 扫描选项设置失败.
 
 ##### `disable_scan`
 
@@ -808,8 +810,6 @@ bash ./scripts/update/apply_update.sh --verify \
 
 - `get_array_config` 在 `params.array_config` 中返回当前保存的文件内容 (schema 与 `configs/array_config.json` 相同). 服务器升级进行中仍允许调用.
 - `set_array_config` 接收 `params.array_config` 完整 JSON 对象, 使用与启动时相同的 `BeamFormingArray` 规则校验阵列几何, 并原子写入 `configs/array_config.json`. 不会重启正在运行的波束形成器; 结果包含 `"effective":"next_start"`. `beam_forming_array` schema 见 `configs/array_config.json`.
-- `beam_forming_array.info` 支持可选的扫描 taper 字段: `scan-taper-type` 可为 `"none"` (默认, 均匀权重) 或 `"chebyshev"`; `scan-taper-sidelobe-level-db` 为 Chebyshev 目标旁瓣衰减 (dB), 默认 `30`, 合法范围 `[10, 80]`, 仅在 `scan-taper-type` 为 `"chebyshev"` 时使用. 使用 `"chebyshev"` 时, 按阵元到阵列中心的归一化距离映射 Dolph-Chebyshev 幅度窗 (中心高、边缘低), 并归一化使权重和为 1. 该 taper 用于 CBF 扫描模式; MVDR-DL 保持自适应, 不应用固定幅度 taper.
-
 ### 13.2 FIR 配置
 
 - `configs/fir_config.json` 包含 `length`, `minimum-length` 和 `description`; 只有 `length` 可配置.

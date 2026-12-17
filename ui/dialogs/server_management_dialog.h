@@ -9,7 +9,6 @@
 #include "core/parameter_limits.h"
 
 class QComboBox;
-class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -73,7 +72,6 @@ namespace beamedge
             void onCancelModelUpdate();
             void onReadArrayConfig();
             void onApplyArrayConfig();
-            void onApplyScanTaper();
             void onApplyFirConfig();
 
         private:
@@ -95,8 +93,6 @@ namespace beamedge
             void finishServerUpdate(bool ok, const QString &message);
             void setUpdateProgress(qint64 sent, qint64 total);
             void failModelUpload(const QString &message);
-            void loadTaperControls(const QJsonObject &arrayConfig);
-            void updateTaperControls();
 
             ControlClient *client_ = nullptr;
             UpdateClient *updateClient_ = nullptr;
@@ -152,11 +148,6 @@ namespace beamedge
             QLabel *arrayStatusLabel_ = nullptr;
             QPushButton *readArrayButton_ = nullptr;
             QPushButton *applyArrayButton_ = nullptr;
-            QComboBox *scanTaperCombo_ = nullptr;
-            QDoubleSpinBox *scanTaperSidelobeSpin_ = nullptr;
-            QPushButton *applyTaperButton_ = nullptr;
-            QLabel *taperStatusLabel_ = nullptr;
-            bool pendingTaperApply_ = false;
             QComboBox *firCombo_ = nullptr;
             QLabel *firStatusLabel_ = nullptr;
             QPushButton *applyFirButton_ = nullptr;

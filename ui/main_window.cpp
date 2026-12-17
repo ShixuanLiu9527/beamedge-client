@@ -2917,10 +2917,19 @@ void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);
     params["algorithm"] = this->config_.scanAlgorithm;
-    this->logMessage(LOG("开启扫描(%1): 算法=%2, 点数=%3, 最低俯仰=%4°")
+    if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
+    {
+        params["taper"] = this->config_.scanTaper;
+        params["sidelobe_level_db"] =
+            QString::number(defaultScanTaperSidelobeDb(), 'f', 1);
+    }
+    this->logMessage(LOG("开启扫描(%1): 算法=%2, 点数=%3, 最低俯仰=%4°, 加权=%5")
                          .arg(reason, this->config_.scanAlgorithm)
                          .arg(points)
-                         .arg(alt_min, 0, 'f', 1));
+                         .arg(alt_min, 0, 'f', 1)
+                         .arg(this->config_.scanAlgorithm == QStringLiteral("cbf")
+                                  ? this->config_.scanTaper
+                                  : QStringLiteral("adaptive")));
     this->sendCommand(QStringLiteral("enable_scan"), params);
 }
 
@@ -4022,7 +4031,8 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
     const bool scan_changed =
         previous.scanPointsHalf != updated.scanPointsHalf ||
         previous.scanAltMinDeg != updated.scanAltMinDeg ||
-        previous.scanAlgorithm != updated.scanAlgorithm;
+        previous.scanAlgorithm != updated.scanAlgorithm ||
+        previous.scanTaper != updated.scanTaper;
     if (scan_changed)
     {
         if (this->serverReady() && this->scanEnabled_)

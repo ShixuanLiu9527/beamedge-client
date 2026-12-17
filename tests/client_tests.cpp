@@ -561,6 +561,7 @@ private slots:
         config.scanPointsHalf = 123;
         config.scanAltMinDeg = 20.5;
         config.scanAlgorithm = QStringLiteral("cbf");
+        config.scanTaper = QStringLiteral("none");
 
         QString error;
         QVERIFY2(beamedge::client::saveAppConfigTo(config, path, &error), qPrintable(error));
@@ -592,8 +593,10 @@ private slots:
         QCOMPARE(loaded.scanPointsHalf, 123);
         QCOMPARE(loaded.scanAltMinDeg, 20.5);
         QCOMPARE(loaded.scanAlgorithm, QStringLiteral("cbf"));
+        QCOMPARE(loaded.scanTaper, QStringLiteral("none"));
         QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
         QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
+        QCOMPARE(beamedge::client::AppConfig().scanTaper, QStringLiteral("chebyshev"));
 
         const QString new_path = dir.filePath(QStringLiteral("new/sub/client_config.json"));
         bool created_new = false;

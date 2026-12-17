@@ -79,6 +79,8 @@ namespace beamedge
             QSpinBox *scanPointsSpin_ = nullptr;
             QDoubleSpinBox *scanAltMinSpin_ = nullptr;
             QComboBox *scanAlgorithmCombo_ = nullptr;
+            QComboBox *scanTaperCombo_ = nullptr;
+            QWidget *scanTaperLabelWidget_ = nullptr;
             QDoubleSpinBox *samplingFrequencySpin_ = nullptr;
             QDoubleSpinBox *waveVelocitySpin_ = nullptr;
             QDoubleSpinBox *lowerFrequencySpin_ = nullptr;

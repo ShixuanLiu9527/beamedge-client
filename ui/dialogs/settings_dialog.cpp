@@ -261,18 +261,42 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->scanPointsSpin_ = MakeSpin(1, 10000, this->config_.scanPointsHalf);
     this->scanAltMinSpin_ = MakeDoubleSpin(
         10.1, 90.0, this->config_.scanAltMinDeg, QStringLiteral(" °"));
+    this->scanTaperCombo_ = new QComboBox;
+    this->scanTaperCombo_->addItem(QStringLiteral("Chebyshev"), QStringLiteral("chebyshev"));
+    this->scanTaperCombo_->addItem(I18N("无 (均匀)"), QStringLiteral("none"));
+    const int taper_index = this->scanTaperCombo_->findData(this->config_.scanTaper);
+    this->scanTaperCombo_->setCurrentIndex(taper_index >= 0 ? taper_index : 0);
     scan_form->addRow(I18N("扫描算法"), this->scanAlgorithmCombo_);
+    scan_form->addRow(I18N("扫描加权"), this->scanTaperCombo_);
+    this->scanTaperLabelWidget_ = scan_form->labelForField(this->scanTaperCombo_);
     scan_form->addRow(I18N("扫描点数"), this->scanPointsSpin_);
     scan_form->addRow(I18N("最低俯仰角"), this->scanAltMinSpin_);
     SetFieldToolTip(scan_form, this->scanAlgorithmCombo_,
                     I18N("CBF 为常规波束形成(默认); MVDR-DL 使用对角加载协方差, "
                                    "求解失败时逐频点回退 CBF. 修改后重新开启扫描生效."));
+    SetFieldToolTip(scan_form, this->scanTaperCombo_,
+                    I18N("CBF 扫描幅度加权: Chebyshev 默认 30 dB 旁瓣衰减; "
+                                   "MVDR-DL 保持自适应, 不显示该选项. 修改后重新开启扫描生效."));
     SetFieldToolTip(scan_form, this->scanPointsSpin_,
                     I18N("服务器斐波那契网格的 points(half) 参数, 默认 100. 普通使用无需修改."));
     SetFieldToolTip(scan_form, this->scanAltMinSpin_,
                     I18N("扫描半球最低俯仰角, 默认 15 度. 低于该角度的点不生成."));
+    const auto update_scan_taper_visibility = [this]()
+    {
+        const bool cbf = this->scanAlgorithmCombo_ != nullptr &&
+                         this->scanAlgorithmCombo_->currentData().toString() ==
+                             QStringLiteral("cbf");
+        if (this->scanTaperLabelWidget_ != nullptr)
+            this->scanTaperLabelWidget_->setVisible(cbf);
+        if (this->scanTaperCombo_ != nullptr)
+            this->scanTaperCombo_->setVisible(cbf);
+    };
+    connect(this->scanAlgorithmCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [update_scan_taper_visibility](int)
+            { update_scan_taper_visibility(); });
+    update_scan_taper_visibility();
     auto *scan_note = MakeHint(
-        I18N("默认 CBF / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
+        I18N("默认 CBF / Chebyshev / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
     scan_form->addRow(scan_note);
     algorithm_layout->addWidget(scan_panel);
     algorithm_layout->addStretch(1);
@@ -502,6 +526,7 @@ bool beamedge::client::SettingsDialog::applyChanges()
     this->config_.scanPointsHalf = this->scanPointsSpin_->value();
     this->config_.scanAltMinDeg = this->scanAltMinSpin_->value();
     this->config_.scanAlgorithm = this->scanAlgorithmCombo_->currentData().toString();
+    this->config_.scanTaper = this->scanTaperCombo_->currentData().toString();
     this->config_.recordingDirectory = directory;
     this->config_.recordingBitDepth = this->recordingBitDepthCombo_->currentData().toInt();
     if (this->languageCombo_ != nullptr)

@@ -124,6 +124,7 @@ namespace
         config.scanPointsHalf = ReadInt(scan, QStringLiteral("points_half"), config.scanPointsHalf);
         config.scanAltMinDeg = ReadDouble(scan, QStringLiteral("alt_min_deg"), config.scanAltMinDeg);
         config.scanAlgorithm = ReadString(scan, QStringLiteral("algorithm"), config.scanAlgorithm);
+        config.scanTaper = ReadString(scan, QStringLiteral("taper"), config.scanTaper);
     }
 
     void Normalize(beamedge::client::AppConfig &config)
@@ -150,6 +151,9 @@ namespace
         config.scanAltMinDeg = qBound(10.01, config.scanAltMinDeg, 90.0);
         if (config.scanAlgorithm != QStringLiteral("mvdr_dl") && config.scanAlgorithm != QStringLiteral("cbf"))
             config.scanAlgorithm = QStringLiteral("cbf");
+        config.scanTaper = config.scanTaper.trimmed().toLower();
+        if (config.scanTaper != QStringLiteral("chebyshev") && config.scanTaper != QStringLiteral("none"))
+            config.scanTaper = beamedge::client::defaultScanTaper();
         config.recordingDirectory = config.recordingDirectory.trimmed();
         if (config.recordingDirectory.isEmpty())
             config.recordingDirectory = beamedge::client::defaultRecordingDirectory();
@@ -187,6 +191,7 @@ namespace
         scan["points_half"] = config.scanPointsHalf;
         scan["alt_min_deg"] = config.scanAltMinDeg;
         scan["algorithm"] = config.scanAlgorithm;
+        scan["taper"] = config.scanTaper;
 
         QJsonObject root;
         root["config_version"] = 1;

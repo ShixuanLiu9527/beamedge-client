@@ -669,16 +669,8 @@
   "阵列配置 JSON 无效: ": "Invalid array configuration JSON: ",
   "阵列配置修改后需重启服务器生效": "Array configuration changes take effect after the server restarts",
   "阵列配置已保存 (%1); 重启服务器后生效": "Array configuration saved (%1); takes effect after the server restarts",
-  "应用扫描加权": "Apply scan taper",
-  "应用扫描加权失败: ": "Failed to apply scan taper: ",
   "扫描加权": "Scan taper",
-  "扫描加权已保存 (%1); 重启服务器后生效": "Scan taper saved (%1); takes effect after the server restarts",
-  "扫描加权状态": "Scan taper status",
-  "旁瓣衰减": "Sidelobe attenuation",
   "无 (均匀)": "None (uniform)",
-  "正在应用扫描加权...": "Applying scan taper...",
-  "请先读取阵列配置": "Read the array configuration first",
-  "阵列配置缺少 beam_forming_array": "Array configuration is missing beam_forming_array",
-  "Chebyshev 加权仅作用于 CBF 扫描, MVDR-DL 保持自适应; 修改后重启服务器生效.": "Chebyshev taper applies to CBF scan only; MVDR-DL remains adaptive. Takes effect after the server restarts.",
-  "阵列、扫描加权和 FIR 配置会持久化到板端 configs/；只保存配置，不会重启波束形成器，重启服务器后生效。": "Array, scan taper and FIR configuration are persisted under configs/ on the board; the beamformer is not restarted and changes take effect after the server restarts."
+  "CBF 扫描幅度加权: Chebyshev 默认 30 dB 旁瓣衰减; MVDR-DL 保持自适应, 不显示该选项. 修改后重新开启扫描生效.": "CBF scan amplitude taper: Chebyshev with 30 dB sidelobe attenuation by default; MVDR-DL stays adaptive and hides this option. Re-enable scan to apply changes.",
+  "默认 CBF / Chebyshev / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描.": "Defaults: CBF / Chebyshev / 100 / 15 deg. Applying scan changes while scanning is enabled restarts the scan automatically."
 }

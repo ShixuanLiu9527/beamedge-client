@@ -11,6 +11,8 @@ namespace beamedge
         /** Direct-link DHCP mode: the board keeps this address and serves DHCP. */
         inline QString defaultServerHost() { return QStringLiteral("192.168.50.10"); }
         inline quint16 defaultServerPort() { return 8080; }
+        inline QString defaultScanTaper() { return QStringLiteral("chebyshev"); }
+        inline double defaultScanTaperSidelobeDb() { return 30.0; }
 
         struct AppConfig
         {
@@ -33,6 +35,7 @@ namespace beamedge
             int scanPointsHalf = 100;
             double scanAltMinDeg = 15.0;
             QString scanAlgorithm = QStringLiteral("cbf");
+            QString scanTaper = defaultScanTaper();
         };
 
         /** Basic host validation for user-supplied addresses. */
