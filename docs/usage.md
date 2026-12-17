@@ -193,7 +193,7 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 Operations:
 
-- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off and sends `enable_scan` with `points`, `alt_min` and `algorithm`; for CBF it also sends `taper` and `sidelobe_level_db` (30 dB). Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
+- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min` and `algorithm`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
 - Once enabled, the server continuously pushes scan frames, and the client draws the heat map on the `Spatial scan` tab.
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
 

@@ -196,7 +196,7 @@ df = 97.65625 Hz
 
 操作:
 
-- `空间扫描` 开关: 单个蓝色按钮. 扫描关闭时显示 `开启扫描`, 点击发送 `enable_scan` (参数为 `points`, `alt_min` 和 `algorithm`; CBF 模式下还会发送 `taper` 和 `sidelobe_level_db`, 默认 30 dB); 扫描开启后显示 `关闭扫描`, 点击发送 `disable_scan`.
+- `空间扫描` 开关: 单个蓝色按钮. 扫描关闭时显示 `开启扫描`; CBF 模式下先发送 `change_scan_taper` (`taper` 和 `sidelobe_level_db`, 默认 30 dB), 再发送 `enable_scan` (参数为 `points`, `alt_min` 和 `algorithm`). 扫描开启后显示 `关闭扫描`, 点击发送 `disable_scan`.
 - 开启后服务端持续推送扫描帧, 客户端在 `空间扫描` 标签页绘制热力图.
 - 显示模式右侧的 `三维` 开关切换到三维半球视图. 左键拖动旋转, 右键/中键拖动平移 (或 Shift+左键), 滚轮缩放, 双击复位. 完整绘制上半球 (0-90 度), 最低俯仰角以下没有扫描数据的区域显示为中性色带; 原点处绘制 XYZ 坐标轴和设备参考长方体.
 

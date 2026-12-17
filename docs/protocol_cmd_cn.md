@@ -153,6 +153,7 @@
 | `stop` | `{}` | 停止波束形成器并复位硬件 |
 | `reset` | `{}` | 停止后按当前配置重启 |
 | `change_beamformer` | `{"beamformer":"mvdr"}` | 切换算法: `mvdr`, `cbf`, `dcrcb`, `no_bf` |
+| `change_scan_taper` | `{"taper":"chebyshev","sidelobe_level_db":"30"}` | 选择 CBF 扫描幅度加权: `none`, `chebyshev` |
 | `redirect` | `{"alt":"44.32","az":"-121.34"}` | 修改指向 |
 | `validate_config` | 部分算法参数 | 校验候选算法参数但不应用 |
 | `change_algorithm_parameters` | 部分算法参数 | 校验并应用新参数后重启 |
@@ -242,6 +243,8 @@
 | `scan_points` | 当前配置的扫描网格 `points` |
 | `scan_alt_min` | 当前配置的扫描最低仰角 (度) |
 | `scan_algorithm` | `"mvdr_dl"` 或 `"cbf"` |
+| `scan_taper` | CBF 扫描幅度加权类型: `"none"` 或 `"chebyshev"` |
+| `scan_taper_sidelobe_level_db` | Chebyshev 扫描加权目标旁瓣衰减 (dB) |
 | `scan_enabled` | 扫描推送开启时为 `"1"`, 否则 `"0"` |
 | `inference_ready` | 推理可用时为 `"1"`, 否则 `"0"` |
 | `inference_tensor_length` | 输出 tensor 元素个数; 不可用时 `"0"` |
@@ -356,6 +359,22 @@
 
 #### 4.6.3 扫描控制命令
 
+##### `change_scan_taper`
+
+| 参数 | 类型 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `taper` | string | 是 | CBF 扫描模式的空间幅度加权: `none` (均匀) 或 `chebyshev` |
+| `sidelobe_level_db` | string | 否 | Chebyshev 目标旁瓣衰减 (dB), 范围 `[10, 80]`; 省略时保持当前值 |
+
+响应 `params`:
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `taper` | 当前加权类型 |
+| `sidelobe_level_db` | 当前 Chebyshev 旁瓣衰减 (dB) |
+
+设置 CBF 扫描幅度加权. `chebyshev` 使用按阵元到阵列中心归一化距离映射的 Dolph-Chebyshev 窗, 并归一化使权重和为 1. 不会重启波束形成器; 扫描开启时新加权在下次扫描更新生效. MVDR-DL 扫描模式保持自适应, 不使用固定幅度加权. 默认: `chebyshev`, 旁瓣衰减 `30` dB. 错误: `3` 加权类型或旁瓣衰减非法; `6` 扫描选项设置失败.
+
 ##### `enable_scan`
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -363,12 +382,10 @@
 | `points` | string | 是 | 扫描网格半计数, 整数, `[1, 10000]` |
 | `alt_min` | string | 是 | 最低仰角 (度), 严格 `> 10.0` 且 `<= 90.0` |
 | `algorithm` | string | 否 | `"mvdr_dl"` (默认) 或 `"cbf"` |
-| `taper` | string | 否 | CBF 扫描幅度加权: `"none"` 或 `"chebyshev"` |
-| `sidelobe_level_db` | string | 否 | Chebyshev 目标旁瓣衰减 (dB), 默认 `"30.0"`, 范围 `[10, 80]` |
 
 响应 `params`: 无.
 
-使用当前 `wave_velocity` 更新扫描网格和算法选项, 并开启 `SCAN_DATA` 推送. MVDR-DL 在求解失败时逐频点回退均匀 CBF. CBF 扫描模式应用 `taper` 选择的扫描幅度加权 (客户端默认 `"chebyshev"`, 旁瓣衰减 30 dB); MVDR-DL 保持自适应, 不使用固定加权. 扫描帧推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (30 Hz). 错误: `3` 参数非法; `6` 扫描选项设置失败.
+使用当前 `wave_velocity` 更新扫描网格和算法选项, 并开启 `SCAN_DATA` 推送. MVDR-DL 在求解失败时逐频点回退均匀 CBF. CBF 扫描模式使用 `change_scan_taper` 选择的扫描加权. 扫描帧推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (30 Hz). 错误: `3` 参数非法; `6` 扫描选项设置失败.
 
 ##### `disable_scan`
 

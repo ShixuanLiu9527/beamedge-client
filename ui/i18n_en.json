@@ -672,5 +672,6 @@
   "扫描加权": "Scan taper",
   "无 (均匀)": "None (uniform)",
   "CBF 扫描幅度加权: Chebyshev 默认 30 dB 旁瓣衰减; MVDR-DL 保持自适应, 不显示该选项. 修改后重新开启扫描生效.": "CBF scan amplitude taper: Chebyshev with 30 dB sidelobe attenuation by default; MVDR-DL stays adaptive and hides this option. Re-enable scan to apply changes.",
-  "默认 CBF / Chebyshev / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描.": "Defaults: CBF / Chebyshev / 100 / 15 deg. Applying scan changes while scanning is enabled restarts the scan automatically."
+  "默认 CBF / Chebyshev / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描.": "Defaults: CBF / Chebyshev / 100 / 15 deg. Applying scan changes while scanning is enabled restarts the scan automatically.",
+  "设置已修改": "Settings changed"
 }
