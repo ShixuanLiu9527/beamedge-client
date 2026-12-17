@@ -49,7 +49,7 @@ BeamEdge desktop client, a Windows application built with Qt 6 Widgets. It conne
 | [Network protocol](./docs/protocol_cmd.md) | Control commands, error codes and frame layouts |
 | [Build and packaging](./docs/build.md) | Windows build, portable package, installer and GitHub release pipeline |
 | [Config template](./docs/client_config.json) | Default client configuration |
-| [Release note](./docs/releases/v1.0.0.md) | Latest release features and changes |
+| [Release note](./docs/releases/v1.1.0.md) | Latest release features and changes |
 
 ## Requirements
 
