@@ -139,11 +139,11 @@ The Settings tab also provides these buttons:
 
 After a successful connection, the client reads the server capabilities from `limits` in `ack` and adjusts the parameter ranges when Settings is opened. If `ack` does not provide limits, the built-in defaults are used.
 
-`Check` returns the frequency resolution, the number of FFT bins in the passband, the inference frame length and warnings. For example, at 100 kHz with a 512-point FFT:
+`Check` returns the frequency resolution, the number of FFT bins in the passband, the inference frame length and warnings. For example, at 100 kHz with a 1024-point FFT:
 
 ```text
-df = 195.3125 Hz
-passband 500..3000 Hz covers about 13 bins
+df = 97.65625 Hz
+passband 500..3000 Hz covers about 25 bins
 ```
 
 The client performs basic validation before applying:
@@ -193,14 +193,14 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 Operations:
 
-- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off and sends `enable_scan` with `points`, `alt_min` and `algorithm`; once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
+- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min` and `algorithm`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
 - Once enabled, the server continuously pushes scan frames, and the client draws the heat map on the `Spatial scan` tab.
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
 
 Heat map notes:
 
 - The center is near the zenith and the outer ring is at low elevation. North `N` is up, east `E` is right, south `S` is down, and west `W` is left.
-- The sparse Fibonacci samples are interpolated onto a regular 1 degree grid before display. Scan algorithm, points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, 100 and 15 degrees. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
+- The sparse Fibonacci samples are interpolated onto a regular 1 degree grid before display. Scan algorithm, scan taper, points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
 - Colors are normalized by the server-provided minimum/maximum power to `uint16`; the client restores dB values using `min_power_mdb` and `max_power_mdb`.
 - Hovering the mouse shows the nearest `alt`, `az` and dB value.
 - The map marks the peak energy point and the current beam pointing.
@@ -443,8 +443,9 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Algorithm & scan | Algorithm | Snapshot window | 200 | 1 to 1000000 | On `Apply` |
 | Algorithm & scan | Algorithm | Covariance averaging | 0.8 | 0 to 0.9 | On `Apply` |
 | Algorithm & scan | Scan | Scan algorithm | CBF | CBF or MVDR-DL | Next scan enable, or auto-restart if scan is enabled |
+| Algorithm & scan | Scan | Scan taper | Chebyshev | Chebyshev or None | Shown only for CBF; next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan points (half) | 100 | 1 to 10000 | Next scan enable, or auto-restart if scan is enabled |
-| Algorithm & scan | Scan | Minimum elevation | 15 degrees | 10.1 to 90 | Next scan enable, or auto-restart if scan is enabled |
+| Algorithm & scan | Scan | Minimum elevation | 15 degrees | Server `min_scan_alt_deg` to 90 (server default 1.0) | Next scan enable, or auto-restart if scan is enabled |
 | Software settings | Interface | Language | Chinese | Chinese or English | Immediately on `Apply` |
 | Software settings | Interface | Theme | Dark | Dark or light | Immediately on `Apply` |
 

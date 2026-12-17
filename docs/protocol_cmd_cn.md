@@ -153,6 +153,7 @@
 | `stop` | `{}` | 停止波束形成器并复位硬件 |
 | `reset` | `{}` | 停止后按当前配置重启 |
 | `change_beamformer` | `{"beamformer":"mvdr"}` | 切换算法: `mvdr`, `cbf`, `dcrcb`, `no_bf` |
+| `change_scan_taper` | `{"taper":"chebyshev","sidelobe_level_db":"30"}` | 选择 CBF 扫描幅度加权: `none`, `chebyshev` |
 | `redirect` | `{"alt":"44.32","az":"-121.34"}` | 修改指向 |
 | `validate_config` | 部分算法参数 | 校验候选算法参数但不应用 |
 | `change_algorithm_parameters` | 部分算法参数 | 校验并应用新参数后重启 |
@@ -215,7 +216,7 @@
 | `max_fs` | ADC 控制器支持的最大采样率 |
 | `min_frequency` | 最小波束形成频带边界 Hz (`10.0`) |
 | `max_frequency` | 最大波束形成频带边界 Hz (`max_fs / 2`) |
-| `fft_points` | 循环缓冲/FFT 点数 (默认配置 `512`) |
+| `fft_points` | 循环缓冲/FFT 点数 (默认配置 `1024`) |
 | `dma_buffer_points` | 当前配置的 DMA 缓冲采样点数 |
 | `dma_buffer_count` | 当前配置的 DMA 缓冲个数 |
 | `fir_length` | 当前配置的 FIR 滤波器长度 |
@@ -224,6 +225,7 @@
 | `inference_frame_time_ms` | 推理帧时长 ms |
 | `inference_enabled` | `"0"` 或 `"1"` |
 | `max_scan_points` | `enable_scan` 接受的 `points` 上限 (`10000`) |
+| `min_scan_alt_deg` | 最低扫描仰角 (度) (`1.0`) |
 | `max_wave_velocity` | 最大声速 m/s (`100000.0`) |
 
 错误: 正常情况下无.
@@ -242,6 +244,8 @@
 | `scan_points` | 当前配置的扫描网格 `points` |
 | `scan_alt_min` | 当前配置的扫描最低仰角 (度) |
 | `scan_algorithm` | `"mvdr_dl"` 或 `"cbf"` |
+| `scan_taper` | CBF 扫描幅度加权类型: `"none"` 或 `"chebyshev"` |
+| `scan_taper_sidelobe_level_db` | Chebyshev 扫描加权目标旁瓣衰减 (dB) |
 | `scan_enabled` | 扫描推送开启时为 `"1"`, 否则 `"0"` |
 | `inference_ready` | 推理可用时为 `"1"`, 否则 `"0"` |
 | `inference_tensor_length` | 输出 tensor 元素个数; 不可用时 `"0"` |
@@ -356,17 +360,33 @@
 
 #### 4.6.3 扫描控制命令
 
+##### `change_scan_taper`
+
+| 参数 | 类型 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `taper` | string | 是 | CBF 扫描模式的空间幅度加权: `none` (均匀) 或 `chebyshev` |
+| `sidelobe_level_db` | string | 否 | Chebyshev 目标旁瓣衰减 (dB), 范围 `[10, 80]`; 省略时保持当前值 |
+
+响应 `params`:
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `taper` | 当前加权类型 |
+| `sidelobe_level_db` | 当前 Chebyshev 旁瓣衰减 (dB) |
+
+设置 CBF 扫描幅度加权. `chebyshev` 使用按阵元到阵列中心归一化距离映射的 Dolph-Chebyshev 窗, 并归一化使权重和为 1. 不会重启波束形成器; 扫描开启时新加权在下次扫描更新生效. MVDR-DL 扫描模式保持自适应, 不使用固定幅度加权. 默认: `chebyshev`, 旁瓣衰减 `30` dB. 错误: `3` 加权类型或旁瓣衰减非法; `6` 扫描选项设置失败.
+
 ##### `enable_scan`
 
 | 参数 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `points` | string | 是 | 扫描网格半计数, 整数, `[1, 10000]` |
-| `alt_min` | string | 是 | 最低仰角 (度), 严格 `> 10.0` 且 `<= 90.0` |
+| `alt_min` | string | 是 | 最低仰角 (度), 范围 `[1.0, 90.0]` |
 | `algorithm` | string | 否 | `"mvdr_dl"` (默认) 或 `"cbf"` |
 
 响应 `params`: 无.
 
-使用当前 `wave_velocity` 更新扫描网格和算法选项, 并开启 `SCAN_DATA` 推送. MVDR-DL 在求解失败时逐频点回退 CBF. 扫描帧推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (20 Hz). 错误: `3` 参数非法; `6` 扫描选项设置失败.
+使用当前 `wave_velocity` 更新扫描网格和算法选项, 并开启 `SCAN_DATA` 推送. MVDR-DL 在求解失败时逐频点回退均匀 CBF. CBF 扫描模式使用 `change_scan_taper` 选择的扫描加权. 扫描帧推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (40 Hz). 错误: `3` 参数非法; `6` 扫描选项设置失败.
 
 ##### `disable_scan`
 
@@ -556,7 +576,7 @@ power_dB = min_power_mdb / 1000
 ```
 
 - 帧头 `sequence` 每个扫描帧递增.
-- 仅在 `enable_scan` 开启扫描且存在控制客户端会话时推送; `disable_scan` 后停止. 推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (20 Hz).
+- 仅在 `enable_scan` 开启扫描且存在控制客户端会话时推送; `disable_scan` 后停止. 推送速率限制为不超过 `SCAN_MAX_RATE_HZ` (40 Hz).
 
 ## 7. INFERENCE_DATA
 
@@ -808,7 +828,6 @@ bash ./scripts/update/apply_update.sh --verify \
 
 - `get_array_config` 在 `params.array_config` 中返回当前保存的文件内容 (schema 与 `configs/array_config.json` 相同). 服务器升级进行中仍允许调用.
 - `set_array_config` 接收 `params.array_config` 完整 JSON 对象, 使用与启动时相同的 `BeamFormingArray` 规则校验阵列几何, 并原子写入 `configs/array_config.json`. 不会重启正在运行的波束形成器; 结果包含 `"effective":"next_start"`. `beam_forming_array` schema 见 `configs/array_config.json`.
-
 ### 13.2 FIR 配置
 
 - `configs/fir_config.json` 包含 `length`, `minimum-length` 和 `description`; 只有 `length` 可配置.

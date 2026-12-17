@@ -2509,7 +2509,9 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
-            (cmd == QStringLiteral("enable_scan") && this->settingsPendingScanAcks_ > 0))
+            ((cmd == QStringLiteral("enable_scan") ||
+              cmd == QStringLiteral("change_scan_taper")) &&
+             this->settingsPendingScanAcks_ > 0))
         {
             this->noteSettingsApplyFailure(info);
         }
@@ -2651,6 +2653,17 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         this->appliedRedirectValid_ = true;
         this->applyRedirectPending_ = false;
         this->updateApplyFeedback();
+    }
+    else if (cmd == QStringLiteral("change_scan_taper"))
+    {
+        if (this->settingsPendingScanAcks_ > 0)
+            --this->settingsPendingScanAcks_;
+        const QString taper = params.value(QStringLiteral("taper")).toString();
+        if (!taper.isEmpty() && taper != this->config_.scanTaper)
+        {
+            this->config_.scanTaper = taper;
+            this->logMessage(LOG("服务端扫描加权已同步为 %1").arg(taper));
+        }
     }
     else if (cmd == QStringLiteral("enable_scan"))
     {
@@ -2906,13 +2919,30 @@ void beamedge::client::MainWindow::onApplyRedirect()
     this->sendCommand(QStringLiteral("redirect"), params);
 }
 
+void beamedge::client::MainWindow::sendChangeScanTaperCommand(const QString &reason)
+{
+    QJsonObject params;
+    params["taper"] = this->config_.scanTaper;
+    params["sidelobe_level_db"] =
+        QString::number(defaultScanTaperSidelobeDb(), 'f', 1);
+    this->logMessage(LOG("设置扫描加权(%1): 加权=%2, 旁瓣=%3 dB")
+                         .arg(reason, this->config_.scanTaper)
+                         .arg(defaultScanTaperSidelobeDb(), 0, 'f', 1));
+    this->sendCommand(QStringLiteral("change_scan_taper"), params);
+}
+
 void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
 {
     const int max_points = std::max(1, this->serverLimits_.maxScanPoints);
     const int points = std::max(1, std::min(this->config_.scanPointsHalf, max_points));
-    const double alt_min = std::max(10.01, std::min(this->config_.scanAltMinDeg, 90.0));
+    const double min_alt =
+        std::max(1.0, std::min(this->serverLimits_.minScanAltDeg, 90.0));
+    const double alt_min = std::max(min_alt, std::min(this->config_.scanAltMinDeg, 90.0));
     if (points != this->config_.scanPointsHalf)
         this->logMessage(LOG("扫描点数已按服务端上限调整为 %1").arg(points));
+    if (alt_min != this->config_.scanAltMinDeg)
+        this->logMessage(LOG("扫描最低俯仰角已按服务端下限调整为 %1°")
+                             .arg(alt_min, 0, 'f', 1));
     QJsonObject params;
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);
@@ -2931,7 +2961,11 @@ void beamedge::client::MainWindow::onScanToggleClicked()
     if (this->scanEnabled_)
         this->sendCommand(QStringLiteral("disable_scan"));
     else
+    {
+        if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
+            this->sendChangeScanTaperCommand(I18N("用户开启"));
         this->sendEnableScanCommand(I18N("用户开启"));
+    }
 }
 
 void beamedge::client::MainWindow::onRecordClicked()
@@ -4019,16 +4053,36 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
         }
     }
 
-    const bool scan_changed =
+    const bool scan_enable_changed =
         previous.scanPointsHalf != updated.scanPointsHalf ||
         previous.scanAltMinDeg != updated.scanAltMinDeg ||
         previous.scanAlgorithm != updated.scanAlgorithm;
-    if (scan_changed)
+    const bool scan_taper_changed = previous.scanTaper != updated.scanTaper;
+    if (scan_enable_changed || scan_taper_changed)
     {
-        if (this->serverReady() && this->scanEnabled_)
+        if (this->serverReady())
         {
-            this->sendEnableScanCommand(I18N("扫描设置已修改, 自动重启"));
-            this->settingsPendingScanAcks_ = 1;
+            bool taper_sent = false;
+            if (scan_taper_changed)
+            {
+                this->sendChangeScanTaperCommand(I18N("设置已修改"));
+                ++this->settingsPendingScanAcks_;
+                taper_sent = true;
+            }
+            if (scan_enable_changed && this->scanEnabled_)
+            {
+                if (!taper_sent && this->config_.scanAlgorithm == QStringLiteral("cbf"))
+                {
+                    this->sendChangeScanTaperCommand(I18N("扫描设置已修改, 自动重启"));
+                    ++this->settingsPendingScanAcks_;
+                }
+                this->sendEnableScanCommand(I18N("扫描设置已修改, 自动重启"));
+                ++this->settingsPendingScanAcks_;
+            }
+            else if (scan_enable_changed)
+            {
+                this->logMessage(LOG("扫描设置已保存, 下次开启扫描时生效"));
+            }
         }
         else
         {

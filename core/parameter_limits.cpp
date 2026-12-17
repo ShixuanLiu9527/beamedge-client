@@ -70,6 +70,7 @@ beamedge::client::ServerLimits beamedge::client::parseServerLimits(const QJsonOb
     parsed.inferenceFrameTimeMs = ReadDouble(limits, "inference_frame_time_ms", parsed.inferenceFrameTimeMs);
     parsed.inferenceEnabled = ReadBool(limits, "inference_enabled", parsed.inferenceEnabled);
     parsed.maxScanPoints = ReadInt(limits, "max_scan_points", parsed.maxScanPoints);
+    parsed.minScanAltDeg = ReadDouble(limits, "min_scan_alt_deg", parsed.minScanAltDeg);
     parsed.maxWaveVelocity = ReadDouble(limits, "max_wave_velocity", parsed.maxWaveVelocity);
 
     if (!(parsed.minSamplingFrequencyHz > 0.0) ||
@@ -84,7 +85,7 @@ beamedge::client::ServerLimits beamedge::client::parseServerLimits(const QJsonOb
         parsed.maxFrequencyHz = parsed.maxSamplingFrequencyHz / 2.0;
     }
     if (parsed.fftPoints <= 0)
-        parsed.fftPoints = 512;
+        parsed.fftPoints = 1024;
     if (parsed.dmaBufferPoints <= 0)
         parsed.dmaBufferPoints = 8192;
     if (parsed.dmaBufferCount <= 0)
@@ -99,6 +100,8 @@ beamedge::client::ServerLimits beamedge::client::parseServerLimits(const QJsonOb
         parsed.inferenceFrameTimeMs = 15.0;
     if (parsed.maxScanPoints <= 0)
         parsed.maxScanPoints = 10000;
+    if (!(parsed.minScanAltDeg >= 1.0) || !(parsed.minScanAltDeg <= 90.0))
+        parsed.minScanAltDeg = 1.0;
     if (!(parsed.maxWaveVelocity > 0.0))
         parsed.maxWaveVelocity = 100000.0;
 

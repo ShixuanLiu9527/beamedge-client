@@ -153,6 +153,7 @@ Active server update:
 | `stop` | `{}` | stop the beamformer and reset hardware |
 | `reset` | `{}` | stop and restart with the current configuration |
 | `change_beamformer` | `{"beamformer":"mvdr"}` | switch algorithm: `mvdr`, `cbf`, `dcrcb`, `no_bf` |
+| `change_scan_taper` | `{"taper":"chebyshev","sidelobe_level_db":"30"}` | select CBF scan amplitude taper: `none`, `chebyshev` |
 | `redirect` | `{"alt":"44.32","az":"-121.34"}` | change pointing direction |
 | `validate_config` | partial algorithm parameters | validate candidate algorithm parameters without applying |
 | `change_algorithm_parameters` | partial algorithm parameters | validate, apply and restart with new parameters |
@@ -215,7 +216,7 @@ Response `params`:
 | `max_fs` | maximum sampling frequency supported by the ADC controller |
 | `min_frequency` | minimum beamforming band edge in Hz (`10.0`) |
 | `max_frequency` | maximum beamforming band edge in Hz (`max_fs / 2`) |
-| `fft_points` | circular buffer / FFT point count (`512` in the default config) |
+| `fft_points` | circular buffer / FFT point count (`1024` in the default config) |
 | `dma_buffer_points` | configured DMA buffer size in samples |
 | `dma_buffer_count` | configured DMA buffer count |
 | `fir_length` | current configured FIR filter length |
@@ -224,6 +225,7 @@ Response `params`:
 | `inference_frame_time_ms` | inference frame time in milliseconds |
 | `inference_enabled` | `"0"` or `"1"` |
 | `max_scan_points` | maximum `points` accepted by `enable_scan` (`10000`) |
+| `min_scan_alt_deg` | minimum scan altitude in degrees (`1.0`) |
 | `max_wave_velocity` | maximum wave velocity in m/s (`100000.0`) |
 
 Errors: none normally.
@@ -242,6 +244,8 @@ Response `params`:
 | `scan_points` | configured scan grid `points` |
 | `scan_alt_min` | configured scan minimum altitude in degrees |
 | `scan_algorithm` | `"mvdr_dl"` or `"cbf"` |
+| `scan_taper` | CBF scan amplitude taper type: `"none"` or `"chebyshev"` |
+| `scan_taper_sidelobe_level_db` | Chebyshev scan taper target sidelobe attenuation in dB |
 | `scan_enabled` | `"1"` when scan push is enabled, otherwise `"0"` |
 | `inference_ready` | `"1"` when inference is available, otherwise `"0"` |
 | `inference_tensor_length` | output tensor element count; `"0"` when unavailable |
@@ -356,17 +360,33 @@ Errors: none normally.
 
 #### 4.6.3 Scan Control Commands
 
+##### `change_scan_taper`
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `taper` | string | yes | spatial amplitude taper for CBF scan mode: `none` (uniform) or `chebyshev` |
+| `sidelobe_level_db` | string | no | Chebyshev target sidelobe attenuation in dB, in `[10, 80]`; omitted keeps the current value |
+
+Response `params`:
+
+| Field | Description |
+| :--- | :--- |
+| `taper` | current taper type |
+| `sidelobe_level_db` | current Chebyshev sidelobe attenuation in dB |
+
+Sets the CBF scan amplitude taper. `chebyshev` uses a Dolph-Chebyshev window mapped by normalized element distance from the array center and normalized to sum to 1. The beamformer is not restarted; when scan is enabled, the new taper is used on the next scan update. MVDR-DL scan mode remains adaptive and does not use the fixed amplitude taper. Default: `chebyshev`, `30` dB. Errors: `3` invalid taper or sidelobe level; `6` scan options failed.
+
 ##### `enable_scan`
 
 | Parameter | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `points` | string | yes | scan grid half-count, integer in `[1, 10000]` |
-| `alt_min` | string | yes | minimum altitude in degrees, strictly `> 10.0` and `<= 90.0` |
+| `alt_min` | string | yes | minimum altitude in degrees, in `[1.0, 90.0]` |
 | `algorithm` | string | no | `"mvdr_dl"` (default) or `"cbf"` |
 
 Response `params`: none.
 
-Updates scan grid and algorithm options using the current `wave_velocity` and enables `SCAN_DATA` push. MVDR-DL falls back to CBF per frequency bin when the loaded solve fails. Scan frames are rate-limited to at most `SCAN_MAX_RATE_HZ` (20 Hz). Errors: `3` invalid parameters; `6` scan options failed.
+Updates scan grid and algorithm options using the current `wave_velocity` and enables `SCAN_DATA` push. MVDR-DL falls back to uniform CBF per frequency bin when the loaded solve fails. CBF scan mode uses the taper selected by `change_scan_taper`. Scan frames are rate-limited to at most `SCAN_MAX_RATE_HZ` (40 Hz). Errors: `3` invalid parameters; `6` scan options failed.
 
 ##### `disable_scan`
 
@@ -556,7 +576,7 @@ power_dB = min_power_mdb / 1000
 ```
 
 - Frame header `sequence` increments for each scan frame.
-- Frames are pushed while scan is enabled by `enable_scan` and a control client session is attached; `disable_scan` stops the push. The push rate is limited to at most `SCAN_MAX_RATE_HZ` (20 Hz).
+- Frames are pushed while scan is enabled by `enable_scan` and a control client session is attached; `disable_scan` stops the push. The push rate is limited to at most `SCAN_MAX_RATE_HZ` (40 Hz).
 
 ## 7. INFERENCE_DATA
 

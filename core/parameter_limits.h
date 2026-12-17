@@ -20,7 +20,7 @@ namespace beamedge
             double maxSamplingFrequencyHz = 120000.0;
             double minFrequencyHz = 10.0;
             double maxFrequencyHz = 60000.0;
-            int fftPoints = 512;
+            int fftPoints = 1024;
             int dmaBufferPoints = 8192;
             int dmaBufferCount = 20;
             int firLength = 256;
@@ -29,6 +29,7 @@ namespace beamedge
             double inferenceFrameTimeMs = 15.0;
             bool inferenceEnabled = false;
             int maxScanPoints = 10000;
+            double minScanAltDeg = 1.0;
             double maxWaveVelocity = 100000.0;
             bool fromServer = false;
         };

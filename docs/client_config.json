@@ -29,6 +29,7 @@
     "scan": {
         "points_half": 100,
         "alt_min_deg": 15.0,
-        "algorithm": "cbf"
+        "algorithm": "cbf",
+        "taper": "chebyshev"
     }
 }

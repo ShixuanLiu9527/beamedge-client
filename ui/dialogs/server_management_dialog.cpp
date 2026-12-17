@@ -59,6 +59,7 @@ namespace
         return fallback;
     }
 
+
     QString ControlErrorText(int error, const QString &info)
     {
         QString text;

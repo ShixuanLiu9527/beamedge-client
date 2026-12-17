@@ -154,6 +154,7 @@ namespace beamedge
             void applySettingsFromDialog(SettingsDialog &dialog);
             void finishSettingsApply();
             void noteSettingsApplyFailure(const QString &detail);
+            void sendChangeScanTaperCommand(const QString &reason);
             void sendEnableScanCommand(const QString &reason);
             void clearData();
             void updateConnectionStatus(const QString &detail);

@@ -339,6 +339,7 @@ private slots:
             {"inference_frame_time_ms", "15.0"},
             {"inference_enabled", "1"},
             {"max_scan_points", "10000"},
+            {"min_scan_alt_deg", "1.0"},
             {"max_wave_velocity", "8000.0"}};
         const auto limits = beamedge::client::parseServerLimits(json);
         QVERIFY(limits.fromServer);
@@ -347,6 +348,7 @@ private slots:
         QCOMPARE(limits.firLength, 256);
         QCOMPARE(limits.firMinLength, 16);
         QCOMPARE(limits.firMaxLength, 512);
+        QCOMPARE(limits.minScanAltDeg, 1.0);
         QCOMPARE(limits.maxWaveVelocity, 8000.0);
         QVERIFY(limits.inferenceEnabled);
 
@@ -376,7 +378,8 @@ private slots:
 
         const auto defaults = beamedge::client::parseServerLimits(QJsonObject());
         QVERIFY(!defaults.fromServer);
-        QCOMPARE(defaults.fftPoints, 512);
+        QCOMPARE(defaults.fftPoints, 1024);
+        QCOMPARE(defaults.minScanAltDeg, 1.0);
         QCOMPARE(defaults.minSamplingFrequencyHz, 10.0);
     }
 
@@ -559,8 +562,9 @@ private slots:
         config.recordingDirectory = dir.filePath(QStringLiteral("recordings"));
         config.recordingBitDepth = 32;
         config.scanPointsHalf = 123;
-        config.scanAltMinDeg = 20.5;
+        config.scanAltMinDeg = 5.5;
         config.scanAlgorithm = QStringLiteral("cbf");
+        config.scanTaper = QStringLiteral("none");
 
         QString error;
         QVERIFY2(beamedge::client::saveAppConfigTo(config, path, &error), qPrintable(error));
@@ -590,10 +594,12 @@ private slots:
         QCOMPARE(loaded.recordingDirectory, config.recordingDirectory);
         QCOMPARE(loaded.recordingBitDepth, 32);
         QCOMPARE(loaded.scanPointsHalf, 123);
-        QCOMPARE(loaded.scanAltMinDeg, 20.5);
+        QCOMPARE(loaded.scanAltMinDeg, 5.5);
         QCOMPARE(loaded.scanAlgorithm, QStringLiteral("cbf"));
+        QCOMPARE(loaded.scanTaper, QStringLiteral("none"));
         QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
         QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
+        QCOMPARE(beamedge::client::AppConfig().scanTaper, QStringLiteral("chebyshev"));
 
         const QString new_path = dir.filePath(QStringLiteral("new/sub/client_config.json"));
         bool created_new = false;
