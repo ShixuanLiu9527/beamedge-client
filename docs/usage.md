@@ -139,11 +139,11 @@ The Settings tab also provides these buttons:
 
 After a successful connection, the client reads the server capabilities from `limits` in `ack` and adjusts the parameter ranges when Settings is opened. If `ack` does not provide limits, the built-in defaults are used.
 
-`Check` returns the frequency resolution, the number of FFT bins in the passband, the inference frame length and warnings. For example, at 100 kHz with a 512-point FFT:
+`Check` returns the frequency resolution, the number of FFT bins in the passband, the inference frame length and warnings. For example, at 100 kHz with a 1024-point FFT:
 
 ```text
-df = 195.3125 Hz
-passband 500..3000 Hz covers about 13 bins
+df = 97.65625 Hz
+passband 500..3000 Hz covers about 25 bins
 ```
 
 The client performs basic validation before applying:
@@ -526,7 +526,7 @@ To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release 
 
 - **Server update**: select `BeamEdge-Server-<version>-aarch64.tar.gz` and click `Start update`. The client sends `update_prepare` on port 8080, uploads resumable chunks to the update port returned by the server (default 8081), waits for verification and polls `update_status` while the server restarts. The update token must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`; stored in Settings -> `Client` -> `Update token`). Only `server` and `version.json` are replaced.
 - **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
-- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
+- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`), configure the CBF scan amplitude taper (`none` or `chebyshev` with sidelobe attenuation 10–80 dB; MVDR-DL remains adaptive), and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
 
 ### 11.3 Help and licenses
 

@@ -20,7 +20,7 @@ namespace beamedge
             double maxSamplingFrequencyHz = 120000.0;
             double minFrequencyHz = 10.0;
             double maxFrequencyHz = 60000.0;
-            int fftPoints = 512;
+            int fftPoints = 1024;
             int dmaBufferPoints = 8192;
             int dmaBufferCount = 20;
             int firLength = 256;

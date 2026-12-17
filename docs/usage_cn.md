@@ -142,11 +142,11 @@
 
 连接成功后, 客户端从 `ack` 的 `limits` 读取服务端能力, 打开设置时据此调整参数范围. `ack` 未提供限制时使用内置默认值.
 
-`检查` 返回频率分辨率, 通带内 FFT 频点数, 推理帧长和警告. 例如 100 kHz, 512 点 FFT 时:
+`检查` 返回频率分辨率, 通带内 FFT 频点数, 推理帧长和警告. 例如 100 kHz, 1024 点 FFT 时:
 
 ```text
-df = 195.3125 Hz
-通带 500..3000 Hz 约 13 个频点
+df = 97.65625 Hz
+通带 500..3000 Hz 约 25 个频点
 ```
 
 客户端在应用前做基本校验:
@@ -527,7 +527,7 @@ CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 
 - **服务器升级**: 选择 `BeamEdge-Server-<版本>-aarch64.tar.gz` 后点击 `开始升级`. 客户端先在 8080 端口发送 `update_prepare`, 再向服务器返回的升级端口 (默认 8081) 分块续传升级包, 校验通过后轮询 `update_status` 等待服务器重启. 升级令牌需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`, 可在 设置 -> `客户端` -> `升级令牌` 中保存). 升级只替换 `server` 和 `version.json`.
 - **模型更新**: 选择 `.rknn` 文件后点击 `开始更新`; 客户端发送 `model_update_begin`, 通过控制连接流式发送 `MODEL_DATA` 帧, 完成后发送 `model_update_end`. 新模型在服务器重启后生效.
-- **设备配置**: 读取或保存阵列 JSON (`get_array_config` / `set_array_config`), 以及设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 下次服务器启动后生效.
+- **设备配置**: 读取或保存阵列 JSON (`get_array_config` / `set_array_config`), 配置 CBF 扫描幅度加权 (`none` 或 `chebyshev`, 旁瓣衰减 10–80 dB; MVDR-DL 保持自适应), 以及设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 下次服务器启动后生效.
 
 ### 11.3 帮助和许可证
 

@@ -84,7 +84,7 @@ beamedge::client::ServerLimits beamedge::client::parseServerLimits(const QJsonOb
         parsed.maxFrequencyHz = parsed.maxSamplingFrequencyHz / 2.0;
     }
     if (parsed.fftPoints <= 0)
-        parsed.fftPoints = 512;
+        parsed.fftPoints = 1024;
     if (parsed.dmaBufferPoints <= 0)
         parsed.dmaBufferPoints = 8192;
     if (parsed.dmaBufferCount <= 0)

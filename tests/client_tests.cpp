@@ -376,7 +376,7 @@ private slots:
 
         const auto defaults = beamedge::client::parseServerLimits(QJsonObject());
         QVERIFY(!defaults.fromServer);
-        QCOMPARE(defaults.fftPoints, 512);
+        QCOMPARE(defaults.fftPoints, 1024);
         QCOMPARE(defaults.minSamplingFrequencyHz, 10.0);
     }
 

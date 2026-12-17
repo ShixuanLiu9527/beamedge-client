@@ -1,9 +1,11 @@
 #include "ui/dialogs/server_management_dialog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -16,6 +18,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -54,6 +57,19 @@ namespace
         {
             bool ok = false;
             const qint64 parsed = value.toString().toLongLong(&ok);
+            return ok ? parsed : fallback;
+        }
+        return fallback;
+    }
+
+    double ReadJsonDouble(const QJsonValue &value, double fallback)
+    {
+        if (value.isDouble())
+            return value.toDouble(fallback);
+        if (value.isString())
+        {
+            bool ok = false;
+            const double parsed = value.toString().toDouble(&ok);
             return ok ? parsed : fallback;
         }
         return fallback;
@@ -277,6 +293,30 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     this->arrayStatusLabel_->setProperty("role", "hint");
     config_form->addRow(I18N("阵列状态"), this->arrayStatusLabel_);
 
+    auto *taper_row = new QHBoxLayout;
+    taper_row->setContentsMargins(0, 0, 0, 0);
+    this->scanTaperCombo_ = new QComboBox;
+    this->scanTaperCombo_->addItem(I18N("无 (均匀)"), QStringLiteral("none"));
+    this->scanTaperCombo_->addItem(QStringLiteral("Chebyshev"), QStringLiteral("chebyshev"));
+    this->scanTaperSidelobeSpin_ = new QDoubleSpinBox;
+    this->scanTaperSidelobeSpin_->setRange(10.0, 80.0);
+    this->scanTaperSidelobeSpin_->setDecimals(1);
+    this->scanTaperSidelobeSpin_->setSingleStep(1.0);
+    this->scanTaperSidelobeSpin_->setValue(30.0);
+    this->scanTaperSidelobeSpin_->setSuffix(QStringLiteral(" dB"));
+    this->applyTaperButton_ = new QPushButton(I18N("应用扫描加权"));
+    taper_row->addWidget(this->scanTaperCombo_);
+    taper_row->addWidget(new QLabel(I18N("旁瓣衰减")));
+    taper_row->addWidget(this->scanTaperSidelobeSpin_);
+    taper_row->addWidget(this->applyTaperButton_);
+    taper_row->addStretch(1);
+    config_form->addRow(I18N("扫描加权"), taper_row);
+    this->taperStatusLabel_ = new QLabel(I18N(
+        "Chebyshev 加权仅作用于 CBF 扫描, MVDR-DL 保持自适应; 修改后重启服务器生效."));
+    this->taperStatusLabel_->setWordWrap(true);
+    this->taperStatusLabel_->setProperty("role", "hint");
+    config_form->addRow(I18N("扫描加权状态"), this->taperStatusLabel_);
+
     auto *fir_row = new QHBoxLayout;
     fir_row->setContentsMargins(0, 0, 0, 0);
     this->firCombo_ = new QComboBox;
@@ -292,7 +332,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     config_layout->addLayout(config_form);
     auto *config_note = new QLabel(I18N(
-        "阵列和 FIR 配置会持久化到板端 configs/；只保存配置，不会重启波束形成器。"));
+        "阵列、扫描加权和 FIR 配置会持久化到板端 configs/；只保存配置，不会重启波束形成器，重启服务器后生效。"));
     config_note->setWordWrap(true);
     config_note->setProperty("role", "hint");
     config_layout->addWidget(config_note);
@@ -334,6 +374,10 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     connect(this->cancelModelButton_, &QPushButton::clicked, this, &ServerManagementDialog::onCancelModelUpdate);
     connect(this->readArrayButton_, &QPushButton::clicked, this, &ServerManagementDialog::onReadArrayConfig);
     connect(this->applyArrayButton_, &QPushButton::clicked, this, &ServerManagementDialog::onApplyArrayConfig);
+    connect(this->applyTaperButton_, &QPushButton::clicked, this, &ServerManagementDialog::onApplyScanTaper);
+    connect(this->scanTaperCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int)
+            { this->updateTaperControls(); });
     connect(this->applyFirButton_, &QPushButton::clicked, this, &ServerManagementDialog::onApplyFirConfig);
 
     this->pollTimer_ = new QTimer(this);
@@ -463,7 +507,52 @@ void beamedge::client::ServerManagementDialog::updateControls()
         this->applyArrayButton_->setEnabled(config_enabled);
     if (this->applyFirButton_ != nullptr)
         this->applyFirButton_->setEnabled(config_enabled);
+    if (this->scanTaperCombo_ != nullptr)
+        this->scanTaperCombo_->setEnabled(config_enabled);
+    if (this->applyTaperButton_ != nullptr)
+        this->applyTaperButton_->setEnabled(config_enabled);
+    this->updateTaperControls();
     this->updateServerStatusLabel();
+}
+
+void beamedge::client::ServerManagementDialog::updateTaperControls()
+{
+    if (this->scanTaperSidelobeSpin_ == nullptr)
+        return;
+    const bool connected = this->client_ != nullptr && this->client_->isConnected();
+    const bool any_busy = this->serverStage_ != ServerStage::Idle || this->modelBusy_;
+    const bool chebyshev = this->scanTaperCombo_ != nullptr &&
+                           this->scanTaperCombo_->currentData().toString() ==
+                               QStringLiteral("chebyshev");
+    this->scanTaperSidelobeSpin_->setEnabled(connected && !any_busy && chebyshev);
+}
+
+void beamedge::client::ServerManagementDialog::loadTaperControls(const QJsonObject &arrayConfig)
+{
+    const QJsonObject info = arrayConfig.value(QStringLiteral("beam_forming_array"))
+                                 .toObject()
+                                 .value(QStringLiteral("info"))
+                                 .toObject();
+    QString type = info.value(QStringLiteral("scan-taper-type")).toString().trimmed().toLower();
+    if (type != QStringLiteral("chebyshev") && type != QStringLiteral("none"))
+        type = QStringLiteral("none");
+    double sidelobe = ReadJsonDouble(
+        info.value(QStringLiteral("scan-taper-sidelobe-level-db")), 30.0);
+    if (!std::isfinite(sidelobe))
+        sidelobe = 30.0;
+    sidelobe = std::max(10.0, std::min(80.0, sidelobe));
+    if (this->scanTaperCombo_ != nullptr)
+    {
+        const QSignalBlocker blocker(this->scanTaperCombo_);
+        const int index = this->scanTaperCombo_->findData(type);
+        this->scanTaperCombo_->setCurrentIndex(index >= 0 ? index : 0);
+    }
+    if (this->scanTaperSidelobeSpin_ != nullptr)
+    {
+        const QSignalBlocker blocker(this->scanTaperSidelobeSpin_);
+        this->scanTaperSidelobeSpin_->setValue(sidelobe);
+    }
+    this->updateTaperControls();
 }
 
 void beamedge::client::ServerManagementDialog::onConnectionChanged(bool connected, const QString &detail)
@@ -895,10 +984,55 @@ void beamedge::client::ServerManagementDialog::onApplyArrayConfig()
             I18N("阵列配置 JSON 无效: ") + parse_error.errorString());
         return;
     }
+    this->pendingTaperApply_ = false;
     this->arrayStatusLabel_->setText(I18N("正在应用阵列配置..."));
     QJsonObject params;
     params["array_config"] = document.object();
     this->appendLog(QStringLiteral("Sending set_array_config"));
+    this->sendCommand(QStringLiteral("set_array_config"), params);
+}
+
+void beamedge::client::ServerManagementDialog::onApplyScanTaper()
+{
+    if (this->client_ == nullptr || !this->client_->isConnected())
+        return;
+    const QString text = this->arrayEdit_->toPlainText().trimmed();
+    if (text.isEmpty())
+    {
+        this->taperStatusLabel_->setText(I18N("请先读取阵列配置"));
+        return;
+    }
+    QJsonParseError parse_error;
+    const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8(), &parse_error);
+    if (parse_error.error != QJsonParseError::NoError || !document.isObject())
+    {
+        this->taperStatusLabel_->setText(
+            I18N("阵列配置 JSON 无效: ") + parse_error.errorString());
+        return;
+    }
+    QJsonObject root = document.object();
+    QJsonObject array = root.value(QStringLiteral("beam_forming_array")).toObject();
+    if (array.isEmpty())
+    {
+        this->taperStatusLabel_->setText(I18N("阵列配置缺少 beam_forming_array"));
+        return;
+    }
+    QJsonObject info = array.value(QStringLiteral("info")).toObject();
+    info["scan-taper-type"] = this->scanTaperCombo_->currentData().toString();
+    info["scan-taper-sidelobe-level-db"] =
+        QString::number(this->scanTaperSidelobeSpin_->value(), 'f', 1);
+    array["info"] = info;
+    root["beam_forming_array"] = array;
+    this->arrayEdit_->setPlainText(
+        QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented)));
+    this->pendingTaperApply_ = true;
+    this->taperStatusLabel_->setText(I18N("正在应用扫描加权..."));
+    this->arrayStatusLabel_->setText(I18N("正在应用扫描加权..."));
+    QJsonObject params;
+    params["array_config"] = root;
+    this->appendLog(QStringLiteral("Sending set_array_config (scan taper type=%1, sidelobe=%2 dB)")
+                        .arg(info.value(QStringLiteral("scan-taper-type")).toString())
+                        .arg(info.value(QStringLiteral("scan-taper-sidelobe-level-db")).toString()));
     this->sendCommand(QStringLiteral("set_array_config"), params);
 }
 
@@ -1120,6 +1254,7 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         const QJsonObject array = params.value(QStringLiteral("array_config")).toObject();
         this->arrayEdit_->setPlainText(
             QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Indented)));
+        this->loadTaperControls(array);
         this->arrayStatusLabel_->setText(I18N("已读取阵列配置"));
         this->appendLog(QStringLiteral("get_array_config ok"));
         return;
@@ -1127,16 +1262,34 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
 
     if (cmd == QStringLiteral("set_array_config"))
     {
+        const bool taper_apply = this->pendingTaperApply_;
+        this->pendingTaperApply_ = false;
         if (!ok)
         {
-            this->arrayStatusLabel_->setText(
-                I18N("应用阵列配置失败: ") + ControlErrorText(error, info));
+            const QString message = ControlErrorText(error, info);
+            this->arrayStatusLabel_->setText(I18N("应用阵列配置失败: ") + message);
+            if (taper_apply)
+                this->taperStatusLabel_->setText(I18N("应用扫描加权失败: ") + message);
             return;
         }
         const QString effective = params.value(QStringLiteral("effective")).toString();
         this->arrayStatusLabel_->setText(
             I18N("阵列配置已保存 (%1); 重启服务器后生效").arg(effective));
-        this->appendLog(QStringLiteral("set_array_config ok, effective=%1").arg(effective));
+        if (taper_apply)
+        {
+            this->taperStatusLabel_->setText(
+                I18N("扫描加权已保存 (%1); 重启服务器后生效").arg(effective));
+            this->appendLog(QStringLiteral("set_array_config (scan taper) ok, effective=%1")
+                                .arg(effective));
+        }
+        else
+        {
+            const QJsonDocument document =
+                QJsonDocument::fromJson(this->arrayEdit_->toPlainText().toUtf8());
+            if (document.isObject())
+                this->loadTaperControls(document.object());
+            this->appendLog(QStringLiteral("set_array_config ok, effective=%1").arg(effective));
+        }
         return;
     }
 
