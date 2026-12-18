@@ -48,7 +48,7 @@ Qt 或 MinGW 安装在其他位置时, 设置 `QT_ROOT` 和 `MINGW_BIN`.
 `build.sh` 会:
 
 1. 在 `build/` 下运行 CMake 配置.
-2. 从 `CMakeLists.txt` 读取版本号 (当前为 `1.1.1`).
+2. 从 `CMakeLists.txt` 读取版本号.
 3. 生成 `app_version.h`.
 4. 生成 Windows 资源文件, 写入 exe 图标和版本信息.
 5. 编译 `beamedge_client_core`, 静态 FFTW3 和 `beamedge_client`.
@@ -180,7 +180,7 @@ dist/BeamEdge-Client-<版本>-x64-setup.exe
 版本号只在 `CMakeLists.txt` 中定义:
 
 ```cmake
-project(beamedge_client VERSION 1.1.1 LANGUAGES CXX)
+project(beamedge_client VERSION <version> LANGUAGES CXX)
 ```
 
 它会同时用于:

@@ -49,7 +49,6 @@ BeamEdge 上位机客户端, 基于 Qt 6 Widgets 的 Windows 桌面程序. 通�
 | [网络协议](./protocol_cmd_cn.md) | 控制命令, 错误码与数据帧格式 |
 | [构建与打包](./build_cn.md) | Windows 构建, 绿色版打包, 安装包与 GitHub Release 流程 |
 | [配置模板](./client_config.json) | 客户端默认配置 |
-| [发布说明](./releases/v1.1.1.md) | 最新版本功能与变更说明 |
 
 ## 环境依赖
 
