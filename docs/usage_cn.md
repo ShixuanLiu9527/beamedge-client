@@ -526,7 +526,7 @@ CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 
 `工具 -> 服务器管理...` 在服务器身份确认后打开维护对话框:
 
-- **服务器升级**: 选择 `BeamEdge-Server-<版本>-aarch64.tar.gz` 后点击 `开始升级`. 客户端先在 8080 端口发送 `update_prepare`, 再向服务器返回的升级端口 (默认 8081) 分块续传升级包, 校验通过后轮询 `update_status` 等待服务器重启. 升级令牌需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`, 可在 设置 -> `客户端` -> `升级令牌` 中保存). 升级只替换 `server` 和 `version.json`.
+- **服务器升级**: 对话框从 GitHub 查询 `beamedge-server` 的 Release 版本并填入目标版本选择框. 点击 `更新` 后下载所选 `BeamEdge-Server-<版本>-aarch64.tar.gz` 和 `SHA256SUMS.txt` (显示下载进度并缓存), 校验 SHA-256 后在 8080 端口发送 `update_prepare`, 再向服务器返回的升级端口 (默认 8081) 分块续传升级包 (显示上传进度), 校验通过并重启服务器. 升级令牌需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`, 可在 设置 -> `客户端` -> `升级令牌` 中保存). 升级只替换 `server` 和 `version.json`.
 - **模型更新**: 选择 `.rknn` 文件后点击 `开始更新`; 客户端发送 `model_update_begin`, 通过控制连接流式发送 `MODEL_DATA` 帧, 完成后发送 `model_update_end`. 新模型在服务器重启后生效.
 - **设备配置**: 读取或保存阵列 JSON (`get_array_config` / `set_array_config`), 以及设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 下次服务器启动后生效.
 
