@@ -10,6 +10,7 @@
 #include "core/parameter_limits.h"
 #include "core/server_release_client.h"
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -133,6 +134,7 @@ namespace beamedge
             QProgressBar *downloadProgress_ = nullptr;
             QProgressBar *updateProgress_ = nullptr;
             QLabel *updateStatusLabel_ = nullptr;
+            QCheckBox *forceUpdateCheck_ = nullptr;
             QPushButton *downloadButton_ = nullptr;
             QPushButton *installUpdateButton_ = nullptr;
             QPushButton *cancelUpdateButton_ = nullptr;

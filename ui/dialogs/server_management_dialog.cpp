@@ -1,6 +1,7 @@
 #include "ui/dialogs/server_management_dialog.h"
 
 #include <algorithm>
+#include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
 #include <QDateTime>
@@ -233,6 +234,11 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     this->updateStatusLabel_ = new QLabel;
     this->updateStatusLabel_->setWordWrap(true);
     install_form->addRow(I18N("状态"), this->updateStatusLabel_);
+    this->forceUpdateCheck_ = new QCheckBox(I18N("忽略FPGA硬件差异"));
+    this->forceUpdateCheck_->setToolTip(
+        I18N("跳过板端与升级包中 configs/hardware/fpga_config.json 的一致性检查; "
+             "强制更新会替换该配置, PCIe 无法重新枚举时可能重启板卡."));
+    install_form->addRow(I18N("强制更新"), this->forceUpdateCheck_);
 
     auto *install_buttons = new QHBoxLayout;
     install_buttons->setContentsMargins(0, 0, 0, 0);
@@ -504,6 +510,8 @@ void beamedge::client::ServerManagementDialog::updateControls()
     if (this->installUpdateButton_ != nullptr)
         this->installUpdateButton_->setEnabled(connected && !server_busy && !this->modelBusy_ &&
                                                package_ready);
+    if (this->forceUpdateCheck_ != nullptr)
+        this->forceUpdateCheck_->setEnabled(!any_busy);
     if (this->cancelUpdateButton_ != nullptr)
     {
         const bool can_cancel =
@@ -848,6 +856,18 @@ void beamedge::client::ServerManagementDialog::onInstallUpdate()
         this->updateStatusLabel_->setText(I18N("请先下载更新"));
         return;
     }
+    if (this->forceUpdateCheck_ != nullptr && this->forceUpdateCheck_->isChecked())
+    {
+        QMessageBox box(this);
+        box.setWindowTitle(I18N("强制更新"));
+        box.setText(I18N("强制更新会跳过硬件配置一致性检查并替换板端 fpga_config.json，"
+                         "在 PCIe 无法重新枚举时可能重启板卡。是否继续？"));
+        QPushButton *continue_button = box.addButton(I18N("继续"), QMessageBox::AcceptRole);
+        box.addButton(I18N("取消"), QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() != continue_button)
+            return;
+    }
     this->beginServerUpdate();
 }
 
@@ -881,10 +901,14 @@ void beamedge::client::ServerManagementDialog::beginServerUpdate()
     this->updateProgress_->setRange(0, 100);
     this->updateProgress_->setValue(0);
     this->updateStatusLabel_->setText(I18N("正在准备升级..."));
-    this->appendLog(QStringLiteral("Sending update_prepare"));
+    const bool force = this->forceUpdateCheck_ != nullptr && this->forceUpdateCheck_->isChecked();
+    this->appendLog(force ? QStringLiteral("Sending update_prepare (force)")
+                          : QStringLiteral("Sending update_prepare"));
     this->updateControls();
     QJsonObject params;
     params["token"] = token;
+    if (force)
+        params["force"] = QStringLiteral("1");
     this->sendCommand(QStringLiteral("update_prepare"), params);
 }
 
@@ -983,6 +1007,8 @@ void beamedge::client::ServerManagementDialog::finishServerUpdate(bool ok, const
 {
     this->pollTimer_->stop();
     this->serverStage_ = ServerStage::Idle;
+    if (ok && this->forceUpdateCheck_ != nullptr)
+        this->forceUpdateCheck_->setChecked(false);
     if (this->updateStatusLabel_ != nullptr)
         this->updateStatusLabel_->setText(message);
     this->appendLog(ok ? QStringLiteral("Server update finished: ") + message
