@@ -26,6 +26,8 @@ add_library(beamedge_client_core STATIC
     core/parameter_limits.cpp
     core/inference_utils.cpp
     core/update_checker.cpp
+    core/server_release_client.h
+    core/server_release_client.cpp
     net/control_client.cpp
     net/update_client.h
     net/update_client.cpp

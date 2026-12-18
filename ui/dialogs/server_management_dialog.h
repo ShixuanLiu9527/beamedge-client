@@ -4,9 +4,11 @@
 #include <QDialog>
 #include <QFile>
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 
 #include "core/parameter_limits.h"
+#include "core/server_release_client.h"
 
 class QComboBox;
 class QLabel;
@@ -26,7 +28,7 @@ namespace beamedge
 
         /**
          * Maintenance dialog for BeamEdge server operations:
-         *  - server package update over TCP 8080 (prepare) + 8081 (upload)
+         *  - server update downloaded from GitHub releases and uploaded over 8081
          *  - RKNN model upload over TCP 8080
          *  - array and FIR configuration read/write
          */
@@ -46,6 +48,7 @@ namespace beamedge
 
         signals:
             void logMessage(const QString &message);
+            void updateTokenChanged(const QString &token);
 
         private slots:
             void onCommandFinished(quint32 requestId,
@@ -55,6 +58,12 @@ namespace beamedge
                                    const QString &info,
                                    const QJsonObject &params);
             void onConnectionChanged(bool connected, const QString &detail);
+            void onReleasesReady(bool ok,
+                                 const QList<ServerReleaseInfo> &releases,
+                                 const QString &error);
+            void onDownloadProgress(qint64 received, qint64 total);
+            void onDownloadReady(bool ok, const QString &path, const QString &error);
+            void onVersionChanged(int index);
             void onUpdateProgress(qint64 sentBytes, qint64 totalBytes);
             void onUpdateFinished(bool ok,
                                   const QString &state,
@@ -63,11 +72,11 @@ namespace beamedge
             void onUpdatePollTimer();
             void onModelTimer();
 
-            void onBrowsePackage();
-            void onBrowseModel();
-            void onStartServerUpdate();
+            void onRefreshVersions();
+            void onDownloadUpdate();
+            void onInstallUpdate();
             void onCancelServerUpdate();
-            void onQueryUpdateStatus();
+            void onBrowseModel();
             void onStartModelUpdate();
             void onCancelModelUpdate();
             void onReadArrayConfig();
@@ -78,6 +87,8 @@ namespace beamedge
             enum class ServerStage
             {
                 Idle,
+                DownloadingChecksum,
+                DownloadingPackage,
                 Preparing,
                 Uploading,
                 Cancelling,
@@ -89,36 +100,49 @@ namespace beamedge
             void updateServerStatusLabel();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
             QString tokenText() const;
+            void fetchServerReleases();
+            const ServerReleaseInfo *selectedRelease() const;
+            void startReleaseDownload(const ServerReleaseInfo &release);
+            void beginServerUpdate();
             void startServerUpload(const QJsonObject &params);
             void finishServerUpdate(bool ok, const QString &message);
             void setUpdateProgress(qint64 sent, qint64 total);
+            void setDownloadProgress(qint64 received, qint64 total);
+            void finishDownloadFailure(const QString &message);
             void failModelUpload(const QString &message);
 
             ControlClient *client_ = nullptr;
             UpdateClient *updateClient_ = nullptr;
+            ServerReleaseClient *releaseClient_ = nullptr;
             QTimer *pollTimer_ = nullptr;
             QTimer *modelTimer_ = nullptr;
             QString host_;
             quint16 controlPort_ = 8080;
             QString updateToken_;
+            QString persistedToken_;
             ServerLimits limits_;
             QString serverVersion_;
 
             QLineEdit *tokenEdit_ = nullptr;
-            QLabel *connectionLabel_ = nullptr;
             QLabel *serverVersionLabel_ = nullptr;
             QTabWidget *tabs_ = nullptr;
 
             // Server update tab
-            QLineEdit *packagePathEdit_ = nullptr;
-            QLabel *packageShaLabel_ = nullptr;
+            QComboBox *versionCombo_ = nullptr;
+            QPushButton *refreshVersionsButton_ = nullptr;
+            QProgressBar *downloadProgress_ = nullptr;
             QProgressBar *updateProgress_ = nullptr;
             QLabel *updateStatusLabel_ = nullptr;
-            QPushButton *startUpdateButton_ = nullptr;
+            QPushButton *downloadButton_ = nullptr;
+            QPushButton *installUpdateButton_ = nullptr;
             QPushButton *cancelUpdateButton_ = nullptr;
-            QPushButton *queryUpdateButton_ = nullptr;
             ServerStage serverStage_ = ServerStage::Idle;
+            QList<ServerReleaseInfo> serverReleases_;
+            QString pendingChecksumPath_;
+            QString pendingPackageName_;
+            QString pendingSha256_;
             QString packagePath_;
+            QString packageVersion_;
             QString packageSha256_;
             qint64 packageSize_ = 0;
             QString activeToken_;
@@ -127,7 +151,6 @@ namespace beamedge
 
             // Model update tab
             QLineEdit *modelPathEdit_ = nullptr;
-            QLabel *modelShaLabel_ = nullptr;
             QProgressBar *modelProgress_ = nullptr;
             QLabel *modelStatusLabel_ = nullptr;
             QPushButton *startModelButton_ = nullptr;
@@ -151,8 +174,6 @@ namespace beamedge
             QComboBox *firCombo_ = nullptr;
             QLabel *firStatusLabel_ = nullptr;
             QPushButton *applyFirButton_ = nullptr;
-
-            QPlainTextEdit *logEdit_ = nullptr;
         };
     }
 }

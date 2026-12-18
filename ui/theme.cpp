@@ -27,13 +27,13 @@ QScrollArea > QWidget > QWidget {
 QFrame#panelCard, QFrame#surfaceCard {
     background: #252f3a;
     border: 1px solid #37434f;
-    border-radius: 9px;
+    border-radius: 7px;
 }
 
 QFrame#plotCard {
     background: #202932;
     border: 1px solid #34404c;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 QTabWidget#mainTabs {
@@ -44,7 +44,7 @@ QTabWidget#mainTabs {
 QTabWidget#mainTabs::pane {
     background: #202932;
     border: 1px solid #34404c;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -56,7 +56,7 @@ QTabWidget#mainTabs QTabBar::tab {
     background: #2a3540;
     color: #d3dde6;
     border: 1px solid #3f4c59;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 10px;
     margin-right: 6px;
     margin-bottom: 4px;
@@ -89,7 +89,7 @@ QTabWidget#spectrumTabs {
 QTabWidget#spectrumTabs::pane {
     background: #202932;
     border: 1px solid #34404c;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -101,7 +101,7 @@ QTabWidget#spectrumTabs QTabBar::tab {
     background: #1b232c;
     color: #9fadbb;
     border: 1px solid #34404c;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 14px;
     margin-right: 6px;
     margin-bottom: 6px;
@@ -149,7 +149,7 @@ QToolButton#panelHelp {
     background: #2b3540;
     color: #93b4d4;
     border: 1px solid #40505f;
-    border-radius: 8px;
+    border-radius: 6px;
     font-size: 11px;
     font-weight: 600;
     padding: 0;
@@ -168,7 +168,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
     background: #202932;
     color: #d6e0e9;
     border: 1px solid #3b4855;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 3px 6px;
     min-height: 17px;
     selection-background-color: #577b9e;
@@ -189,7 +189,7 @@ QSpinBox::up-button, QDoubleSpinBox::up-button {
     width: 18px;
     background: #2a3540;
     border-left: 1px solid #3b4855;
-    border-top-right-radius: 6px;
+    border-top-right-radius: 4px;
 }
 
 QSpinBox::down-button, QDoubleSpinBox::down-button {
@@ -199,7 +199,7 @@ QSpinBox::down-button, QDoubleSpinBox::down-button {
     background: #2a3540;
     border-left: 1px solid #3b4855;
     border-top: 1px solid #34404c;
-    border-bottom-right-radius: 6px;
+    border-bottom-right-radius: 4px;
 }
 
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
@@ -226,7 +226,7 @@ QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabl
 }
 
 QComboBox {
-    border-radius: 6px;
+    border-radius: 4px;
     padding-right: 24px;
 }
 
@@ -237,8 +237,8 @@ QComboBox::drop-down {
     background: #2a3540;
     border: none;
     border-left: 1px solid #3b4855;
-    border-top-right-radius: 6px;
-    border-bottom-right-radius: 6px;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
 }
 
 QComboBox::drop-down:hover {
@@ -255,7 +255,7 @@ QComboBox QAbstractItemView {
     background: #252f3a;
     color: #d6e0e9;
     border: 1px solid #3b4855;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px;
     selection-background-color: #34414d;
     selection-color: #e5eef6;
@@ -272,7 +272,7 @@ QListWidget#comboPopupList {
 
 QListWidget#comboPopupList::item {
     padding: 5px 10px;
-    border-radius: 5px;
+    border-radius: 4px;
 }
 
 QListWidget#comboPopupList::item:selected {
@@ -284,7 +284,7 @@ QPushButton {
     background: #2a3540;
     color: #d3dde6;
     border: 1px solid #3f4c59;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 10px;
     min-height: 16px;
 }
@@ -344,7 +344,7 @@ QCheckBox::indicator {
     width: 14px;
     height: 14px;
     border: 1px solid #4a5a6a;
-    border-radius: 3px;
+    border-radius: 2px;
     background: #202932;
 }
 
@@ -366,7 +366,7 @@ QCheckBox::indicator:disabled {
 QTabWidget::pane {
     background: #1b232c;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -377,39 +377,58 @@ QTabBar {
 QTabBar::tab {
     background: transparent;
     color: #9fadbb;
-    border: none;
-    padding: 7px 14px;
-    margin-right: 2px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 6px 13px;
+    margin-right: 4px;
 }
 
 QTabBar::tab:selected {
+    background: #2a3540;
     color: #d7e6f3;
-    border-bottom: 2px solid #6d91b3;
+    border: 1px solid #5b7fa2;
     font-weight: 600;
 }
 
 QTabBar::tab:hover {
-    background: #25303b;
-    border-radius: 8px;
+    background: #2a3540;
+    color: #e8f0f7;
+    border: 1px solid #6c8aa6;
 }
 
 QTabBar::tab:selected:hover {
-    background: #1b232c;
-    border-bottom: 2px solid #6d91b3;
+    background: #34414d;
+    color: #e8f0f7;
+    border: 1px solid #6c8aa6;
+}
+
+QProgressBar {
+    background: #202932;
+    color: #d3dde6;
+    border: 1px solid #3f4c59;
+    border-radius: 4px;
+    text-align: center;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background: #577b9e;
+    border-radius: 3px;
+    margin: 1px;
 }
 
 QPlainTextEdit {
     background: #1e2630;
     color: #c8d3dd;
     border: 1px solid #34414e;
-    border-radius: 9px;
+    border-radius: 7px;
     padding: 6px;
     selection-background-color: #3d5873;
 }
 
 QPlainTextEdit#logView {
     border: 1px solid #34414e;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 6px;
 }
 
@@ -428,7 +447,7 @@ QSlider::handle:horizontal {
     width: 12px;
     height: 12px;
     margin: -4px 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: #d8e2ea;
     border: 2px solid #5d7f9f;
 }
@@ -441,7 +460,7 @@ QScrollBar:vertical {
 
 QScrollBar::handle:vertical {
     background: #465565;
-    border-radius: 4px;
+    border-radius: 3px;
     min-height: 24px;
 }
 
@@ -465,7 +484,7 @@ QScrollBar:horizontal {
 
 QScrollBar::handle:horizontal {
     background: #465565;
-    border-radius: 4px;
+    border-radius: 3px;
     min-width: 24px;
 }
 
@@ -490,13 +509,13 @@ QMenuBar {
 QMenu {
     background: #252f3a;
     border: 1px solid #34414e;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 6px;
 }
 
 QMenu::item {
     color: #c9d5df;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 5px 20px 5px 12px;
 }
 
@@ -566,13 +585,13 @@ QScrollArea > QWidget > QWidget {
 QFrame#panelCard, QFrame#surfaceCard {
     background: #ffffff;
     border: 1px solid #d8e1ec;
-    border-radius: 9px;
+    border-radius: 7px;
 }
 
 QFrame#plotCard {
     background: #ffffff;
     border: 1px solid #d8e1ec;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 QTabWidget#mainTabs {
@@ -583,7 +602,7 @@ QTabWidget#mainTabs {
 QTabWidget#mainTabs::pane {
     background: #ffffff;
     border: 1px solid #d8e1ec;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -595,7 +614,7 @@ QTabWidget#mainTabs QTabBar::tab {
     background: #ffffff;
     color: #2b3a4d;
     border: 1px solid #c9d5e3;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 10px;
     margin-right: 6px;
     margin-bottom: 4px;
@@ -628,7 +647,7 @@ QTabWidget#spectrumTabs {
 QTabWidget#spectrumTabs::pane {
     background: #ffffff;
     border: 1px solid #d8e1ec;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -640,7 +659,7 @@ QTabWidget#spectrumTabs QTabBar::tab {
     background: #eef2f8;
     color: #5a6a80;
     border: 1px solid #d8e1ec;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 14px;
     margin-right: 6px;
     margin-bottom: 6px;
@@ -688,7 +707,7 @@ QToolButton#panelHelp {
     background: #eff3f8;
     color: #3f6fa8;
     border: 1px solid #b7c6d8;
-    border-radius: 8px;
+    border-radius: 6px;
     font-size: 11px;
     font-weight: 600;
     padding: 0;
@@ -707,7 +726,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
     background: #ffffff;
     color: #1e293b;
     border: 1px solid #ccd7e5;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 3px 6px;
     min-height: 17px;
     selection-background-color: #3f6fa8;
@@ -728,7 +747,7 @@ QSpinBox::up-button, QDoubleSpinBox::up-button {
     width: 18px;
     background: #f4f7fb;
     border-left: 1px solid #ccd7e5;
-    border-top-right-radius: 6px;
+    border-top-right-radius: 4px;
 }
 
 QSpinBox::down-button, QDoubleSpinBox::down-button {
@@ -738,7 +757,7 @@ QSpinBox::down-button, QDoubleSpinBox::down-button {
     background: #f4f7fb;
     border-left: 1px solid #ccd7e5;
     border-top: 1px solid #e2e8f0;
-    border-bottom-right-radius: 6px;
+    border-bottom-right-radius: 4px;
 }
 
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
@@ -765,7 +784,7 @@ QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabl
 }
 
 QComboBox {
-    border-radius: 6px;
+    border-radius: 4px;
     padding-right: 24px;
 }
 
@@ -776,8 +795,8 @@ QComboBox::drop-down {
     background: #f4f7fb;
     border: none;
     border-left: 1px solid #ccd7e5;
-    border-top-right-radius: 6px;
-    border-bottom-right-radius: 6px;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
 }
 
 QComboBox::drop-down:hover {
@@ -794,7 +813,7 @@ QComboBox QAbstractItemView {
     background: #ffffff;
     color: #1e293b;
     border: 1px solid #ccd7e5;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px;
     selection-background-color: #e6edf5;
     selection-color: #1e293b;
@@ -811,7 +830,7 @@ QListWidget#comboPopupList {
 
 QListWidget#comboPopupList::item {
     padding: 5px 10px;
-    border-radius: 5px;
+    border-radius: 4px;
 }
 
 QListWidget#comboPopupList::item:selected {
@@ -823,7 +842,7 @@ QPushButton {
     background: #ffffff;
     color: #2b3a4d;
     border: 1px solid #c9d5e3;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 4px 10px;
     min-height: 16px;
 }
@@ -882,7 +901,7 @@ QCheckBox {
 QTabWidget::pane {
     background: #eef2f8;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -893,39 +912,58 @@ QTabBar {
 QTabBar::tab {
     background: transparent;
     color: #5a6a80;
-    border: none;
-    padding: 7px 14px;
-    margin-right: 2px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 6px 13px;
+    margin-right: 4px;
 }
 
 QTabBar::tab:selected {
+    background: #ffffff;
     color: #2f5f95;
-    border-bottom: 2px solid #3f6fa8;
+    border: 1px solid #3f6fa8;
     font-weight: 600;
 }
 
 QTabBar::tab:hover {
-    background: #e7edf4;
-    border-radius: 8px;
+    background: #f3f6fa;
+    color: #2f5f95;
+    border: 1px solid #8ba7c5;
 }
 
 QTabBar::tab:selected:hover {
-    background: #eef2f8;
-    border-bottom: 2px solid #3f6fa8;
+    background: #f3f6fa;
+    color: #2f5f95;
+    border: 1px solid #8ba7c5;
+}
+
+QProgressBar {
+    background: #ffffff;
+    color: #2b3a4d;
+    border: 1px solid #c9d5e3;
+    border-radius: 4px;
+    text-align: center;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background: #3f6fa8;
+    border-radius: 3px;
+    margin: 1px;
 }
 
 QPlainTextEdit {
     background: #ffffff;
     color: #263445;
     border: 1px solid #d8e1ec;
-    border-radius: 9px;
+    border-radius: 7px;
     padding: 6px;
     selection-background-color: #cfe0f7;
 }
 
 QPlainTextEdit#logView {
     border: 1px solid #d8e1ec;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 6px;
 }
 
@@ -944,7 +982,7 @@ QSlider::handle:horizontal {
     width: 12px;
     height: 12px;
     margin: -4px 0;
-    border-radius: 6px;
+    border-radius: 4px;
     background: #ffffff;
     border: 2px solid #3f6fa8;
 }
@@ -957,7 +995,7 @@ QScrollBar:vertical {
 
 QScrollBar::handle:vertical {
     background: #c2cfdf;
-    border-radius: 4px;
+    border-radius: 3px;
     min-height: 24px;
 }
 
@@ -981,7 +1019,7 @@ QScrollBar:horizontal {
 
 QScrollBar::handle:horizontal {
     background: #c2cfdf;
-    border-radius: 4px;
+    border-radius: 3px;
     min-width: 24px;
 }
 
@@ -1006,13 +1044,13 @@ QMenuBar {
 QMenu {
     background: #ffffff;
     border: 1px solid #d8e1ec;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 6px;
 }
 
 QMenu::item {
     color: #334155;
-    border-radius: 6px;
+    border-radius: 4px;
     padding: 5px 20px 5px 12px;
 }
 

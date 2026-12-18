@@ -22,7 +22,7 @@ BeamEdge desktop client, a Windows application built with Qt 6 Widgets. It conne
 - **STFT analysis** - time-frequency heat map with adjustable window, DC removal and frame interval.
 - **Spatial scan** - 2D heat map and interactive 3D hemisphere, power (dB) / linear modes and inference bars.
 - **Recording & playback** - `.ebf`/`.escn` recording, time-range playback, CSV export, spectrum CSV and STFT PNG export.
-- **Server management** - server package update over TCP port `8081`, RKNN model upload with `MODEL_DATA`, and array/FIR configuration over the control connection.
+- **Device management** - server package update over TCP port `8081`, RKNN model upload with `MODEL_DATA`, and array/FIR configuration over the control connection.
 - **Interface** - Chinese/English UI, light/dark themes and configurable board/mock connection.
 
 ## Software Interface

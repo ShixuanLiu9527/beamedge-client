@@ -1,9 +1,11 @@
 #include "ui/dialogs/server_management_dialog.h"
 
 #include <algorithm>
+#include <QColor>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -16,15 +18,20 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QSignalBlocker>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
 #include "core/file_hash.h"
+#include "core/server_release_client.h"
 #include "net/control_client.h"
 #include "net/update_client.h"
 #include "ui/i18n.h"
+#include "ui/widgets/panel_card.h"
 
 namespace
 {
@@ -58,7 +65,6 @@ namespace
         }
         return fallback;
     }
-
 
     QString ControlErrorText(int error, const QString &info)
     {
@@ -97,6 +103,54 @@ namespace
             text += QStringLiteral(": ") + info;
         return text;
     }
+
+    QString ServerUpdateCacheDir()
+    {
+        QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        if (base.isEmpty())
+            base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        if (base.isEmpty())
+            base = QDir::tempPath();
+        return QDir(base).filePath(QStringLiteral("server-updates"));
+    }
+
+    bool ParseChecksumFile(const QString &path,
+                           const QString &packageName,
+                           QString *sha256,
+                           QString *error)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+        {
+            if (error != nullptr)
+                *error = QStringLiteral("无法读取校验文件");
+            return false;
+        }
+        static const QRegularExpression whitespace(QStringLiteral("\\s+"));
+        while (!file.atEnd())
+        {
+            const QString line = QString::fromUtf8(file.readLine()).trimmed();
+            if (line.isEmpty())
+                continue;
+            const QStringList parts = line.split(whitespace, Qt::SkipEmptyParts);
+            if (parts.size() < 2)
+                continue;
+            QString name = parts.at(1);
+            if (name.startsWith(QLatin1Char('*')))
+                name.remove(0, 1);
+            if (name != packageName)
+                continue;
+            const QString hash = parts.at(0).trimmed().toLower();
+            if (hash.size() != 64)
+                break;
+            if (sha256 != nullptr)
+                *sha256 = hash;
+            return true;
+        }
+        if (error != nullptr)
+            *error = QStringLiteral("校验文件中没有升级包哈希");
+        return false;
+    }
 }
 
 beamedge::client::ServerManagementDialog::ServerManagementDialog(
@@ -112,89 +166,87 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
       host_(host),
       controlPort_(controlPort),
       updateToken_(updateToken),
+      persistedToken_(updateToken),
       limits_(limits),
       serverVersion_(serverVersion)
 {
-    this->setWindowTitle(I18N("服务器管理"));
-    this->setMinimumWidth(660);
-    this->setMinimumHeight(620);
+    this->setWindowTitle(I18N("设备管理"));
+    this->setMinimumWidth(620);
+    this->setMinimumHeight(520);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(8);
-
-    auto *token_row = new QHBoxLayout;
-    token_row->setContentsMargins(0, 0, 0, 0);
-    token_row->addWidget(new QLabel(I18N("升级令牌")));
-    this->tokenEdit_ = new QLineEdit(this->updateToken_);
-    this->tokenEdit_->setMinimumWidth(220);
-    this->tokenEdit_->setToolTip(
-        I18N("对应板端 configs/server_config.json 的 update-token; 可在设置中保存."));
-    token_row->addWidget(this->tokenEdit_, 1);
-    layout->addLayout(token_row);
 
     this->tabs_ = new QTabWidget;
 
     // ---------------------------------------------------------------- Server update
     auto *server_page = new QWidget;
     auto *server_layout = new QVBoxLayout(server_page);
-    server_layout->setContentsMargins(10, 10, 10, 10);
-    server_layout->setSpacing(8);
-    auto *server_form = new QFormLayout;
-    server_form->setContentsMargins(0, 0, 0, 0);
-    server_form->setHorizontalSpacing(10);
-    server_form->setVerticalSpacing(8);
+    server_layout->setContentsMargins(0, 10, 0, 10);
+    server_layout->setSpacing(10);
+
+    auto *download_panel = new PanelCard(I18N("下载更新"));
+    auto *download_form = new QFormLayout;
+    download_form->setContentsMargins(0, 0, 0, 0);
+    download_form->setHorizontalSpacing(10);
+    download_form->setVerticalSpacing(8);
     this->serverVersionLabel_ = new QLabel(this->serverVersion_.isEmpty() ? I18N("未知")
                                                                           : this->serverVersion_);
-    this->connectionLabel_ = new QLabel(this->client_ != nullptr && this->client_->isConnected()
-                                           ? I18N("已连接")
-                                           : I18N("未连接"));
-    server_form->addRow(I18N("服务器版本"), this->serverVersionLabel_);
-    server_form->addRow(I18N("连接状态"), this->connectionLabel_);
+    download_form->addRow(I18N("当前版本"), this->serverVersionLabel_);
 
-    auto *package_row = new QHBoxLayout;
-    package_row->setContentsMargins(0, 0, 0, 0);
-    this->packagePathEdit_ = new QLineEdit;
-    this->packagePathEdit_->setReadOnly(true);
-    this->packagePathEdit_->setPlaceholderText(I18N("选择 BeamEdge-Server-<version>-aarch64.tar.gz"));
-    auto *browse_package_button = new QPushButton(I18N("选择..."));
-    package_row->addWidget(this->packagePathEdit_, 1);
-    package_row->addWidget(browse_package_button);
-    server_form->addRow(I18N("升级包"), package_row);
+    auto *version_row = new QHBoxLayout;
+    version_row->setContentsMargins(0, 0, 0, 0);
+    version_row->setSpacing(8);
+    this->versionCombo_ = new QComboBox;
+    this->versionCombo_->setMinimumWidth(220);
+    this->refreshVersionsButton_ = new QPushButton(I18N("刷新"));
+    version_row->addWidget(this->versionCombo_, 1);
+    version_row->addWidget(this->refreshVersionsButton_);
+    download_form->addRow(I18N("目标版本"), version_row);
 
-    this->packageShaLabel_ = new QLabel(I18N("未选择"));
-    this->packageShaLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    this->packageShaLabel_->setWordWrap(true);
-    server_form->addRow(I18N("SHA-256"), this->packageShaLabel_);
+    this->downloadProgress_ = new QProgressBar;
+    this->downloadProgress_->setRange(0, 100);
+    this->downloadProgress_->setValue(0);
+    download_form->addRow(I18N("下载进度"), this->downloadProgress_);
 
+    auto *download_buttons = new QHBoxLayout;
+    download_buttons->setContentsMargins(0, 0, 0, 0);
+    download_buttons->setSpacing(8);
+    download_buttons->addStretch(1);
+    this->downloadButton_ = new QPushButton(I18N("下载"));
+    this->downloadButton_->setProperty("accent", true);
+    download_buttons->addWidget(this->downloadButton_);
+    download_form->addRow(download_buttons);
+    download_panel->contentLayout()->addLayout(download_form);
+    server_layout->addWidget(download_panel);
+
+    auto *install_panel = new PanelCard(I18N("安装更新"));
+    auto *install_form = new QFormLayout;
+    install_form->setContentsMargins(0, 0, 0, 0);
+    install_form->setHorizontalSpacing(10);
+    install_form->setVerticalSpacing(8);
     this->updateProgress_ = new QProgressBar;
     this->updateProgress_->setRange(0, 100);
     this->updateProgress_->setValue(0);
-    server_form->addRow(I18N("上传进度"), this->updateProgress_);
-
-    this->updateStatusLabel_ = new QLabel(I18N("空闲"));
+    install_form->addRow(I18N("上传进度"), this->updateProgress_);
+    this->updateStatusLabel_ = new QLabel;
     this->updateStatusLabel_->setWordWrap(true);
-    this->updateStatusLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    server_form->addRow(I18N("状态"), this->updateStatusLabel_);
+    install_form->addRow(I18N("状态"), this->updateStatusLabel_);
 
-    auto *server_buttons = new QHBoxLayout;
-    server_buttons->setContentsMargins(0, 0, 0, 0);
-    this->startUpdateButton_ = new QPushButton(I18N("开始升级"));
-    this->cancelUpdateButton_ = new QPushButton(I18N("取消升级"));
-    this->queryUpdateButton_ = new QPushButton(I18N("查询状态"));
-    server_buttons->addWidget(this->startUpdateButton_);
-    server_buttons->addWidget(this->cancelUpdateButton_);
-    server_buttons->addWidget(this->queryUpdateButton_);
-    server_buttons->addStretch(1);
-    server_form->addRow(server_buttons);
+    auto *install_buttons = new QHBoxLayout;
+    install_buttons->setContentsMargins(0, 0, 0, 0);
+    install_buttons->setSpacing(8);
+    this->installUpdateButton_ = new QPushButton(I18N("安装更新"));
+    this->installUpdateButton_->setProperty("accent", true);
+    this->cancelUpdateButton_ = new QPushButton(I18N("取消"));
+    install_buttons->addWidget(this->installUpdateButton_);
+    install_buttons->addWidget(this->cancelUpdateButton_);
+    install_buttons->addStretch(1);
+    install_form->addRow(install_buttons);
+    install_panel->contentLayout()->addLayout(install_form);
+    server_layout->addWidget(install_panel);
 
-    server_layout->addLayout(server_form);
-    auto *server_note = new QLabel(I18N(
-        "升级会先停止信号处理并释放硬件，升级包通过 8081 端口上传；"
-        "服务器校验 SHA-256、版本和硬件配置后重启并只替换 server 与 version.json。"));
-    server_note->setWordWrap(true);
-    server_note->setProperty("role", "hint");
-    server_layout->addWidget(server_note);
     server_layout->addStretch(1);
     tabs_->addTab(server_page, I18N("服务器升级"));
 
@@ -207,46 +259,39 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     model_form->setContentsMargins(0, 0, 0, 0);
     model_form->setHorizontalSpacing(10);
     model_form->setVerticalSpacing(8);
+
     auto *model_row = new QHBoxLayout;
     model_row->setContentsMargins(0, 0, 0, 0);
+    model_row->setSpacing(8);
     this->modelPathEdit_ = new QLineEdit;
     this->modelPathEdit_->setReadOnly(true);
-    this->modelPathEdit_->setPlaceholderText(I18N("选择 RKNN 模型文件 (.rknn)"));
+    this->modelPathEdit_->setPlaceholderText(QStringLiteral(".rknn"));
     auto *browse_model_button = new QPushButton(I18N("选择..."));
     model_row->addWidget(this->modelPathEdit_, 1);
     model_row->addWidget(browse_model_button);
     model_form->addRow(I18N("模型文件"), model_row);
-    this->modelShaLabel_ = new QLabel(I18N("未选择"));
-    this->modelShaLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    this->modelShaLabel_->setWordWrap(true);
-    model_form->addRow(I18N("SHA-256"), this->modelShaLabel_);
 
     this->modelProgress_ = new QProgressBar;
     this->modelProgress_->setRange(0, 100);
     this->modelProgress_->setValue(0);
     model_form->addRow(I18N("上传进度"), this->modelProgress_);
 
-    this->modelStatusLabel_ = new QLabel(I18N("空闲"));
+    this->modelStatusLabel_ = new QLabel;
     this->modelStatusLabel_->setWordWrap(true);
-    this->modelStatusLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     model_form->addRow(I18N("状态"), this->modelStatusLabel_);
 
     auto *model_buttons = new QHBoxLayout;
     model_buttons->setContentsMargins(0, 0, 0, 0);
+    model_buttons->setSpacing(8);
     this->startModelButton_ = new QPushButton(I18N("开始更新"));
+    this->startModelButton_->setProperty("accent", true);
     this->cancelModelButton_ = new QPushButton(I18N("取消"));
     model_buttons->addWidget(this->startModelButton_);
     model_buttons->addWidget(this->cancelModelButton_);
     model_buttons->addStretch(1);
     model_form->addRow(model_buttons);
-    model_layout->addLayout(model_form);
 
-    auto *model_note = new QLabel(I18N(
-        "模型通过控制端口 8080 的 MODEL_DATA 帧上传，完成后服务器校验大小和 SHA-256；"
-        "新模型在服务器重启后生效。"));
-    model_note->setWordWrap(true);
-    model_note->setProperty("role", "hint");
-    model_layout->addWidget(model_note);
+    model_layout->addLayout(model_form);
     model_layout->addStretch(1);
     tabs_->addTab(model_page, I18N("模型更新"));
 
@@ -254,7 +299,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     auto *config_page = new QWidget;
     auto *config_layout = new QVBoxLayout(config_page);
     config_layout->setContentsMargins(10, 10, 10, 10);
-    config_layout->setSpacing(8);
+    config_layout->setSpacing(10);
     auto *config_form = new QFormLayout;
     config_form->setContentsMargins(0, 0, 0, 0);
     config_form->setHorizontalSpacing(10);
@@ -262,46 +307,55 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     this->arrayEdit_ = new QPlainTextEdit;
     this->arrayEdit_->setMinimumHeight(220);
-    this->arrayEdit_->setPlaceholderText(I18N("点击 读取阵列配置 获取板端 configs/array_config.json"));
-    config_form->addRow(I18N("阵列配置 JSON"), this->arrayEdit_);
+    this->arrayEdit_->setPlaceholderText(QStringLiteral("configs/array_config.json"));
+    config_form->addRow(I18N("阵列配置"), this->arrayEdit_);
 
     auto *array_buttons = new QHBoxLayout;
     array_buttons->setContentsMargins(0, 0, 0, 0);
-    this->readArrayButton_ = new QPushButton(I18N("读取阵列配置"));
-    this->applyArrayButton_ = new QPushButton(I18N("应用阵列配置"));
+    array_buttons->setSpacing(8);
+    this->readArrayButton_ = new QPushButton(I18N("读取"));
+    this->applyArrayButton_ = new QPushButton(I18N("应用"));
     array_buttons->addWidget(this->readArrayButton_);
     array_buttons->addWidget(this->applyArrayButton_);
     array_buttons->addStretch(1);
     config_form->addRow(array_buttons);
-    this->arrayStatusLabel_ = new QLabel(I18N("阵列配置修改后需重启服务器生效"));
+    this->arrayStatusLabel_ = new QLabel;
     this->arrayStatusLabel_->setWordWrap(true);
-    this->arrayStatusLabel_->setProperty("role", "hint");
     config_form->addRow(I18N("阵列状态"), this->arrayStatusLabel_);
 
     auto *fir_row = new QHBoxLayout;
     fir_row->setContentsMargins(0, 0, 0, 0);
+    fir_row->setSpacing(8);
     this->firCombo_ = new QComboBox;
-    this->applyFirButton_ = new QPushButton(I18N("应用 FIR 长度"));
+    this->applyFirButton_ = new QPushButton(I18N("应用"));
     fir_row->addWidget(this->firCombo_);
     fir_row->addWidget(this->applyFirButton_);
     fir_row->addStretch(1);
     config_form->addRow(I18N("FIR 长度"), fir_row);
-    this->firStatusLabel_ = new QLabel(I18N("FIR 长度修改后需重启服务器生效"));
+    this->firStatusLabel_ = new QLabel;
     this->firStatusLabel_->setWordWrap(true);
-    this->firStatusLabel_->setProperty("role", "hint");
     config_form->addRow(I18N("FIR 状态"), this->firStatusLabel_);
 
     config_layout->addLayout(config_form);
-    auto *config_note = new QLabel(I18N(
-        "阵列和 FIR 配置会持久化到板端 configs/；只保存配置，不会重启波束形成器。"));
-    config_note->setWordWrap(true);
-    config_note->setProperty("role", "hint");
-    config_layout->addWidget(config_note);
     config_layout->addStretch(1);
     tabs_->addTab(config_page, I18N("设备配置"));
+
+    // ---------------------------------------------------------------- Update settings
+    auto *update_settings_page = new QWidget;
+    auto *update_settings_layout = new QVBoxLayout(update_settings_page);
+    update_settings_layout->setContentsMargins(10, 10, 10, 10);
+    update_settings_layout->setSpacing(8);
+    auto *settings_form = new QFormLayout;
+    settings_form->setContentsMargins(0, 0, 0, 0);
+    settings_form->setHorizontalSpacing(10);
+    settings_form->setVerticalSpacing(8);
+    this->tokenEdit_ = new QLineEdit(this->updateToken_);
+    settings_form->addRow(I18N("升级令牌"), this->tokenEdit_);
+    update_settings_layout->addLayout(settings_form);
+    update_settings_layout->addStretch(1);
+    tabs_->addTab(update_settings_page, I18N("升级设置"));
     layout->addWidget(this->tabs_, 1);
 
-    // FIR length choices from server limits.
     int fir_min = std::max(1, this->limits_.firMinLength);
     int fir_max = std::max(fir_min, this->limits_.firMaxLength);
     for (int value = 1; value <= fir_max && value > 0; value <<= 1)
@@ -315,22 +369,29 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     if (current_fir_index >= 0)
         this->firCombo_->setCurrentIndex(current_fir_index);
 
-    this->logEdit_ = new QPlainTextEdit;
-    this->logEdit_->setReadOnly(true);
-    this->logEdit_->setMaximumBlockCount(500);
-    this->logEdit_->setMinimumHeight(110);
-    layout->addWidget(this->logEdit_);
-
     auto *buttons = new QDialogButtonBox;
     QPushButton *close_button = buttons->addButton(I18N("关闭"), QDialogButtonBox::RejectRole);
     layout->addWidget(buttons);
     connect(close_button, &QPushButton::clicked, this, &QDialog::reject);
 
-    connect(browse_package_button, &QPushButton::clicked, this, &ServerManagementDialog::onBrowsePackage);
     connect(browse_model_button, &QPushButton::clicked, this, &ServerManagementDialog::onBrowseModel);
-    connect(this->startUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onStartServerUpdate);
+    connect(this->tokenEdit_, &QLineEdit::textChanged, this, [this](const QString &text)
+            { this->updateToken_ = text; });
+    connect(this->tokenEdit_, &QLineEdit::editingFinished, this, [this]()
+            {
+                const QString token = this->updateToken_.trimmed();
+                if (token == this->persistedToken_)
+                    return;
+                this->updateToken_ = token;
+                this->persistedToken_ = token;
+                emit this->updateTokenChanged(token);
+            });
+    connect(this->refreshVersionsButton_, &QPushButton::clicked, this, &ServerManagementDialog::onRefreshVersions);
+    connect(this->versionCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ServerManagementDialog::onVersionChanged);
+    connect(this->downloadButton_, &QPushButton::clicked, this, &ServerManagementDialog::onDownloadUpdate);
+    connect(this->installUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onInstallUpdate);
     connect(this->cancelUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onCancelServerUpdate);
-    connect(this->queryUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onQueryUpdateStatus);
     connect(this->startModelButton_, &QPushButton::clicked, this, &ServerManagementDialog::onStartModelUpdate);
     connect(this->cancelModelButton_, &QPushButton::clicked, this, &ServerManagementDialog::onCancelModelUpdate);
     connect(this->readArrayButton_, &QPushButton::clicked, this, &ServerManagementDialog::onReadArrayConfig);
@@ -344,6 +405,14 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     this->modelTimer_ = new QTimer(this);
     this->modelTimer_->setSingleShot(false);
     connect(this->modelTimer_, &QTimer::timeout, this, &ServerManagementDialog::onModelTimer);
+
+    this->releaseClient_ = new ServerReleaseClient(this);
+    connect(this->releaseClient_, &ServerReleaseClient::releasesReady,
+            this, &ServerManagementDialog::onReleasesReady);
+    connect(this->releaseClient_, &ServerReleaseClient::downloadProgress,
+            this, &ServerManagementDialog::onDownloadProgress);
+    connect(this->releaseClient_, &ServerReleaseClient::downloadReady,
+            this, &ServerManagementDialog::onDownloadReady);
 
     this->updateClient_ = new UpdateClient(this);
     connect(this->updateClient_, &UpdateClient::progress, this, &ServerManagementDialog::onUpdateProgress);
@@ -359,20 +428,20 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     }
 
     this->updateControls();
-    if (this->client_ != nullptr && this->client_->isConnected())
-    {
-        QTimer::singleShot(0, this, [this]()
-                           {
-                               if (this->client_ != nullptr && this->client_->isConnected())
-                                   this->sendCommand(QStringLiteral("update_status"));
-                           });
-    }
+    QTimer::singleShot(0, this, [this]()
+                       {
+                           this->fetchServerReleases();
+                           if (this->client_ != nullptr && this->client_->isConnected())
+                               this->sendCommand(QStringLiteral("update_status"));
+                       });
 }
 
 beamedge::client::ServerManagementDialog::~ServerManagementDialog()
 {
     if (this->updateClient_ != nullptr)
         this->updateClient_->cancel();
+    if (this->releaseClient_ != nullptr)
+        this->releaseClient_->cancelDownload();
     if (this->modelFile_.isOpen())
         this->modelFile_.close();
 }
@@ -381,17 +450,14 @@ void beamedge::client::ServerManagementDialog::appendLog(const QString &text)
 {
     if (text.trimmed().isEmpty())
         return;
-    const QString line = QStringLiteral("[%1] %2")
-                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss")),
-                                  text);
-    if (this->logEdit_ != nullptr)
-        this->logEdit_->appendPlainText(line);
-    emit this->logMessage(line);
+    emit this->logMessage(QStringLiteral("[%1] %2")
+                              .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss")),
+                                   text));
 }
 
 QString beamedge::client::ServerManagementDialog::tokenText() const
 {
-    return this->tokenEdit_ != nullptr ? this->tokenEdit_->text().trimmed() : QString();
+    return this->updateToken_.trimmed();
 }
 
 void beamedge::client::ServerManagementDialog::sendCommand(const QString &cmd, const QJsonObject &params)
@@ -405,16 +471,8 @@ void beamedge::client::ServerManagementDialog::updateServerStatusLabel()
 {
     if (this->serverVersionLabel_ != nullptr)
     {
-        QString version = this->serverVersion_.isEmpty() ? I18N("未知") : this->serverVersion_;
-        if (!this->lastUpdateState_.isEmpty())
-            version += QStringLiteral(" (") + this->lastUpdateState_ + QStringLiteral(")");
-        this->serverVersionLabel_->setText(version);
-    }
-    if (this->connectionLabel_ != nullptr)
-    {
-        this->connectionLabel_->setText(this->client_ != nullptr && this->client_->isConnected()
-                                            ? I18N("已连接")
-                                            : I18N("未连接"));
+        this->serverVersionLabel_->setText(
+            this->serverVersion_.isEmpty() ? I18N("未知") : this->serverVersion_);
     }
 }
 
@@ -423,25 +481,40 @@ void beamedge::client::ServerManagementDialog::updateControls()
     const bool connected = this->client_ != nullptr && this->client_->isConnected();
     const bool server_busy = this->serverStage_ != ServerStage::Idle;
     const bool any_busy = server_busy || this->modelBusy_;
+    const bool fetching_versions = this->releaseClient_ != nullptr && this->releaseClient_->isFetching();
+
+    const ServerReleaseInfo *selected = this->selectedRelease();
+    const bool package_ready =
+        selected != nullptr &&
+        this->packageVersion_ == selected->version &&
+        !this->packagePath_.isEmpty() &&
+        this->packageSha256_.size() == 64 &&
+        this->packageSize_ > 0 &&
+        QFileInfo::exists(this->packagePath_);
 
     if (this->tokenEdit_ != nullptr)
         this->tokenEdit_->setEnabled(!any_busy);
-    if (this->startUpdateButton_ != nullptr)
-    {
-        this->startUpdateButton_->setEnabled(connected && !server_busy && !this->modelBusy_ &&
-                                             !this->packagePath_.isEmpty());
-    }
+    if (this->versionCombo_ != nullptr)
+        this->versionCombo_->setEnabled(!any_busy && !fetching_versions && !this->serverReleases_.isEmpty());
+    if (this->refreshVersionsButton_ != nullptr)
+        this->refreshVersionsButton_->setEnabled(!any_busy && !fetching_versions);
+    if (this->downloadButton_ != nullptr)
+        this->downloadButton_->setEnabled(!server_busy && !this->modelBusy_ &&
+                                          !fetching_versions && selected != nullptr);
+    if (this->installUpdateButton_ != nullptr)
+        this->installUpdateButton_->setEnabled(connected && !server_busy && !this->modelBusy_ &&
+                                               package_ready);
     if (this->cancelUpdateButton_ != nullptr)
     {
         const bool can_cancel =
+            this->serverStage_ == ServerStage::DownloadingChecksum ||
+            this->serverStage_ == ServerStage::DownloadingPackage ||
             this->serverStage_ == ServerStage::Uploading ||
             (this->serverStage_ == ServerStage::Idle &&
              (this->lastUpdateState_ == QStringLiteral("prepared") ||
               this->lastUpdateState_ == QStringLiteral("receiving")));
-        this->cancelUpdateButton_->setEnabled(connected && can_cancel);
+        this->cancelUpdateButton_->setEnabled(can_cancel);
     }
-    if (this->queryUpdateButton_ != nullptr)
-        this->queryUpdateButton_->setEnabled(connected);
     if (this->startModelButton_ != nullptr)
     {
         this->startModelButton_->setEnabled(connected && !this->modelBusy_ && !server_busy &&
@@ -469,92 +542,284 @@ void beamedge::client::ServerManagementDialog::updateControls()
 
 void beamedge::client::ServerManagementDialog::onConnectionChanged(bool connected, const QString &detail)
 {
-    if (this->connectionLabel_ != nullptr)
-        this->connectionLabel_->setText(connected ? I18N("已连接") : I18N("未连接"));
-    this->appendLog(connected ? QStringLiteral("Control connection restored")
-                              : QStringLiteral("Control connection lost: ") + detail);
     if (this->serverStage_ == ServerStage::Applying)
     {
         if (this->updateStatusLabel_ != nullptr)
         {
             this->updateStatusLabel_->setText(
-                connected ? I18N("服务器已重连，查询升级状态...")
-                          : I18N("等待服务器重启并重新连接..."));
+                connected ? I18N("正在查询升级状态...")
+                          : I18N("等待服务器重启..."));
         }
         if (connected && this->client_ != nullptr)
             this->sendCommand(QStringLiteral("update_status"));
     }
+    this->appendLog(connected ? QStringLiteral("Control connection restored")
+                              : QStringLiteral("Control connection lost: ") + detail);
     this->updateControls();
 }
 
-void beamedge::client::ServerManagementDialog::onBrowsePackage()
+void beamedge::client::ServerManagementDialog::fetchServerReleases()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, I18N("选择服务器升级包"), QString(),
-        I18N("BeamEdge Server 升级包 (*.tar.gz);;所有文件 (*)"));
-    if (path.isEmpty())
+    if (this->releaseClient_ == nullptr || this->releaseClient_->isFetching())
         return;
-    QString sha;
-    qint64 size = 0;
-    QString error;
-    if (!computeFileSha256(path, &sha, &size, &error))
-    {
-        QMessageBox::warning(this, I18N("服务器升级"), error);
+    this->updateStatusLabel_->setText(I18N("正在获取版本..."));
+    this->updateControls();
+    this->releaseClient_->fetchReleases();
+}
+
+void beamedge::client::ServerManagementDialog::onRefreshVersions()
+{
+    this->fetchServerReleases();
+}
+
+const beamedge::client::ServerReleaseInfo *beamedge::client::ServerManagementDialog::selectedRelease() const
+{
+    if (this->versionCombo_ == nullptr || this->serverReleases_.isEmpty())
+        return nullptr;
+    const int index = this->versionCombo_->currentIndex();
+    if (index < 0 || index >= this->serverReleases_.size())
+        return nullptr;
+    return &this->serverReleases_.at(index);
+}
+
+void beamedge::client::ServerManagementDialog::onVersionChanged(int index)
+{
+    Q_UNUSED(index);
+    if (this->serverStage_ != ServerStage::Idle)
         return;
-    }
-    this->packagePath_ = path;
-    this->packageSha256_ = sha;
-    this->packageSize_ = size;
-    this->packagePathEdit_->setText(QFileInfo(path).fileName());
-    this->packagePathEdit_->setToolTip(path);
-    this->packageShaLabel_->setText(sha + QStringLiteral("  (") + FormatBytes(size) + QStringLiteral(")"));
-    this->appendLog(QStringLiteral("Selected package: %1 (%2), sha256=%3")
-                        .arg(path, FormatBytes(size), sha));
+    this->packagePath_.clear();
+    this->packageVersion_.clear();
+    this->packageSha256_.clear();
+    this->packageSize_ = 0;
+    this->pendingSha256_.clear();
+    const ServerReleaseInfo *selected = this->selectedRelease();
+    if (selected != nullptr && !this->serverVersion_.isEmpty() &&
+        selected->version == this->serverVersion_)
+        this->updateStatusLabel_->setText(I18N("当前已是最新版本"));
+    else if (selected != nullptr)
+        this->updateStatusLabel_->setText(I18N("发现新版本: %1").arg(selected->tag));
+    else
+        this->updateStatusLabel_->clear();
     this->updateControls();
 }
 
-void beamedge::client::ServerManagementDialog::onBrowseModel()
+void beamedge::client::ServerManagementDialog::onReleasesReady(bool ok,
+                                                               const QList<ServerReleaseInfo> &releases,
+                                                               const QString &error)
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, I18N("选择 RKNN 模型"), QString(),
-        I18N("RKNN 模型 (*.rknn);;所有文件 (*)"));
-    if (path.isEmpty())
-        return;
-    QString sha;
-    qint64 size = 0;
-    QString error;
-    if (!computeFileSha256(path, &sha, &size, &error))
+    if (!ok || releases.isEmpty())
     {
-        QMessageBox::warning(this, I18N("模型更新"), error);
+        this->serverReleases_.clear();
+        this->versionCombo_->clear();
+        this->updateStatusLabel_->setText(I18N("获取版本失败: ") + error);
+        this->updateControls();
         return;
     }
-    this->modelPath_ = path;
-    this->modelSha256_ = sha;
-    this->modelTotalBytes_ = size;
-    this->modelPathEdit_->setText(QFileInfo(path).fileName());
-    this->modelPathEdit_->setToolTip(path);
-    this->modelShaLabel_->setText(sha + QStringLiteral("  (") + FormatBytes(size) + QStringLiteral(")"));
-    this->appendLog(QStringLiteral("Selected model: %1 (%2), sha256=%3")
-                        .arg(path, FormatBytes(size), sha));
+    const QString previous_version = this->versionCombo_->currentData().toString();
+    this->serverReleases_ = releases;
+    {
+        const QSignalBlocker blocker(this->versionCombo_);
+        this->versionCombo_->clear();
+        for (const ServerReleaseInfo &release : releases)
+            this->versionCombo_->addItem(release.tag, release.version);
+        int index = previous_version.isEmpty() ? 0 : this->versionCombo_->findData(previous_version);
+        if (index < 0)
+            index = 0;
+        this->versionCombo_->setCurrentIndex(index);
+    }
+    this->packagePath_.clear();
+    this->packageVersion_.clear();
+    this->packageSha256_.clear();
+    this->packageSize_ = 0;
+    this->pendingSha256_.clear();
+
+    const ServerReleaseInfo *selected = this->selectedRelease();
+    if (selected != nullptr && !this->serverVersion_.isEmpty() &&
+        selected->version == this->serverVersion_)
+        this->updateStatusLabel_->setText(I18N("当前已是最新版本"));
+    else if (selected != nullptr)
+        this->updateStatusLabel_->setText(I18N("发现新版本: %1").arg(selected->tag));
+    else
+        this->updateStatusLabel_->clear();
     this->updateControls();
 }
 
-void beamedge::client::ServerManagementDialog::setUpdateProgress(qint64 sent, qint64 total)
+void beamedge::client::ServerManagementDialog::startReleaseDownload(const ServerReleaseInfo &release)
 {
-    int percent = 0;
-    if (total > 0)
-        percent = static_cast<int>(std::min<qint64>(100, (sent * 100) / total));
-    this->updateProgress_->setValue(percent);
-    if (this->updateStatusLabel_ != nullptr && total > 0)
+    const QString cache_dir = ServerUpdateCacheDir();
+    if (!QDir().mkpath(cache_dir))
     {
-        this->updateStatusLabel_->setText(
-            I18N("正在上传升级包: %1 / %2 (%3%)")
-                .arg(FormatBytes(sent), FormatBytes(total))
-                .arg(percent));
+        this->updateStatusLabel_->setText(I18N("无法创建下载目录"));
+        return;
+    }
+    this->pendingPackageName_ = release.packageName;
+    this->pendingSha256_.clear();
+    this->packagePath_ = QDir(cache_dir).filePath(release.packageName);
+    this->packageVersion_.clear();
+    this->packageSha256_.clear();
+    this->packageSize_ = 0;
+    const QString checksum_path = QDir(cache_dir).filePath(
+        QStringLiteral("SHA256SUMS-%1.txt").arg(release.version));
+
+    this->serverStage_ = ServerStage::DownloadingChecksum;
+    this->downloadProgress_->setRange(0, 100);
+    this->downloadProgress_->setValue(0);
+    this->updateStatusLabel_->setText(I18N("正在获取校验信息..."));
+    this->updateControls();
+    this->appendLog(QStringLiteral("Downloading server checksum: %1").arg(release.checksumUrl));
+    this->releaseClient_->downloadFile(QUrl(release.checksumUrl), checksum_path);
+}
+
+void beamedge::client::ServerManagementDialog::onDownloadProgress(qint64 received, qint64 total)
+{
+    if (this->serverStage_ != ServerStage::DownloadingPackage)
+        return;
+    this->setDownloadProgress(received, total);
+}
+
+void beamedge::client::ServerManagementDialog::setDownloadProgress(qint64 received, qint64 total)
+{
+    if (this->downloadProgress_ == nullptr)
+        return;
+    if (total <= 0)
+    {
+        this->downloadProgress_->setRange(0, 0);
+        this->updateStatusLabel_->setText(I18N("正在下载..."));
+        return;
+    }
+    const int percent = static_cast<int>(
+        std::max<qint64>(0, std::min<qint64>(100, (received * 100) / total)));
+    this->downloadProgress_->setRange(0, 100);
+    this->downloadProgress_->setValue(percent);
+    this->updateStatusLabel_->setText(I18N("正在下载 %1%").arg(percent));
+}
+
+void beamedge::client::ServerManagementDialog::finishDownloadFailure(const QString &message)
+{
+    this->serverStage_ = ServerStage::Idle;
+    this->downloadProgress_->setRange(0, 100);
+    this->downloadProgress_->setValue(0);
+    this->updateStatusLabel_->setText(message);
+    this->appendLog(QStringLiteral("Server update download failed: ") + message);
+    this->updateControls();
+}
+
+void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
+                                                               const QString &path,
+                                                               const QString &error)
+{
+    if (this->serverStage_ != ServerStage::DownloadingChecksum &&
+        this->serverStage_ != ServerStage::DownloadingPackage)
+        return;
+
+    if (!ok)
+    {
+        if (error == QStringLiteral("cancelled"))
+        {
+            this->serverStage_ = ServerStage::Idle;
+            this->downloadProgress_->setRange(0, 100);
+            this->downloadProgress_->setValue(0);
+            this->updateStatusLabel_->setText(I18N("已取消"));
+            this->updateControls();
+            return;
+        }
+        const QString message =
+            (this->serverStage_ == ServerStage::DownloadingChecksum
+                 ? I18N("获取校验信息失败: ")
+                 : I18N("下载升级包失败: ")) +
+            error;
+        this->finishDownloadFailure(message);
+        return;
+    }
+
+    if (this->serverStage_ == ServerStage::DownloadingChecksum)
+    {
+        QString sha;
+        QString parse_error;
+        if (!ParseChecksumFile(path, this->pendingPackageName_, &sha, &parse_error))
+        {
+            this->finishDownloadFailure(I18N("校验信息无效: ") + parse_error);
+            return;
+        }
+        this->pendingSha256_ = sha;
+        if (QFileInfo::exists(this->packagePath_))
+        {
+            QString cached_sha;
+            qint64 cached_size = 0;
+            QString hash_error;
+            if (computeFileSha256(this->packagePath_, &cached_sha, &cached_size, &hash_error) &&
+                cached_sha == this->pendingSha256_)
+            {
+                const ServerReleaseInfo *release = this->selectedRelease();
+                this->packageVersion_ = release != nullptr ? release->version : QString();
+                this->packageSha256_ = cached_sha;
+                this->packageSize_ = cached_size;
+                this->downloadProgress_->setRange(0, 100);
+                this->downloadProgress_->setValue(100);
+                this->serverStage_ = ServerStage::Idle;
+                this->updateStatusLabel_->setText(I18N("下载完成，请点击安装更新"));
+                this->updateControls();
+                return;
+            }
+            QFile::remove(this->packagePath_);
+        }
+        const ServerReleaseInfo *release = this->selectedRelease();
+        if (release == nullptr)
+        {
+            this->finishDownloadFailure(I18N("请选择版本"));
+            return;
+        }
+        this->serverStage_ = ServerStage::DownloadingPackage;
+        this->downloadProgress_->setRange(0, 100);
+        this->downloadProgress_->setValue(0);
+        this->updateStatusLabel_->setText(I18N("正在下载 0%"));
+        this->updateControls();
+        this->appendLog(QStringLiteral("Downloading server package: %1").arg(release->packageUrl));
+        this->releaseClient_->downloadFile(QUrl(release->packageUrl), this->packagePath_);
+        return;
+    }
+
+    if (this->serverStage_ == ServerStage::DownloadingPackage)
+    {
+        QString sha;
+        qint64 size = 0;
+        QString hash_error;
+        if (!computeFileSha256(this->packagePath_, &sha, &size, &hash_error) ||
+            sha != this->pendingSha256_)
+        {
+            QFile::remove(this->packagePath_);
+            this->finishDownloadFailure(I18N("升级包校验失败"));
+            return;
+        }
+        const ServerReleaseInfo *release = this->selectedRelease();
+        this->packageVersion_ = release != nullptr ? release->version : QString();
+        this->packageSha256_ = sha;
+        this->packageSize_ = size;
+        this->downloadProgress_->setRange(0, 100);
+        this->downloadProgress_->setValue(100);
+        this->appendLog(QStringLiteral("Server package downloaded: %1 (%2)")
+                            .arg(this->packagePath_, FormatBytes(size)));
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("下载完成，请点击安装更新"));
+        this->updateControls();
+        return;
     }
 }
 
-void beamedge::client::ServerManagementDialog::onStartServerUpdate()
+void beamedge::client::ServerManagementDialog::onDownloadUpdate()
+{
+    if (this->serverStage_ != ServerStage::Idle)
+        return;
+    const ServerReleaseInfo *release = this->selectedRelease();
+    if (release == nullptr)
+    {
+        this->updateStatusLabel_->setText(I18N("请选择版本"));
+        return;
+    }
+    this->startReleaseDownload(*release);
+}
+
+void beamedge::client::ServerManagementDialog::onInstallUpdate()
 {
     if (this->serverStage_ != ServerStage::Idle)
         return;
@@ -563,32 +828,75 @@ void beamedge::client::ServerManagementDialog::onStartServerUpdate()
         this->updateStatusLabel_->setText(I18N("未连接服务器"));
         return;
     }
-    const QString token = this->tokenText();
-    if (token.isEmpty())
+    if (this->tokenText().isEmpty())
     {
         this->updateStatusLabel_->setText(I18N("升级令牌不能为空"));
         return;
     }
-    if (this->packagePath_.isEmpty() || this->packageSha256_.size() != 64)
+    const ServerReleaseInfo *release = this->selectedRelease();
+    if (release == nullptr)
     {
-        this->updateStatusLabel_->setText(I18N("请先选择有效的升级包"));
+        this->updateStatusLabel_->setText(I18N("请选择版本"));
         return;
     }
-    if (this->packageSize_ <= 0 || this->packageSize_ > 64LL * 1024 * 1024)
+    if (this->packageVersion_ != release->version ||
+        this->packagePath_.isEmpty() ||
+        !QFileInfo::exists(this->packagePath_) ||
+        this->packageSha256_.size() != 64 ||
+        this->packageSize_ <= 0)
     {
-        this->updateStatusLabel_->setText(I18N("升级包大小必须在 1 字节到 64 MiB 之间"));
+        this->updateStatusLabel_->setText(I18N("请先下载更新"));
+        return;
+    }
+    this->beginServerUpdate();
+}
+
+void beamedge::client::ServerManagementDialog::beginServerUpdate()
+{
+    if (this->client_ == nullptr || !this->client_->isConnected())
+    {
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("未连接服务器"));
+        this->updateControls();
+        return;
+    }
+    const QString token = this->tokenText();
+    if (token.isEmpty())
+    {
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("升级令牌不能为空"));
+        this->updateControls();
+        return;
+    }
+    if (this->packagePath_.isEmpty() || this->packageSha256_.size() != 64 || this->packageSize_ <= 0)
+    {
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("升级包无效"));
+        this->updateControls();
         return;
     }
     this->activeToken_ = token;
     this->serverErrorMessage_.clear();
     this->serverStage_ = ServerStage::Preparing;
+    this->updateProgress_->setRange(0, 100);
     this->updateProgress_->setValue(0);
-    this->updateStatusLabel_->setText(I18N("正在准备服务器升级..."));
+    this->updateStatusLabel_->setText(I18N("正在准备升级..."));
     this->appendLog(QStringLiteral("Sending update_prepare"));
     this->updateControls();
     QJsonObject params;
     params["token"] = token;
     this->sendCommand(QStringLiteral("update_prepare"), params);
+}
+
+void beamedge::client::ServerManagementDialog::setUpdateProgress(qint64 sent, qint64 total)
+{
+    int percent = 0;
+    if (total > 0)
+        percent = static_cast<int>(std::min<qint64>(100, (sent * 100) / total));
+    this->updateProgress_->setRange(0, 100);
+    this->updateProgress_->setValue(percent);
+    if (this->updateStatusLabel_ != nullptr && total > 0)
+        this->updateStatusLabel_->setText(I18N("正在上传 %1%").arg(percent));
 }
 
 void beamedge::client::ServerManagementDialog::startServerUpload(const QJsonObject &params)
@@ -610,8 +918,9 @@ void beamedge::client::ServerManagementDialog::startServerUpload(const QJsonObje
                         .arg(port)
                         .arg(chunk));
     this->serverStage_ = ServerStage::Uploading;
+    this->updateProgress_->setRange(0, 100);
     this->updateProgress_->setValue(0);
-    this->updateStatusLabel_->setText(I18N("正在连接升级端口并上传..."));
+    this->updateStatusLabel_->setText(I18N("正在上传 0%"));
     this->updateControls();
     this->updateClient_->start(this->host_,
                                static_cast<quint16>(port),
@@ -637,8 +946,9 @@ void beamedge::client::ServerManagementDialog::onUpdateFinished(bool ok,
     {
         this->serverErrorMessage_.clear();
         this->serverStage_ = ServerStage::Applying;
+        this->updateProgress_->setRange(0, 100);
         this->updateProgress_->setValue(100);
-        this->updateStatusLabel_->setText(I18N("升级包校验通过，服务器正在应用并重启..."));
+        this->updateStatusLabel_->setText(I18N("正在重启服务器..."));
         this->appendLog(QStringLiteral("Upload finished, server state=%1 %2").arg(state, info));
         this->updateControls();
         this->pollTimer_->start();
@@ -650,7 +960,7 @@ void beamedge::client::ServerManagementDialog::onUpdateFinished(bool ok,
     {
         this->appendLog(QStringLiteral("Upload cancelled, sending update_cancel"));
         this->serverStage_ = ServerStage::Cancelling;
-        this->updateStatusLabel_->setText(I18N("正在取消服务器升级..."));
+        this->updateStatusLabel_->setText(I18N("正在取消升级..."));
         this->updateControls();
         QJsonObject params;
         params["token"] = this->activeToken_;
@@ -673,29 +983,27 @@ void beamedge::client::ServerManagementDialog::finishServerUpdate(bool ok, const
 {
     this->pollTimer_->stop();
     this->serverStage_ = ServerStage::Idle;
-    if (ok)
-    {
-        this->updateProgress_->setValue(100);
-        if (this->updateStatusLabel_ != nullptr)
-            this->updateStatusLabel_->setText(message);
-        this->appendLog(QStringLiteral("Server update finished: ") + message);
-    }
-    else
-    {
-        if (this->updateStatusLabel_ != nullptr)
-            this->updateStatusLabel_->setText(message);
-        this->appendLog(QStringLiteral("Server update error: ") + message);
-    }
+    if (this->updateStatusLabel_ != nullptr)
+        this->updateStatusLabel_->setText(message);
+    this->appendLog(ok ? QStringLiteral("Server update finished: ") + message
+                       : QStringLiteral("Server update error: ") + message);
     this->updateControls();
 }
 
 void beamedge::client::ServerManagementDialog::onCancelServerUpdate()
 {
+    if (this->serverStage_ == ServerStage::DownloadingChecksum ||
+        this->serverStage_ == ServerStage::DownloadingPackage)
+    {
+        this->updateStatusLabel_->setText(I18N("正在取消..."));
+        this->releaseClient_->cancelDownload();
+        return;
+    }
     if (this->client_ == nullptr || !this->client_->isConnected())
         return;
     if (this->serverStage_ == ServerStage::Uploading)
     {
-        this->updateStatusLabel_->setText(I18N("正在取消服务器升级..."));
+        this->updateStatusLabel_->setText(I18N("正在取消升级..."));
         this->updateClient_->cancel();
         return;
     }
@@ -712,20 +1020,13 @@ void beamedge::client::ServerManagementDialog::onCancelServerUpdate()
         this->activeToken_ = token;
         this->serverErrorMessage_.clear();
         this->serverStage_ = ServerStage::Cancelling;
-        this->updateStatusLabel_->setText(I18N("正在取消服务器升级..."));
+        this->updateStatusLabel_->setText(I18N("正在取消升级..."));
         this->updateControls();
         QJsonObject params;
         params["token"] = token;
         this->appendLog(QStringLiteral("Sending update_cancel"));
         this->sendCommand(QStringLiteral("update_cancel"), params);
     }
-}
-
-void beamedge::client::ServerManagementDialog::onQueryUpdateStatus()
-{
-    if (this->client_ == nullptr || !this->client_->isConnected())
-        return;
-    this->sendCommand(QStringLiteral("update_status"));
 }
 
 void beamedge::client::ServerManagementDialog::onUpdatePollTimer()
@@ -736,13 +1037,31 @@ void beamedge::client::ServerManagementDialog::onUpdatePollTimer()
         return;
     }
     if (this->client_ != nullptr && this->client_->isConnected())
-    {
         this->sendCommand(QStringLiteral("update_status"));
-    }
-    else if (this->updateStatusLabel_ != nullptr)
+}
+
+void beamedge::client::ServerManagementDialog::onBrowseModel()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, I18N("选择 RKNN 模型"), QString(), I18N("RKNN 模型 (*.rknn)"));
+    if (path.isEmpty())
+        return;
+    QString sha;
+    qint64 size = 0;
+    QString error;
+    if (!computeFileSha256(path, &sha, &size, &error))
     {
-        this->updateStatusLabel_->setText(I18N("等待服务器重启并重新连接..."));
+        QMessageBox::warning(this, I18N("模型更新"), error);
+        return;
     }
+    this->modelPath_ = path;
+    this->modelSha256_ = sha;
+    this->modelTotalBytes_ = size;
+    this->modelPathEdit_->setText(QFileInfo(path).fileName());
+    this->modelPathEdit_->setToolTip(path);
+    this->modelStatusLabel_->clear();
+    this->modelProgress_->setValue(0);
+    this->updateControls();
 }
 
 void beamedge::client::ServerManagementDialog::onStartModelUpdate()
@@ -762,12 +1081,12 @@ void beamedge::client::ServerManagementDialog::onStartModelUpdate()
     }
     if (this->modelPath_.isEmpty() || this->modelSha256_.size() != 64)
     {
-        this->modelStatusLabel_->setText(I18N("请先选择有效的模型文件"));
+        this->modelStatusLabel_->setText(I18N("请选择模型文件"));
         return;
     }
     if (this->modelTotalBytes_ <= 0 || this->modelTotalBytes_ > 256LL * 1024 * 1024)
     {
-        this->modelStatusLabel_->setText(I18N("模型文件大小必须在 1 字节到 256 MiB 之间"));
+        this->modelStatusLabel_->setText(I18N("模型文件大小无效"));
         return;
     }
     this->modelToken_ = token;
@@ -777,10 +1096,7 @@ void beamedge::client::ServerManagementDialog::onStartModelUpdate()
     this->modelWaitingEnd_ = false;
     this->modelAbortPending_ = false;
     this->modelProgress_->setValue(0);
-    this->modelStatusLabel_->setText(I18N("正在请求开始模型更新..."));
-    this->appendLog(QStringLiteral("Sending model_update_begin (%1 bytes, sha256=%2)")
-                        .arg(this->modelTotalBytes_)
-                        .arg(this->modelSha256_));
+    this->modelStatusLabel_->setText(I18N("正在上传..."));
     this->updateControls();
     QJsonObject params;
     params["token"] = token;
@@ -800,7 +1116,6 @@ void beamedge::client::ServerManagementDialog::failModelUpload(const QString &me
         this->modelFile_.close();
     if (this->modelStatusLabel_ != nullptr)
         this->modelStatusLabel_->setText(message);
-    this->appendLog(QStringLiteral("Model update failed: ") + message);
     this->updateControls();
 }
 
@@ -825,13 +1140,12 @@ void beamedge::client::ServerManagementDialog::onModelTimer()
         const QByteArray chunk = this->modelFile_.read(chunk_size);
         if (chunk.size() != chunk_size)
         {
-            const QString error = I18N("读取模型文件失败");
             this->modelTimer_->stop();
             this->modelUploading_ = false;
             QJsonObject abort_params;
             abort_params["token"] = this->modelToken_;
             this->sendCommand(QStringLiteral("model_update_abort"), abort_params);
-            this->failModelUpload(error);
+            this->failModelUpload(I18N("读取模型文件失败"));
             return;
         }
         this->client_->sendModelData(chunk);
@@ -844,8 +1158,7 @@ void beamedge::client::ServerManagementDialog::onModelTimer()
         this->modelTimer_->stop();
         this->modelUploading_ = false;
         this->modelWaitingEnd_ = true;
-        this->modelStatusLabel_->setText(I18N("模型数据已发送，等待服务器校验..."));
-        this->appendLog(QStringLiteral("Model data queued; sending model_update_end"));
+        this->modelStatusLabel_->setText(I18N("正在校验..."));
         this->updateControls();
         QJsonObject params;
         params["token"] = this->modelToken_;
@@ -867,8 +1180,7 @@ void beamedge::client::ServerManagementDialog::onCancelModelUpdate()
     this->modelAbortPending_ = true;
     if (this->modelFile_.isOpen())
         this->modelFile_.close();
-    this->modelStatusLabel_->setText(I18N("正在取消模型更新..."));
-    this->appendLog(QStringLiteral("Sending model_update_abort"));
+    this->modelStatusLabel_->setText(I18N("正在取消..."));
     this->updateControls();
     QJsonObject params;
     params["token"] = this->modelToken_;
@@ -879,7 +1191,7 @@ void beamedge::client::ServerManagementDialog::onReadArrayConfig()
 {
     if (this->client_ == nullptr || !this->client_->isConnected())
         return;
-    this->arrayStatusLabel_->setText(I18N("正在读取阵列配置..."));
+    this->arrayStatusLabel_->setText(I18N("读取中..."));
     this->sendCommand(QStringLiteral("get_array_config"));
 }
 
@@ -892,11 +1204,10 @@ void beamedge::client::ServerManagementDialog::onApplyArrayConfig()
     const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8(), &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !document.isObject())
     {
-        this->arrayStatusLabel_->setText(
-            I18N("阵列配置 JSON 无效: ") + parse_error.errorString());
+        this->arrayStatusLabel_->setText(I18N("JSON 无效: ") + parse_error.errorString());
         return;
     }
-    this->arrayStatusLabel_->setText(I18N("正在应用阵列配置..."));
+    this->arrayStatusLabel_->setText(I18N("应用中..."));
     QJsonObject params;
     params["array_config"] = document.object();
     this->appendLog(QStringLiteral("Sending set_array_config"));
@@ -913,7 +1224,7 @@ void beamedge::client::ServerManagementDialog::onApplyFirConfig()
         this->firStatusLabel_->setText(I18N("无效的 FIR 长度"));
         return;
     }
-    this->firStatusLabel_->setText(I18N("正在应用 FIR 长度..."));
+    this->firStatusLabel_->setText(I18N("应用中..."));
     QJsonObject params;
     params["length"] = QString::number(length);
     this->appendLog(QStringLiteral("Sending set_fir_config length=%1").arg(length));
@@ -936,14 +1247,9 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
             return;
         if (!ok)
         {
-            this->serverStage_ = ServerStage::Idle;
-            this->updateStatusLabel_->setText(
-                I18N("准备升级失败: ") + ControlErrorText(error, info));
-            this->appendLog(QStringLiteral("update_prepare failed: error=%1 %2").arg(error).arg(info));
-            this->updateControls();
+            this->finishServerUpdate(false, I18N("准备升级失败: ") + ControlErrorText(error, info));
             return;
         }
-        this->appendLog(QStringLiteral("update_prepare ok"));
         this->startServerUpload(params);
         return;
     }
@@ -963,15 +1269,13 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
             }
             else
             {
-                this->updateStatusLabel_->setText(I18N("服务器升级已取消"));
+                this->updateStatusLabel_->setText(I18N("已取消"));
             }
-            this->appendLog(QStringLiteral("update_cancel ok"));
         }
         else
         {
-            const QString msg = ControlErrorText(error, info);
-            this->updateStatusLabel_->setText(I18N("取消升级失败: ") + msg);
-            this->appendLog(QStringLiteral("update_cancel failed: ") + msg);
+            this->updateStatusLabel_->setText(
+                I18N("取消失败: ") + ControlErrorText(error, info));
         }
         this->updateControls();
         return;
@@ -980,11 +1284,7 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
     if (cmd == QStringLiteral("update_status"))
     {
         if (!ok)
-        {
-            if (this->serverStage_ == ServerStage::Applying)
-                this->appendLog(QStringLiteral("update_status unavailable (server restarting): ") + detail);
             return;
-        }
         const QString state = params.value(QStringLiteral("state")).toString();
         const QString from = params.value(QStringLiteral("from_version")).toString();
         const QString to = params.value(QStringLiteral("to_version")).toString();
@@ -1003,14 +1303,14 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
             {
                 this->finishServerUpdate(
                     true,
-                    I18N("服务器升级成功，当前版本 %1").arg(current.isEmpty() ? to : current));
+                    I18N("升级成功，当前版本 %1").arg(current.isEmpty() ? to : current));
                 return;
             }
             if (state == QStringLiteral("failed") || state == QStringLiteral("rolled_back"))
             {
                 this->finishServerUpdate(
                     false,
-                    I18N("服务器升级%1: %2")
+                    I18N("升级%1: %2")
                         .arg(state == QStringLiteral("rolled_back") ? I18N("已回滚") : I18N("失败"),
                              message.isEmpty() ? state : message));
                 return;
@@ -1020,18 +1320,12 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
                 this->finishServerUpdate(true, I18N("服务器已重启"));
                 return;
             }
-            this->updateStatusLabel_->setText(
-                I18N("服务器升级状态: %1 %2").arg(state, message));
+            this->updateStatusLabel_->setText(I18N("正在重启服务器..."));
         }
-        else
+        else if (state == QStringLiteral("prepared") || state == QStringLiteral("receiving") ||
+                 state == QStringLiteral("verifying") || state == QStringLiteral("applying"))
         {
-            if (this->updateStatusLabel_ != nullptr &&
-                (state == QStringLiteral("prepared") || state == QStringLiteral("receiving") ||
-                 state == QStringLiteral("verifying") || state == QStringLiteral("applying")))
-            {
-                this->updateStatusLabel_->setText(
-                    I18N("服务器状态: %1 %2").arg(state, message));
-            }
+            this->updateStatusLabel_->setText(I18N("服务器正在升级中"));
         }
         this->updateControls();
         return;
@@ -1049,7 +1343,7 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         this->modelFile_.setFileName(this->modelPath_);
         if (!this->modelFile_.open(QIODevice::ReadOnly))
         {
-            const QString message = I18N("无法打开模型文件: ") + this->modelFile_.errorString();
+            const QString message = I18N("无法打开模型文件");
             QJsonObject abort_params;
             abort_params["token"] = this->modelToken_;
             this->sendCommand(QStringLiteral("model_update_abort"), abort_params);
@@ -1059,8 +1353,7 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         this->modelSentBytes_ = 0;
         this->modelUploading_ = true;
         this->modelProgress_->setValue(0);
-        this->modelStatusLabel_->setText(I18N("正在上传模型..."));
-        this->appendLog(QStringLiteral("model_update_begin ok, uploading model"));
+        this->modelStatusLabel_->setText(I18N("正在上传..."));
         this->updateControls();
         this->modelTimer_->start(0);
         return;
@@ -1081,7 +1374,7 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         this->modelBusy_ = false;
         this->modelUploading_ = false;
         this->modelStatusLabel_->setText(
-            I18N("模型更新成功: %1; 重启服务器后生效").arg(model_path));
+            I18N("更新成功，重启服务器后生效"));
         this->appendLog(QStringLiteral("model_update_end ok: ") + model_path);
         if (this->modelFile_.isOpen())
             this->modelFile_.close();
@@ -1096,16 +1389,10 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         this->modelAbortPending_ = false;
         this->modelBusy_ = false;
         if (ok)
-        {
-            this->modelStatusLabel_->setText(I18N("模型更新已取消"));
-            this->appendLog(QStringLiteral("model_update_abort ok"));
-        }
+            this->modelStatusLabel_->setText(I18N("已取消"));
         else
-        {
             this->modelStatusLabel_->setText(
-                I18N("取消模型更新失败: ") + ControlErrorText(error, info));
-            this->appendLog(QStringLiteral("model_update_abort failed: ") + detail);
-        }
+                I18N("取消失败: ") + ControlErrorText(error, info));
         this->updateControls();
         return;
     }
@@ -1115,14 +1402,13 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         if (!ok)
         {
             this->arrayStatusLabel_->setText(
-                I18N("读取阵列配置失败: ") + ControlErrorText(error, info));
+                I18N("读取失败: ") + ControlErrorText(error, info));
             return;
         }
         const QJsonObject array = params.value(QStringLiteral("array_config")).toObject();
         this->arrayEdit_->setPlainText(
             QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Indented)));
-        this->arrayStatusLabel_->setText(I18N("已读取阵列配置"));
-        this->appendLog(QStringLiteral("get_array_config ok"));
+        this->arrayStatusLabel_->setText(I18N("已读取"));
         return;
     }
 
@@ -1131,13 +1417,11 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         if (!ok)
         {
             this->arrayStatusLabel_->setText(
-                I18N("应用阵列配置失败: ") + ControlErrorText(error, info));
+                I18N("应用失败: ") + ControlErrorText(error, info));
             return;
         }
-        const QString effective = params.value(QStringLiteral("effective")).toString();
-        this->arrayStatusLabel_->setText(
-            I18N("阵列配置已保存 (%1); 重启服务器后生效").arg(effective));
-        this->appendLog(QStringLiteral("set_array_config ok, effective=%1").arg(effective));
+        this->arrayStatusLabel_->setText(I18N("已保存，重启服务器后生效"));
+        this->appendLog(QStringLiteral("set_array_config ok"));
         return;
     }
 
@@ -1146,15 +1430,13 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
         if (!ok)
         {
             this->firStatusLabel_->setText(
-                I18N("应用 FIR 长度失败: ") + ControlErrorText(error, info));
+                I18N("应用失败: ") + ControlErrorText(error, info));
             return;
         }
         const QString length = ReadJsonNumberString(params.value(QStringLiteral("length")));
-        const QString effective = params.value(QStringLiteral("effective")).toString();
-        this->firStatusLabel_->setText(
-            I18N("FIR 长度已保存为 %1 (%2); 重启服务器后生效").arg(length, effective));
-        this->appendLog(QStringLiteral("set_fir_config ok: length=%1 effective=%2")
-                            .arg(length, effective));
+        this->firStatusLabel_->setText(I18N("已保存为 %1，重启服务器后生效").arg(length));
+        this->appendLog(QStringLiteral("set_fir_config ok: length=%1").arg(length));
         return;
     }
+    Q_UNUSED(detail);
 }

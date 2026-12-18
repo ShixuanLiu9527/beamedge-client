@@ -19,6 +19,7 @@
 #include "core/frame_protocol.h"
 #include "core/inference_utils.h"
 #include "core/parameter_limits.h"
+#include "core/server_release_client.h"
 #include "core/waveform_buffer.h"
 #include "net/control_client.h"
 #include "net/update_client.h"
@@ -198,6 +199,40 @@ private slots:
         QVERIFY2(beamedge::client::computeFileSha256(path, &sha, &size, &error), qPrintable(error));
         QCOMPARE(size, content.size());
         QCOMPARE(sha.toLatin1(), QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+    }
+
+    void serverReleaseParsing()
+    {
+        const QByteArray json = QStringLiteral(
+            "[{\"tag_name\":\"v1.1.0\",\"draft\":false,\"prerelease\":false,\"assets\":["
+            "{\"name\":\"BeamEdge-Server-1.1.0-aarch64.tar.gz\",\"size\":11841863,"
+            "\"browser_download_url\":\"https://example/pkg-1.1.0\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"size\":103,"
+            "\"browser_download_url\":\"https://example/sums-1.1.0\"}]},"
+            "{\"tag_name\":\"v1.0.0\",\"draft\":false,\"prerelease\":true,\"assets\":["
+            "{\"name\":\"BeamEdge-Server-1.0.0-aarch64.tar.gz\",\"size\":11826974,"
+            "\"browser_download_url\":\"https://example/pkg-1.0.0\"},"
+            "{\"name\":\"SHA256SUMS.txt\",\"size\":103,"
+            "\"browser_download_url\":\"https://example/sums-1.0.0\"}]},"
+            "{\"tag_name\":\"v0.9.0\",\"draft\":true,\"assets\":[]},"
+            "{\"tag_name\":\"v0.8.0\",\"draft\":false,\"assets\":["
+            "{\"name\":\"BeamEdge-Server-0.8.0-aarch64.tar.gz\",\"size\":1,"
+            "\"browser_download_url\":\"https://example/pkg-0.8.0\"}]}]").toUtf8();
+        QString error;
+        const QList<beamedge::client::ServerReleaseInfo> releases =
+            beamedge::client::parseServerReleases(json, &error);
+        QVERIFY(error.isEmpty());
+        QCOMPARE(releases.size(), 2);
+        QCOMPARE(releases.at(0).version, QStringLiteral("1.1.0"));
+        QCOMPARE(releases.at(0).tag, QStringLiteral("v1.1.0"));
+        QCOMPARE(releases.at(0).packageName, QStringLiteral("BeamEdge-Server-1.1.0-aarch64.tar.gz"));
+        QCOMPARE(releases.at(0).checksumUrl, QStringLiteral("https://example/sums-1.1.0"));
+        QCOMPARE(releases.at(0).packageSize, qint64(11841863));
+        QVERIFY(!releases.at(0).prerelease);
+        QVERIFY(releases.at(1).prerelease);
+
+        QVERIFY(beamedge::client::parseServerReleases(QByteArray("{}"), &error).isEmpty());
+        QVERIFY(!error.isEmpty());
     }
 
     void updateClientProtocol()

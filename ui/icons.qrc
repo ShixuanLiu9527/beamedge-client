@@ -23,6 +23,7 @@
         <file alias="action/file.svg">icons/actions/file.svg</file>
         <file alias="action/gear.svg">icons/actions/gear.svg</file>
         <file alias="action/help.svg">icons/actions/help.svg</file>
+        <file alias="action/info.svg">icons/actions/info.svg</file>
         <file alias="action/web.svg">icons/actions/web.svg</file>
         <file alias="action/range.svg">icons/actions/range.svg</file>
         <file alias="action/interval.svg">icons/actions/interval.svg</file>

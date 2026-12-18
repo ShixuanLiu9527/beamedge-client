@@ -357,7 +357,7 @@ void beamedge::client::WaveformWidget::paintEvent(QPaintEvent *event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     QPainterPath background_path;
-    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
     painter.fillPath(background_path, kBackground);
     painter.setRenderHint(QPainter::Antialiasing, false);
     const QRect plot = this->plotRect();
@@ -543,7 +543,7 @@ void beamedge::client::WaveformWidget::drawSelection(QPainter &painter)
         text_x = std::max(plot.left() + 4, plot.right() - text_width - 4);
     const QRect text_rect(text_x, plot.top() + 6, text_width, 24);
     QPainterPath label_path;
-    label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, kOverlay);
     painter.setPen(QPen(QColor(120, 200, 255), 1));
     painter.drawPath(label_path);
@@ -590,12 +590,12 @@ void beamedge::client::WaveformWidget::drawMeasureCursors(QPainter &painter)
                                 active ? 24 : 18, active ? 18 : 16);
         painter.setPen(Qt::NoPen);
         painter.setBrush(active ? color.lighter(120) : color);
-        painter.drawRoundedRect(label_rect, 3, 3);
+        painter.drawRoundedRect(label_rect, 2, 2);
         if (active)
         {
             painter.setBrush(Qt::NoBrush);
             painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0));
-            painter.drawRoundedRect(label_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 4, 4);
+            painter.drawRoundedRect(label_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3);
         }
         painter.setPen(QColor(16, 24, 32));
         painter.setFont(this->font());
@@ -691,7 +691,7 @@ void beamedge::client::WaveformWidget::drawOverlay(QPainter &painter)
     const QFontMetrics metrics(this->font());
     const QRect text_rect(plot.left() + 8, plot.top() + 6, metrics.horizontalAdvance(text) + 16, 24);
     QPainterPath label_path;
-    label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, kOverlay);
     painter.setPen(QPen(kCursor, 1));
     painter.drawPath(label_path);
