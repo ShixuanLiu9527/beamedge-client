@@ -183,7 +183,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     // ---------------------------------------------------------------- Server update
     auto *server_page = new QWidget;
     auto *server_layout = new QVBoxLayout(server_page);
-    server_layout->setContentsMargins(10, 10, 10, 10);
+    server_layout->setContentsMargins(0, 10, 0, 10);
     server_layout->setSpacing(10);
 
     auto *download_panel = new PanelCard(I18N("下载更新"));
