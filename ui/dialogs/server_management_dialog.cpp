@@ -30,8 +30,8 @@
 #include "core/server_release_client.h"
 #include "net/control_client.h"
 #include "net/update_client.h"
-#include "ui/app_icon.h"
 #include "ui/i18n.h"
+#include "ui/widgets/panel_card.h"
 
 namespace
 {
@@ -166,6 +166,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
       host_(host),
       controlPort_(controlPort),
       updateToken_(updateToken),
+      persistedToken_(updateToken),
       limits_(limits),
       serverVersion_(serverVersion)
 {
@@ -177,67 +178,75 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(8);
 
-    auto *top_row = new QHBoxLayout;
-    top_row->setContentsMargins(0, 0, 0, 0);
-    top_row->addStretch(1);
-    this->tokenSettingsButton_ = new QPushButton(I18N("设置"));
-    this->tokenSettingsButton_->setProperty("compact", true);
-    this->tokenSettingsButton_->setIcon(beamedge::client::makeSvgIcon(
-        QStringLiteral(":/icons/action/gear.svg"), QColor(147, 180, 212), 16));
-    this->tokenSettingsButton_->setToolTip(I18N("升级令牌"));
-    top_row->addWidget(this->tokenSettingsButton_);
-    layout->addLayout(top_row);
-
     this->tabs_ = new QTabWidget;
 
     // ---------------------------------------------------------------- Server update
     auto *server_page = new QWidget;
     auto *server_layout = new QVBoxLayout(server_page);
     server_layout->setContentsMargins(10, 10, 10, 10);
-    server_layout->setSpacing(8);
-    auto *server_form = new QFormLayout;
-    server_form->setContentsMargins(0, 0, 0, 0);
-    server_form->setHorizontalSpacing(10);
-    server_form->setVerticalSpacing(8);
+    server_layout->setSpacing(10);
 
+    auto *download_panel = new PanelCard(I18N("下载更新"));
+    auto *download_form = new QFormLayout;
+    download_form->setContentsMargins(0, 0, 0, 0);
+    download_form->setHorizontalSpacing(10);
+    download_form->setVerticalSpacing(8);
     this->serverVersionLabel_ = new QLabel(this->serverVersion_.isEmpty() ? I18N("未知")
                                                                           : this->serverVersion_);
-    server_form->addRow(I18N("当前版本"), this->serverVersionLabel_);
+    download_form->addRow(I18N("当前版本"), this->serverVersionLabel_);
 
     auto *version_row = new QHBoxLayout;
     version_row->setContentsMargins(0, 0, 0, 0);
+    version_row->setSpacing(8);
     this->versionCombo_ = new QComboBox;
     this->versionCombo_->setMinimumWidth(220);
     this->refreshVersionsButton_ = new QPushButton(I18N("刷新"));
     version_row->addWidget(this->versionCombo_, 1);
     version_row->addWidget(this->refreshVersionsButton_);
-    server_form->addRow(I18N("目标版本"), version_row);
+    download_form->addRow(I18N("目标版本"), version_row);
 
     this->downloadProgress_ = new QProgressBar;
     this->downloadProgress_->setRange(0, 100);
     this->downloadProgress_->setValue(0);
-    server_form->addRow(I18N("下载进度"), this->downloadProgress_);
+    download_form->addRow(I18N("下载进度"), this->downloadProgress_);
 
+    auto *download_buttons = new QHBoxLayout;
+    download_buttons->setContentsMargins(0, 0, 0, 0);
+    download_buttons->setSpacing(8);
+    download_buttons->addStretch(1);
+    this->downloadButton_ = new QPushButton(I18N("下载"));
+    this->downloadButton_->setProperty("accent", true);
+    download_buttons->addWidget(this->downloadButton_);
+    download_form->addRow(download_buttons);
+    download_panel->contentLayout()->addLayout(download_form);
+    server_layout->addWidget(download_panel);
+
+    auto *install_panel = new PanelCard(I18N("安装更新"));
+    auto *install_form = new QFormLayout;
+    install_form->setContentsMargins(0, 0, 0, 0);
+    install_form->setHorizontalSpacing(10);
+    install_form->setVerticalSpacing(8);
     this->updateProgress_ = new QProgressBar;
     this->updateProgress_->setRange(0, 100);
     this->updateProgress_->setValue(0);
-    server_form->addRow(I18N("上传进度"), this->updateProgress_);
-
+    install_form->addRow(I18N("上传进度"), this->updateProgress_);
     this->updateStatusLabel_ = new QLabel;
     this->updateStatusLabel_->setWordWrap(true);
-    server_form->addRow(I18N("状态"), this->updateStatusLabel_);
+    install_form->addRow(I18N("状态"), this->updateStatusLabel_);
 
-    auto *server_buttons = new QHBoxLayout;
-    server_buttons->setContentsMargins(0, 0, 0, 0);
-    this->startUpdateButton_ = new QPushButton(I18N("更新"));
-    this->startUpdateButton_->setProperty("accent", true);
+    auto *install_buttons = new QHBoxLayout;
+    install_buttons->setContentsMargins(0, 0, 0, 0);
+    install_buttons->setSpacing(8);
+    this->installUpdateButton_ = new QPushButton(I18N("安装更新"));
+    this->installUpdateButton_->setProperty("accent", true);
     this->cancelUpdateButton_ = new QPushButton(I18N("取消"));
-    server_buttons->addWidget(this->startUpdateButton_);
-    server_buttons->addWidget(this->cancelUpdateButton_);
-    server_buttons->addStretch(1);
-    server_form->addRow(server_buttons);
+    install_buttons->addWidget(this->installUpdateButton_);
+    install_buttons->addWidget(this->cancelUpdateButton_);
+    install_buttons->addStretch(1);
+    install_form->addRow(install_buttons);
+    install_panel->contentLayout()->addLayout(install_form);
+    server_layout->addWidget(install_panel);
 
-    server_layout->addLayout(server_form);
     server_layout->addStretch(1);
     tabs_->addTab(server_page, I18N("服务器升级"));
 
@@ -253,6 +262,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     auto *model_row = new QHBoxLayout;
     model_row->setContentsMargins(0, 0, 0, 0);
+    model_row->setSpacing(8);
     this->modelPathEdit_ = new QLineEdit;
     this->modelPathEdit_->setReadOnly(true);
     this->modelPathEdit_->setPlaceholderText(QStringLiteral(".rknn"));
@@ -272,6 +282,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     auto *model_buttons = new QHBoxLayout;
     model_buttons->setContentsMargins(0, 0, 0, 0);
+    model_buttons->setSpacing(8);
     this->startModelButton_ = new QPushButton(I18N("开始更新"));
     this->startModelButton_->setProperty("accent", true);
     this->cancelModelButton_ = new QPushButton(I18N("取消"));
@@ -288,7 +299,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     auto *config_page = new QWidget;
     auto *config_layout = new QVBoxLayout(config_page);
     config_layout->setContentsMargins(10, 10, 10, 10);
-    config_layout->setSpacing(8);
+    config_layout->setSpacing(10);
     auto *config_form = new QFormLayout;
     config_form->setContentsMargins(0, 0, 0, 0);
     config_form->setHorizontalSpacing(10);
@@ -301,6 +312,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     auto *array_buttons = new QHBoxLayout;
     array_buttons->setContentsMargins(0, 0, 0, 0);
+    array_buttons->setSpacing(8);
     this->readArrayButton_ = new QPushButton(I18N("读取"));
     this->applyArrayButton_ = new QPushButton(I18N("应用"));
     array_buttons->addWidget(this->readArrayButton_);
@@ -313,6 +325,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     auto *fir_row = new QHBoxLayout;
     fir_row->setContentsMargins(0, 0, 0, 0);
+    fir_row->setSpacing(8);
     this->firCombo_ = new QComboBox;
     this->applyFirButton_ = new QPushButton(I18N("应用"));
     fir_row->addWidget(this->firCombo_);
@@ -326,6 +339,21 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     config_layout->addLayout(config_form);
     config_layout->addStretch(1);
     tabs_->addTab(config_page, I18N("设备配置"));
+
+    // ---------------------------------------------------------------- Update settings
+    auto *update_settings_page = new QWidget;
+    auto *update_settings_layout = new QVBoxLayout(update_settings_page);
+    update_settings_layout->setContentsMargins(10, 10, 10, 10);
+    update_settings_layout->setSpacing(8);
+    auto *settings_form = new QFormLayout;
+    settings_form->setContentsMargins(0, 0, 0, 0);
+    settings_form->setHorizontalSpacing(10);
+    settings_form->setVerticalSpacing(8);
+    this->tokenEdit_ = new QLineEdit(this->updateToken_);
+    settings_form->addRow(I18N("升级令牌"), this->tokenEdit_);
+    update_settings_layout->addLayout(settings_form);
+    update_settings_layout->addStretch(1);
+    tabs_->addTab(update_settings_page, I18N("升级设置"));
     layout->addWidget(this->tabs_, 1);
 
     int fir_min = std::max(1, this->limits_.firMinLength);
@@ -347,11 +375,22 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     connect(close_button, &QPushButton::clicked, this, &QDialog::reject);
 
     connect(browse_model_button, &QPushButton::clicked, this, &ServerManagementDialog::onBrowseModel);
-    connect(this->tokenSettingsButton_, &QPushButton::clicked, this, &ServerManagementDialog::onOpenTokenSettings);
+    connect(this->tokenEdit_, &QLineEdit::textChanged, this, [this](const QString &text)
+            { this->updateToken_ = text; });
+    connect(this->tokenEdit_, &QLineEdit::editingFinished, this, [this]()
+            {
+                const QString token = this->updateToken_.trimmed();
+                if (token == this->persistedToken_)
+                    return;
+                this->updateToken_ = token;
+                this->persistedToken_ = token;
+                emit this->updateTokenChanged(token);
+            });
     connect(this->refreshVersionsButton_, &QPushButton::clicked, this, &ServerManagementDialog::onRefreshVersions);
     connect(this->versionCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ServerManagementDialog::onVersionChanged);
-    connect(this->startUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onStartServerUpdate);
+    connect(this->downloadButton_, &QPushButton::clicked, this, &ServerManagementDialog::onDownloadUpdate);
+    connect(this->installUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onInstallUpdate);
     connect(this->cancelUpdateButton_, &QPushButton::clicked, this, &ServerManagementDialog::onCancelServerUpdate);
     connect(this->startModelButton_, &QPushButton::clicked, this, &ServerManagementDialog::onStartModelUpdate);
     connect(this->cancelModelButton_, &QPushButton::clicked, this, &ServerManagementDialog::onCancelModelUpdate);
@@ -444,15 +483,27 @@ void beamedge::client::ServerManagementDialog::updateControls()
     const bool any_busy = server_busy || this->modelBusy_;
     const bool fetching_versions = this->releaseClient_ != nullptr && this->releaseClient_->isFetching();
 
-    if (this->tokenSettingsButton_ != nullptr)
-        this->tokenSettingsButton_->setEnabled(!any_busy);
+    const ServerReleaseInfo *selected = this->selectedRelease();
+    const bool package_ready =
+        selected != nullptr &&
+        this->packageVersion_ == selected->version &&
+        !this->packagePath_.isEmpty() &&
+        this->packageSha256_.size() == 64 &&
+        this->packageSize_ > 0 &&
+        QFileInfo::exists(this->packagePath_);
+
+    if (this->tokenEdit_ != nullptr)
+        this->tokenEdit_->setEnabled(!any_busy);
     if (this->versionCombo_ != nullptr)
         this->versionCombo_->setEnabled(!any_busy && !fetching_versions && !this->serverReleases_.isEmpty());
     if (this->refreshVersionsButton_ != nullptr)
         this->refreshVersionsButton_->setEnabled(!any_busy && !fetching_versions);
-    if (this->startUpdateButton_ != nullptr)
-        this->startUpdateButton_->setEnabled(connected && !server_busy && !this->modelBusy_ &&
-                                             !fetching_versions && this->selectedRelease() != nullptr);
+    if (this->downloadButton_ != nullptr)
+        this->downloadButton_->setEnabled(!server_busy && !this->modelBusy_ &&
+                                          !fetching_versions && selected != nullptr);
+    if (this->installUpdateButton_ != nullptr)
+        this->installUpdateButton_->setEnabled(connected && !server_busy && !this->modelBusy_ &&
+                                               package_ready);
     if (this->cancelUpdateButton_ != nullptr)
     {
         const bool can_cancel =
@@ -519,33 +570,6 @@ void beamedge::client::ServerManagementDialog::fetchServerReleases()
 void beamedge::client::ServerManagementDialog::onRefreshVersions()
 {
     this->fetchServerReleases();
-}
-
-void beamedge::client::ServerManagementDialog::onOpenTokenSettings()
-{
-    QDialog dialog(this);
-    dialog.setWindowTitle(I18N("升级令牌"));
-    dialog.setMinimumWidth(320);
-    auto *layout = new QVBoxLayout(&dialog);
-    layout->setContentsMargins(14, 14, 14, 14);
-    layout->setSpacing(10);
-    auto *form = new QFormLayout;
-    form->setContentsMargins(0, 0, 0, 0);
-    auto *edit = new QLineEdit(this->updateToken_, &dialog);
-    form->addRow(I18N("升级令牌"), edit);
-    layout->addLayout(form);
-    auto *buttons = new QDialogButtonBox(
-        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-    const QString token = edit->text().trimmed();
-    if (token == this->updateToken_)
-        return;
-    this->updateToken_ = token;
-    emit this->updateTokenChanged(token);
 }
 
 const beamedge::client::ServerReleaseInfo *beamedge::client::ServerManagementDialog::selectedRelease() const
@@ -732,7 +756,9 @@ void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
                 this->packageSize_ = cached_size;
                 this->downloadProgress_->setRange(0, 100);
                 this->downloadProgress_->setValue(100);
-                this->beginServerUpdate();
+                this->serverStage_ = ServerStage::Idle;
+                this->updateStatusLabel_->setText(I18N("下载完成，请点击安装更新"));
+                this->updateControls();
                 return;
             }
             QFile::remove(this->packagePath_);
@@ -773,12 +799,27 @@ void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
         this->downloadProgress_->setValue(100);
         this->appendLog(QStringLiteral("Server package downloaded: %1 (%2)")
                             .arg(this->packagePath_, FormatBytes(size)));
-        this->beginServerUpdate();
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("下载完成，请点击安装更新"));
+        this->updateControls();
         return;
     }
 }
 
-void beamedge::client::ServerManagementDialog::onStartServerUpdate()
+void beamedge::client::ServerManagementDialog::onDownloadUpdate()
+{
+    if (this->serverStage_ != ServerStage::Idle)
+        return;
+    const ServerReleaseInfo *release = this->selectedRelease();
+    if (release == nullptr)
+    {
+        this->updateStatusLabel_->setText(I18N("请选择版本"));
+        return;
+    }
+    this->startReleaseDownload(*release);
+}
+
+void beamedge::client::ServerManagementDialog::onInstallUpdate()
 {
     if (this->serverStage_ != ServerStage::Idle)
         return;
@@ -798,33 +839,40 @@ void beamedge::client::ServerManagementDialog::onStartServerUpdate()
         this->updateStatusLabel_->setText(I18N("请选择版本"));
         return;
     }
-    if (this->packageVersion_ == release->version &&
-        !this->packagePath_.isEmpty() &&
-        QFileInfo::exists(this->packagePath_) &&
-        this->packageSha256_.size() == 64)
+    if (this->packageVersion_ != release->version ||
+        this->packagePath_.isEmpty() ||
+        !QFileInfo::exists(this->packagePath_) ||
+        this->packageSha256_.size() != 64 ||
+        this->packageSize_ <= 0)
     {
-        this->beginServerUpdate();
+        this->updateStatusLabel_->setText(I18N("请先下载更新"));
         return;
     }
-    this->startReleaseDownload(*release);
+    this->beginServerUpdate();
 }
 
 void beamedge::client::ServerManagementDialog::beginServerUpdate()
 {
     if (this->client_ == nullptr || !this->client_->isConnected())
     {
-        this->finishDownloadFailure(I18N("未连接服务器"));
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("未连接服务器"));
+        this->updateControls();
         return;
     }
     const QString token = this->tokenText();
     if (token.isEmpty())
     {
-        this->finishDownloadFailure(I18N("升级令牌不能为空"));
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("升级令牌不能为空"));
+        this->updateControls();
         return;
     }
     if (this->packagePath_.isEmpty() || this->packageSha256_.size() != 64 || this->packageSize_ <= 0)
     {
-        this->finishDownloadFailure(I18N("升级包无效"));
+        this->serverStage_ = ServerStage::Idle;
+        this->updateStatusLabel_->setText(I18N("升级包无效"));
+        this->updateControls();
         return;
     }
     this->activeToken_ = token;

@@ -723,5 +723,11 @@
   "读取失败: ": "Load failed: ",
   "阵列配置": "Array configuration",
   "设备管理": "Device management",
-  "设备管理...": "Device management..."
+  "设备管理...": "Device management...",
+  "下载": "Download",
+  "下载完成，请点击安装更新": "Download complete; click Install update",
+  "下载更新": "Download update",
+  "升级设置": "Update settings",
+  "安装更新": "Install update",
+  "请先下载更新": "Download the update first"
 }

@@ -73,8 +73,8 @@ namespace beamedge
             void onModelTimer();
 
             void onRefreshVersions();
-            void onOpenTokenSettings();
-            void onStartServerUpdate();
+            void onDownloadUpdate();
+            void onInstallUpdate();
             void onCancelServerUpdate();
             void onBrowseModel();
             void onStartModelUpdate();
@@ -119,10 +119,11 @@ namespace beamedge
             QString host_;
             quint16 controlPort_ = 8080;
             QString updateToken_;
+            QString persistedToken_;
             ServerLimits limits_;
             QString serverVersion_;
 
-            QPushButton *tokenSettingsButton_ = nullptr;
+            QLineEdit *tokenEdit_ = nullptr;
             QLabel *serverVersionLabel_ = nullptr;
             QTabWidget *tabs_ = nullptr;
 
@@ -132,7 +133,8 @@ namespace beamedge
             QProgressBar *downloadProgress_ = nullptr;
             QProgressBar *updateProgress_ = nullptr;
             QLabel *updateStatusLabel_ = nullptr;
-            QPushButton *startUpdateButton_ = nullptr;
+            QPushButton *downloadButton_ = nullptr;
+            QPushButton *installUpdateButton_ = nullptr;
             QPushButton *cancelUpdateButton_ = nullptr;
             ServerStage serverStage_ = ServerStage::Idle;
             QList<ServerReleaseInfo> serverReleases_;
