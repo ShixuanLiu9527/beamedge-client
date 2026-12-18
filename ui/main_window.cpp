@@ -141,7 +141,7 @@ namespace
             painter.setPen(QPen(dark ? QColor(52, 65, 78) : QColor(216, 225, 236), 1));
             painter.setBrush(dark ? QColor(37, 47, 58) : QColor(255, 255, 255));
             painter.drawRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5),
-                                    8.0, 8.0);
+                                    6.0, 6.0);
             QMenu::paintEvent(event);
         }
 
@@ -155,7 +155,7 @@ namespace
             const QString separator = dark ? QStringLiteral("#34414e") : QStringLiteral("#e2e8f0");
             this->setStyleSheet(QStringLiteral(
                 "QMenu { background: transparent; border: none; padding: 6px; }"
-                "QMenu::item { color: %1; background: transparent; border-radius: 6px;"
+                "QMenu::item { color: %1; background: transparent; border-radius: 4px;"
                 " padding: 5px 20px 5px 12px; }"
                 "QMenu::item:selected { background: %2; color: %3; }"
                 "QMenu::item:disabled { color: %1; }"

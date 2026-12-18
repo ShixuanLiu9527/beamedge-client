@@ -97,7 +97,7 @@ void beamedge::client::InferenceBarWidget::paintEvent(QPaintEvent *event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     QPainterPath background_path;
-    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -8.5, -0.5), 10, 10);
+    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -8.5, -0.5), 8, 8);
     painter.fillPath(background_path, kBackground);
     painter.setRenderHint(QPainter::Antialiasing, false);
     const QRect plot = this->plotRect();

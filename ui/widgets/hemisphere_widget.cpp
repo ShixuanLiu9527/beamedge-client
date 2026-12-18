@@ -878,7 +878,7 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     QPainterPath background_path;
-    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
     painter.fillPath(background_path, kBackground);
 
     if (this->threeD_)
@@ -1045,7 +1045,7 @@ void beamedge::client::HemisphereWidget::drawOverlay(QPainter &painter) const
     const QFontMetrics metrics(this->font());
     const QRect rect(24, this->height() - 34, metrics.horizontalAdvance(text) + 18, 24);
     QPainterPath label_path;
-    label_path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    label_path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, QColor(0, 0, 0, 160));
     painter.setPen(QPen(QColor(120, 200, 255), 1));
     painter.drawPath(label_path);
