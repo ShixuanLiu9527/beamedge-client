@@ -729,5 +729,10 @@
   "下载更新": "Download update",
   "升级设置": "Update settings",
   "安装更新": "Install update",
-  "请先下载更新": "Download the update first"
+  "请先下载更新": "Download the update first",
+  "强制更新": "Force update",
+  "继续": "Continue",
+  "忽略硬件配置检查并替换 fpga_config.json": "Ignore hardware config check and replace fpga_config.json",
+  "跳过板端与升级包中 configs/hardware/fpga_config.json 的一致性检查; 强制更新会替换该配置, PCIe 无法重新枚举时可能重启板卡.": "Skip the configs/hardware/fpga_config.json equality check between the board and the package; a forced update replaces that file and may reboot the board if PCIe cannot be re-enumerated.",
+  "强制更新会跳过硬件配置一致性检查并替换板端 fpga_config.json，在 PCIe 无法重新枚举时可能重启板卡。是否继续？": "A forced update skips the hardware configuration check and replaces the board's fpga_config.json; it may reboot the board if PCIe cannot be re-enumerated. Continue?"
 }
