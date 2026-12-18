@@ -376,6 +376,32 @@ namespace
         button->setIconSize(QSize(16, 16));
     }
 
+    void SetApplyButtonState(QPushButton *button,
+                             const QString &base_text,
+                             const QString &pending_text,
+                             bool pending,
+                             bool applied)
+    {
+        if (button == nullptr)
+            return;
+        if (pending)
+        {
+            button->setIcon(QIcon());
+            button->setText(pending_text);
+        }
+        else if (applied)
+        {
+            SetButtonIcon(button, QStringLiteral("apply"),
+                          button->property("accent").toBool() ? kIconOnAccent : kIconIdle);
+            button->setText(base_text);
+        }
+        else
+        {
+            button->setIcon(QIcon());
+            button->setText(base_text);
+        }
+    }
+
 }
 
 beamedge::client::MainWindow::MainWindow(QWidget *parent)
@@ -664,7 +690,6 @@ void beamedge::client::MainWindow::buildUi()
         I18N("打开设置中的算法与扫描标签页."));
     this->applyParametersButton_ = MakeButton(I18N("应用"));
     this->applyParametersButton_->setProperty("accent", true);
-    SetButtonIcon(this->applyParametersButton_, QStringLiteral("apply"), kIconOnAccent);
     auto *algorithm_apply_row = new QHBoxLayout;
     algorithm_apply_row->setContentsMargins(0, 0, 0, 0);
     algorithm_apply_row->setSpacing(8);
@@ -834,7 +859,6 @@ void beamedge::client::MainWindow::buildUi()
     this->windowSecondsSpin_ = MakeDoubleSpin(0.5, 120.0, this->config_.defaultWindowSeconds, QStringLiteral(" s"));
     this->windowApplyButton_ = MakeButton(I18N("应用"));
     this->windowApplyButton_->setProperty("accent", true);
-    SetButtonIcon(this->windowApplyButton_, QStringLiteral("apply"), kIconOnAccent);
     auto *reset_view_button = MakeButton(I18N("重置视图"));
     SetButtonIcon(reset_view_button, QStringLiteral("reset"), kIconIdle);
     this->autoFollowCheck_->setToolTip(I18N("实时波形自动滚动到最新数据;回放时该选项禁用."));
@@ -901,7 +925,6 @@ void beamedge::client::MainWindow::buildUi()
     this->yZeroRangeSpin_->setToolTip(I18N("零中心固定模式的幅度范围 +/-a."));
     this->yApplyButton_ = MakeButton(I18N("应用"));
     this->yApplyButton_->setProperty("accent", true);
-    SetButtonIcon(this->yApplyButton_, QStringLiteral("apply"), kIconOnAccent);
     this->yApplyButton_->setToolTip(
         I18N("应用当前 Y 轴模式与范围;修改后需要重新点击应用."));
     this->spectrumToggleButton_ = MakeButton(I18N("频谱"));
@@ -4628,8 +4651,8 @@ void beamedge::client::MainWindow::updateWaveformApplyFeedback()
     const bool window_applied =
         this->windowApplyValid_ &&
         SameValue(this->windowSecondsSpin_->value(), this->appliedWindowSeconds_);
-    this->windowApplyButton_->setText(
-        window_applied ? I18N("应用 ✓") : I18N("应用"));
+    SetApplyButtonState(this->windowApplyButton_, I18N("应用"), I18N("应用中..."),
+                        false, window_applied);
 
     const int y_mode = this->yModeCombo_->currentIndex();
     const bool y_needs_apply = y_mode == 1 || y_mode == 2;
@@ -4644,8 +4667,8 @@ void beamedge::client::MainWindow::updateWaveformApplyFeedback()
     {
         y_applied = SameValue(this->yZeroRangeSpin_->value(), this->appliedYZero_);
     }
-    this->yApplyButton_->setText(
-        y_applied ? I18N("应用 ✓") : I18N("应用"));
+    SetApplyButtonState(this->yApplyButton_, I18N("应用"), I18N("应用中..."),
+                        false, y_applied);
 }
 
 void beamedge::client::MainWindow::onResetView()
@@ -5289,20 +5312,12 @@ void beamedge::client::MainWindow::updateApplyFeedback()
         SameValue(this->altSpin_->value(), this->appliedAltDeg_) &&
         SameValue(this->azSpin_->value(), this->appliedAzDeg_);
 
-    const auto apply_text = [](QPushButton *button, const QString &base,
-                               const QString &pending_text, bool pending, bool applied)
-    {
-        if (pending)
-            button->setText(pending_text);
-        else
-            button->setText(applied ? base + QStringLiteral(" ✓") : base);
-    };
-    apply_text(this->applyParametersButton_, I18N("应用"), I18N("应用中..."),
-               this->applyParametersPending_, algorithm_applied);
-    apply_text(this->applyBeamformerButton_, I18N("应用算法"), I18N("应用算法中..."),
-               this->applyBeamformerPending_, beamformer_applied);
-    apply_text(this->applyRedirectButton_, I18N("应用指向"), I18N("应用指向中..."),
-               this->applyRedirectPending_, redirect_applied);
+    SetApplyButtonState(this->applyParametersButton_, I18N("应用"), I18N("应用中..."),
+                        this->applyParametersPending_, algorithm_applied);
+    SetApplyButtonState(this->applyBeamformerButton_, I18N("应用算法"), I18N("应用算法中..."),
+                        this->applyBeamformerPending_, beamformer_applied);
+    SetApplyButtonState(this->applyRedirectButton_, I18N("应用指向"), I18N("应用指向中..."),
+                        this->applyRedirectPending_, redirect_applied);
 
     this->applyParametersButton_->setEnabled(this->serverReady() && !this->applyParametersPending_);
     this->applyBeamformerButton_->setEnabled(this->serverReady() && !this->applyBeamformerPending_);

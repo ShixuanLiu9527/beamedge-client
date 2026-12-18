@@ -572,7 +572,10 @@ void beamedge::client::SettingsDialog::setServerReady(bool ready)
 void beamedge::client::SettingsDialog::setApplyButtonText(const QString &text)
 {
     if (this->applyButton_ != nullptr)
+    {
         this->applyButton_->setText(text);
+        this->applyButton_->setIcon(QIcon());
+    }
 }
 
 void beamedge::client::SettingsDialog::setApplyPending()
@@ -594,7 +597,13 @@ void beamedge::client::SettingsDialog::setApplySuccess()
     }
     else
     {
-        this->setApplyButtonText(I18N("应用 ✓"));
+        this->setApplyButtonText(I18N("应用"));
+        if (this->applyButton_ != nullptr)
+        {
+            this->applyButton_->setIcon(beamedge::client::makeSvgIcon(
+                QStringLiteral(":/icons/action/apply.svg"), QColor(255, 255, 255), 16));
+            this->applyButton_->setIconSize(QSize(16, 16));
+        }
     }
     if (this->applyButton_ != nullptr)
         this->applyButton_->setEnabled(true);
