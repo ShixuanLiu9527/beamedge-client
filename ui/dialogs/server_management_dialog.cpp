@@ -234,8 +234,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     this->updateStatusLabel_ = new QLabel;
     this->updateStatusLabel_->setWordWrap(true);
     install_form->addRow(I18N("状态"), this->updateStatusLabel_);
-    this->forceUpdateCheck_ = new QCheckBox(
-        I18N("忽略硬件配置检查并替换 fpga_config.json"));
+    this->forceUpdateCheck_ = new QCheckBox(I18N("忽略FPGA硬件差异"));
     this->forceUpdateCheck_->setToolTip(
         I18N("跳过板端与升级包中 configs/hardware/fpga_config.json 的一致性检查; "
              "强制更新会替换该配置, PCIe 无法重新枚举时可能重启板卡."));
