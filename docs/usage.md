@@ -82,7 +82,7 @@ The top `File`, `Tools`, `Settings` and `Help` buttons provide common actions:
 | Start/stop scan recording | Tools -> Start/stop scan recording | `Ctrl+Shift+R` |
 | Start/stop/restart beamformer | Tools | `F5` / `Shift+F5` / `F6` |
 | Expand/collapse spectrum or STFT plot | Tools | `Ctrl+E` |
-| Server update / model update / device config | Tools -> Server management... | - |
+| Server update / model update / device config | Tools -> Device management... | - |
 | Check for updates | Tools -> Check for updates... | `Ctrl+U` |
 | Settings | Settings | `Ctrl+,` |
 | Quit | File -> Quit | `Ctrl+Q` |
@@ -521,9 +521,9 @@ Logs rotate automatically at 5 MB during a session, and the previous `client.log
 
 To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release page, close the client and run the installer over the existing installation. User configuration, recordings and logs stay in AppData/Documents and are preserved. The portable build can be extracted over the old folder. The release page also provides SHA256 checksums.
 
-### 11.2 Server management
+### 11.2 Device management
 
-`Tools -> Server management...` opens the maintenance dialog after the server identity is confirmed:
+`Tools -> Device management...` opens the maintenance dialog after the server identity is confirmed:
 
 - **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Clicking `Update` downloads the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` (with download progress and a local cache), verifies SHA-256, sends `update_prepare` on port 8080, uploads resumable chunks to the update port returned by the server (default 8081) with upload progress, waits for verification and restarts the server. The update token must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`; stored in Settings -> `Client` -> `Update token`). Only `server` and `version.json` are replaced.
 - **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.

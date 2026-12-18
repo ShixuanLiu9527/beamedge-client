@@ -1809,7 +1809,7 @@ void beamedge::client::MainWindow::buildUi()
     this->addAction(this->expandPlotAction_);
     connect(this->expandPlotAction_, &QAction::toggled,
             this, &MainWindow::setSpectrumPlotExpanded);
-    QAction *server_management_action = tools_menu->addAction(I18N("服务器管理..."));
+    QAction *server_management_action = tools_menu->addAction(I18N("设备管理..."));
     connect(server_management_action, &QAction::triggered,
             this, &MainWindow::onOpenServerManagement);
     tools_menu->addSeparator();
@@ -2314,6 +2314,20 @@ void beamedge::client::MainWindow::onOpenServerManagement()
     connect(&dialog, &ServerManagementDialog::logMessage,
             this, [this](const QString &message)
             { this->logMessage(message); });
+    connect(&dialog, &ServerManagementDialog::updateTokenChanged,
+            this, [this](const QString &token)
+            {
+                AppConfig updated = this->config_;
+                updated.updateToken = token;
+                QString error;
+                if (!saveAppConfig(updated, &error))
+                {
+                    this->logMessage(LOG("保存升级令牌失败: ") + error);
+                    return;
+                }
+                this->config_ = updated;
+                this->logMessage(LOG("升级令牌已更新"));
+            });
     dialog.exec();
 }
 

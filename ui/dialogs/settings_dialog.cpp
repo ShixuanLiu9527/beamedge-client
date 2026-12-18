@@ -82,7 +82,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                                               QWidget *parent)
     : QDialog(parent), config_(config), algorithmValues_(algorithm), serverLimits_(limits)
 {
-    this->setWindowTitle(I18N("软件设置"));
+    this->setWindowTitle(I18N("设置"));
     this->setWindowIcon(beamedge::client::makeSvgIcon(
         QStringLiteral(":/icons/action/gear.svg"), QColor(63, 111, 168), 24));
     this->setObjectName(QStringLiteral("settingsDialog"));
@@ -489,13 +489,13 @@ bool beamedge::client::SettingsDialog::applyChanges()
     const QString directory = QDir::cleanPath(this->recordingDirectoryEdit_->text().trimmed());
     if (!isValidHost(host))
     {
-        QMessageBox::warning(this, I18N("软件设置"),
+        QMessageBox::warning(this, I18N("设置"),
                              I18N("板卡地址格式无效"));
         return false;
     }
     if (directory.isEmpty() || directory == QStringLiteral("."))
     {
-        QMessageBox::warning(this, I18N("软件设置"), I18N("录制目录不能为空"));
+        QMessageBox::warning(this, I18N("设置"), I18N("录制目录不能为空"));
         return false;
     }
 
@@ -509,7 +509,7 @@ bool beamedge::client::SettingsDialog::applyChanges()
         upper >= fs / 2.0 || snapshot < 1.0 || covariance < 0.0 || covariance >= 1.0)
     {
         QMessageBox::warning(
-            this, I18N("软件设置"),
+            this, I18N("设置"),
             I18N("算法参数无效: 需要 0 < 下限 < 上限 < fs/2, 声速 > 0, "
                            "快照 >= 1, 协方差在 [0,1)."));
         return false;

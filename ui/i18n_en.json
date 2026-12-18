@@ -721,5 +721,7 @@
   "请选择版本": "Select a version",
   "读取中...": "Loading...",
   "读取失败: ": "Load failed: ",
-  "阵列配置": "Array configuration"
+  "阵列配置": "Array configuration",
+  "设备管理": "Device management",
+  "设备管理...": "Device management..."
 }

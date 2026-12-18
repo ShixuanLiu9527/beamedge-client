@@ -377,25 +377,44 @@ QTabBar {
 QTabBar::tab {
     background: transparent;
     color: #9fadbb;
-    border: none;
-    padding: 7px 14px;
-    margin-right: 2px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 13px;
+    margin-right: 4px;
 }
 
 QTabBar::tab:selected {
+    background: #2a3540;
     color: #d7e6f3;
-    border-bottom: 2px solid #6d91b3;
+    border: 1px solid #5b7fa2;
     font-weight: 600;
 }
 
 QTabBar::tab:hover {
-    background: #25303b;
-    border-radius: 8px;
+    background: #2a3540;
+    color: #e8f0f7;
+    border: 1px solid #6c8aa6;
 }
 
 QTabBar::tab:selected:hover {
-    background: #1b232c;
-    border-bottom: 2px solid #6d91b3;
+    background: #34414d;
+    color: #e8f0f7;
+    border: 1px solid #6c8aa6;
+}
+
+QProgressBar {
+    background: #202932;
+    color: #d3dde6;
+    border: 1px solid #3f4c59;
+    border-radius: 6px;
+    text-align: center;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background: #577b9e;
+    border-radius: 4px;
+    margin: 1px;
 }
 
 QPlainTextEdit {
@@ -893,25 +912,44 @@ QTabBar {
 QTabBar::tab {
     background: transparent;
     color: #5a6a80;
-    border: none;
-    padding: 7px 14px;
-    margin-right: 2px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 13px;
+    margin-right: 4px;
 }
 
 QTabBar::tab:selected {
+    background: #ffffff;
     color: #2f5f95;
-    border-bottom: 2px solid #3f6fa8;
+    border: 1px solid #3f6fa8;
     font-weight: 600;
 }
 
 QTabBar::tab:hover {
-    background: #e7edf4;
-    border-radius: 8px;
+    background: #f3f6fa;
+    color: #2f5f95;
+    border: 1px solid #8ba7c5;
 }
 
 QTabBar::tab:selected:hover {
-    background: #eef2f8;
-    border-bottom: 2px solid #3f6fa8;
+    background: #f3f6fa;
+    color: #2f5f95;
+    border: 1px solid #8ba7c5;
+}
+
+QProgressBar {
+    background: #ffffff;
+    color: #2b3a4d;
+    border: 1px solid #c9d5e3;
+    border-radius: 6px;
+    text-align: center;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background: #3f6fa8;
+    border-radius: 4px;
+    margin: 1px;
 }
 
 QPlainTextEdit {

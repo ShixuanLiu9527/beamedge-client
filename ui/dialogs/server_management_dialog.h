@@ -48,6 +48,7 @@ namespace beamedge
 
         signals:
             void logMessage(const QString &message);
+            void updateTokenChanged(const QString &token);
 
         private slots:
             void onCommandFinished(quint32 requestId,
@@ -72,6 +73,7 @@ namespace beamedge
             void onModelTimer();
 
             void onRefreshVersions();
+            void onOpenTokenSettings();
             void onStartServerUpdate();
             void onCancelServerUpdate();
             void onBrowseModel();
@@ -120,7 +122,7 @@ namespace beamedge
             ServerLimits limits_;
             QString serverVersion_;
 
-            QLineEdit *tokenEdit_ = nullptr;
+            QPushButton *tokenSettingsButton_ = nullptr;
             QLabel *serverVersionLabel_ = nullptr;
             QTabWidget *tabs_ = nullptr;
 

@@ -1,6 +1,7 @@
 #include "ui/dialogs/server_management_dialog.h"
 
 #include <algorithm>
+#include <QColor>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
@@ -29,6 +30,7 @@
 #include "core/server_release_client.h"
 #include "net/control_client.h"
 #include "net/update_client.h"
+#include "ui/app_icon.h"
 #include "ui/i18n.h"
 
 namespace
@@ -167,7 +169,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
       limits_(limits),
       serverVersion_(serverVersion)
 {
-    this->setWindowTitle(I18N("服务器管理"));
+    this->setWindowTitle(I18N("设备管理"));
     this->setMinimumWidth(620);
     this->setMinimumHeight(520);
 
@@ -175,13 +177,16 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(8);
 
-    auto *token_row = new QHBoxLayout;
-    token_row->setContentsMargins(0, 0, 0, 0);
-    token_row->addWidget(new QLabel(I18N("升级令牌")));
-    this->tokenEdit_ = new QLineEdit(this->updateToken_);
-    this->tokenEdit_->setMinimumWidth(220);
-    token_row->addWidget(this->tokenEdit_, 1);
-    layout->addLayout(token_row);
+    auto *top_row = new QHBoxLayout;
+    top_row->setContentsMargins(0, 0, 0, 0);
+    top_row->addStretch(1);
+    this->tokenSettingsButton_ = new QPushButton(I18N("设置"));
+    this->tokenSettingsButton_->setProperty("compact", true);
+    this->tokenSettingsButton_->setIcon(beamedge::client::makeSvgIcon(
+        QStringLiteral(":/icons/action/gear.svg"), QColor(147, 180, 212), 16));
+    this->tokenSettingsButton_->setToolTip(I18N("升级令牌"));
+    top_row->addWidget(this->tokenSettingsButton_);
+    layout->addLayout(top_row);
 
     this->tabs_ = new QTabWidget;
 
@@ -342,6 +347,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     connect(close_button, &QPushButton::clicked, this, &QDialog::reject);
 
     connect(browse_model_button, &QPushButton::clicked, this, &ServerManagementDialog::onBrowseModel);
+    connect(this->tokenSettingsButton_, &QPushButton::clicked, this, &ServerManagementDialog::onOpenTokenSettings);
     connect(this->refreshVersionsButton_, &QPushButton::clicked, this, &ServerManagementDialog::onRefreshVersions);
     connect(this->versionCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ServerManagementDialog::onVersionChanged);
@@ -412,7 +418,7 @@ void beamedge::client::ServerManagementDialog::appendLog(const QString &text)
 
 QString beamedge::client::ServerManagementDialog::tokenText() const
 {
-    return this->tokenEdit_ != nullptr ? this->tokenEdit_->text().trimmed() : QString();
+    return this->updateToken_.trimmed();
 }
 
 void beamedge::client::ServerManagementDialog::sendCommand(const QString &cmd, const QJsonObject &params)
@@ -438,8 +444,8 @@ void beamedge::client::ServerManagementDialog::updateControls()
     const bool any_busy = server_busy || this->modelBusy_;
     const bool fetching_versions = this->releaseClient_ != nullptr && this->releaseClient_->isFetching();
 
-    if (this->tokenEdit_ != nullptr)
-        this->tokenEdit_->setEnabled(!any_busy);
+    if (this->tokenSettingsButton_ != nullptr)
+        this->tokenSettingsButton_->setEnabled(!any_busy);
     if (this->versionCombo_ != nullptr)
         this->versionCombo_->setEnabled(!any_busy && !fetching_versions && !this->serverReleases_.isEmpty());
     if (this->refreshVersionsButton_ != nullptr)
@@ -513,6 +519,33 @@ void beamedge::client::ServerManagementDialog::fetchServerReleases()
 void beamedge::client::ServerManagementDialog::onRefreshVersions()
 {
     this->fetchServerReleases();
+}
+
+void beamedge::client::ServerManagementDialog::onOpenTokenSettings()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(I18N("升级令牌"));
+    dialog.setMinimumWidth(320);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(14, 14, 14, 14);
+    layout->setSpacing(10);
+    auto *form = new QFormLayout;
+    form->setContentsMargins(0, 0, 0, 0);
+    auto *edit = new QLineEdit(this->updateToken_, &dialog);
+    form->addRow(I18N("升级令牌"), edit);
+    layout->addLayout(form);
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    const QString token = edit->text().trimmed();
+    if (token == this->updateToken_)
+        return;
+    this->updateToken_ = token;
+    emit this->updateTokenChanged(token);
 }
 
 const beamedge::client::ServerReleaseInfo *beamedge::client::ServerManagementDialog::selectedRelease() const
