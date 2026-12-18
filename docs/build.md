@@ -52,7 +52,7 @@ From the repository root in Git Bash:
 `build.sh` performs the following:
 
 1. Configures CMake in `build/`.
-2. Reads the project version from `CMakeLists.txt` (currently `1.1.0`).
+2. Reads the project version from `CMakeLists.txt`.
 3. Generates `app_version.h`.
 4. Configures the Windows resource with the executable icon and version information.
 5. Builds `beamedge_client_core`, the bundled static FFTW3 library and `beamedge_client`.
@@ -184,7 +184,7 @@ Useful options:
 The version is defined once in `CMakeLists.txt`:
 
 ```cmake
-project(beamedge_client VERSION 1.1.0 LANGUAGES CXX)
+project(beamedge_client VERSION <version> LANGUAGES CXX)
 ```
 
 It is used by:
