@@ -497,12 +497,31 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
                 this->updateCheckManual_ = false;
                 if (this->checkUpdatesAction_ != nullptr)
                     this->checkUpdatesAction_->setEnabled(true);
+                const auto show_update_warning = [this](const QString &message)
+                {
+                    QMessageBox box(this);
+                    box.setWindowTitle(I18N("检查更新"));
+                    box.setText(message);
+                    box.setIconPixmap(
+                        this->style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(18, 18));
+                    box.exec();
+                };
+                const auto show_update_info = [this](const QString &title, const QString &message)
+                {
+                    QMessageBox box(this);
+                    box.setWindowTitle(title);
+                    box.setText(message);
+                    box.setIconPixmap(beamedge::client::makeSvgIcon(
+                                          QStringLiteral(":/icons/app_icon.svg"),
+                                          QColor(63, 111, 168), 18)
+                                          .pixmap(18, 18));
+                    box.exec();
+                };
                 if (!ok)
                 {
                     this->logMessage(LOG("检查更新失败: ") + error);
                     if (manual)
-                        QMessageBox::warning(this, I18N("检查更新"),
-                                             I18N("检查更新失败: %1").arg(error));
+                        show_update_warning(I18N("检查更新失败: %1").arg(error));
                     return;
                 }
                 const QVersionNumber current =
@@ -512,21 +531,23 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
                 {
                     this->logMessage(LOG("检查更新失败: 版本号无效: ") + version);
                     if (manual)
-                        QMessageBox::warning(this, I18N("检查更新"),
-                                             I18N("无法解析版本号: %1").arg(version));
+                        show_update_warning(I18N("无法解析版本号: %1").arg(version));
                     return;
                 }
                 if (latest <= current)
                 {
                     this->logMessage(LOG("检查更新: 已是最新版本 %1").arg(version));
                     if (manual)
-                        QMessageBox::information(this, I18N("检查更新"),
-                                                 I18N("当前已是最新版本 (%1).").arg(version));
+                        show_update_info(I18N("检查更新"),
+                                         I18N("当前已是最新版本 (%1).").arg(version));
                     return;
                 }
                 this->logMessage(LOG("检查更新: 发现新版本 %1").arg(version));
                 QMessageBox box(this);
-                box.setIcon(QMessageBox::Information);
+                box.setIconPixmap(beamedge::client::makeSvgIcon(
+                                      QStringLiteral(":/icons/app_icon.svg"),
+                                      QColor(63, 111, 168), 18)
+                                      .pixmap(18, 18));
                 box.setWindowTitle(I18N("发现新版本"));
                 box.setText(I18N("发现新版本 %1, 当前版本 %2.")
                                 .arg(version, QCoreApplication::applicationVersion()));
