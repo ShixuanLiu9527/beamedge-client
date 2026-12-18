@@ -537,10 +537,8 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
                     QMessageBox box(this);
                     box.setWindowTitle(title);
                     box.setText(message);
-                    box.setIconPixmap(beamedge::client::makeSvgIcon(
-                                          QStringLiteral(":/icons/app_icon.svg"),
-                                          QColor(63, 111, 168), 18)
-                                          .pixmap(18, 18));
+                    box.setIconPixmap(
+                        this->style()->standardIcon(QStyle::SP_MessageBoxInformation).pixmap(18, 18));
                     box.exec();
                 };
                 if (!ok)
@@ -570,10 +568,8 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
                 }
                 this->logMessage(LOG("检查更新: 发现新版本 %1").arg(version));
                 QMessageBox box(this);
-                box.setIconPixmap(beamedge::client::makeSvgIcon(
-                                      QStringLiteral(":/icons/app_icon.svg"),
-                                      QColor(63, 111, 168), 18)
-                                      .pixmap(18, 18));
+                box.setIconPixmap(
+                    this->style()->standardIcon(QStyle::SP_MessageBoxInformation).pixmap(18, 18));
                 box.setWindowTitle(I18N("发现新版本"));
                 box.setText(I18N("发现新版本 %1, 当前版本 %2.")
                                 .arg(version, QCoreApplication::applicationVersion()));
