@@ -23,7 +23,7 @@ namespace
     constexpr int kGridStride = kGridCols + 1;
     constexpr int kInterpNeighbors = 16;
     constexpr int kViridisLutSize = 512;
-    constexpr double kInterpSigmaFactor = 0.55;
+    constexpr double kInterpSigmaFactor = 0.45;
     const QColor kBackground(16, 24, 32);
     const QColor kCircle(10, 18, 26);
     const QColor kGrid(76, 96, 116);
