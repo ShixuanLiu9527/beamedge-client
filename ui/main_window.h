@@ -165,6 +165,8 @@ namespace beamedge
             void updateScanControlsUi();
             void updateThreeDView(bool enabled);
             void retranslateDynamicUi();
+            void updateBeamformerTooltip();
+            void updateNoBfChannelDisplay();
             void updateApplyFeedback();
             void updateSaveStatusUi();
             void updateStatusLabels();
@@ -215,6 +217,9 @@ namespace beamedge
             bool appliedBeamformerValid_ = false;
             QString pendingBeamformer_;
             QString appliedBeamformer_;
+            QString noBfChannel_ = QStringLiteral("A1");
+            QString pendingNoBfChannel_;
+            QString appliedNoBfChannel_;
             bool applyRedirectPending_ = false;
             bool appliedRedirectValid_ = false;
             double pendingAltDeg_ = 0.0;

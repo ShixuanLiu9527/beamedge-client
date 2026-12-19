@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <functional>
 #include <utility>
 #include <QAbstractItemView>
 #include <QAction>
 #include <QApplication>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -182,9 +184,32 @@ namespace
     class RoundedComboBox : public QComboBox
     {
     public:
+        using SubmenuCallback = std::function<void(const QString &)>;
+
         explicit RoundedComboBox(QWidget *parent = nullptr)
             : QComboBox(parent)
         {
+        }
+
+        void setSubmenu(int row,
+                        const QString &title,
+                        const QStringList &items,
+                        const QString &current)
+        {
+            this->submenuRow_ = row;
+            this->submenuTitle_ = title;
+            this->submenuItems_ = items;
+            this->submenuCurrent_ = current;
+        }
+
+        void setSubmenuCurrent(const QString &value)
+        {
+            this->submenuCurrent_ = value;
+        }
+
+        void setSubmenuSelectedCallback(SubmenuCallback callback)
+        {
+            this->submenuSelected_ = std::move(callback);
         }
 
         void showPopup() override
@@ -195,9 +220,9 @@ namespace
                 this->popup_->deleteLater();
 
             auto *content = new QWidget;
-            auto *layout = new QVBoxLayout(content);
+            auto *layout = new QHBoxLayout(content);
             layout->setContentsMargins(0, 0, 0, 0);
-            layout->setSpacing(0);
+            layout->setSpacing(10);
             auto *list = new QListWidget(content);
             list->setObjectName(QStringLiteral("comboPopupList"));
             list->setFrameShape(QFrame::NoFrame);
@@ -215,7 +240,45 @@ namespace
             if (row_height <= 0)
                 row_height = 28;
             list->setFixedHeight(std::min(320, row_height * std::max(1, this->count()) + 8));
-            layout->addWidget(list);
+            layout->addWidget(list, 0, Qt::AlignTop);
+
+            QWidget *submenu_panel = nullptr;
+            QList<QPushButton *> channel_buttons;
+            if (this->submenuRow_ >= 0 && !this->submenuItems_.isEmpty())
+            {
+                auto *panel = new QFrame(content);
+                panel->setObjectName(QStringLiteral("comboSubmenuPanel"));
+                auto *panel_layout = new QVBoxLayout(panel);
+                panel_layout->setContentsMargins(10, 0, 0, 0);
+                panel_layout->setSpacing(4);
+                auto *title = new QLabel(this->submenuTitle_, panel);
+                title->setProperty("role", "hint");
+                panel_layout->addWidget(title);
+
+                auto *grid = new QGridLayout;
+                grid->setContentsMargins(0, 0, 0, 0);
+                grid->setHorizontalSpacing(2);
+                grid->setVerticalSpacing(2);
+                auto *group = new QButtonGroup(panel);
+                group->setExclusive(true);
+                const int columns = 4;
+                for (int i = 0; i < this->submenuItems_.size(); ++i)
+                {
+                    const QString channel = this->submenuItems_.at(i);
+                    auto *button = new QPushButton(channel, panel);
+                    button->setProperty("channelOption", true);
+                    button->setCheckable(true);
+                    button->setChecked(channel == this->submenuCurrent_);
+                    button->setMinimumWidth(34);
+                    group->addButton(button, i);
+                    grid->addWidget(button, i / columns, i % columns);
+                    channel_buttons.append(button);
+                }
+                panel_layout->addLayout(grid);
+                panel->hide();
+                layout->addWidget(panel, 0, Qt::AlignTop);
+                submenu_panel = panel;
+            }
             content->adjustSize();
 
             auto *popup = MakeControlPopup(this, content);
@@ -229,6 +292,44 @@ namespace
             };
             connect(list, &QListWidget::itemClicked, this, choose);
             connect(list, &QListWidget::itemActivated, this, choose);
+            if (submenu_panel != nullptr)
+            {
+                const auto set_submenu_visible = [content, popup, submenu_panel](bool visible)
+                {
+                    if (submenu_panel->isVisible() == visible)
+                        return;
+                    submenu_panel->setVisible(visible);
+                    content->adjustSize();
+                    popup->adjustSize();
+                };
+                list->setMouseTracking(true);
+                list->viewport()->setMouseTracking(true);
+                connect(list, &QListWidget::itemEntered, this,
+                        [this, list, set_submenu_visible](QListWidgetItem *item)
+                        {
+                            if (item == nullptr)
+                                return;
+                            set_submenu_visible(list->row(item) == this->submenuRow_);
+                        });
+                connect(list, &QListWidget::currentRowChanged, this,
+                        [this, set_submenu_visible](int row)
+                        { set_submenu_visible(row == this->submenuRow_); });
+                for (QPushButton *button : channel_buttons)
+                {
+                    const QString channel = button->text();
+                    connect(button, &QPushButton::clicked, this,
+                            [this, popup, channel]()
+                            {
+                                this->submenuCurrent_ = channel;
+                                if (this->submenuRow_ >= 0 &&
+                                    this->currentIndex() != this->submenuRow_)
+                                    this->setCurrentIndex(this->submenuRow_);
+                                if (this->submenuSelected_)
+                                    this->submenuSelected_(channel);
+                                popup->hide();
+                            });
+                }
+            }
             popup->adjustSize();
             popup->move(this->mapToGlobal(QPoint(0, this->height() + 2)));
             popup->show();
@@ -244,6 +345,11 @@ namespace
 
     private:
         QPointer<QWidget> popup_;
+        int submenuRow_ = -1;
+        QString submenuTitle_;
+        QStringList submenuItems_;
+        QString submenuCurrent_;
+        SubmenuCallback submenuSelected_;
     };
 
     QWidget *MakeControlPopup(QWidget *parent, QWidget *content)
@@ -713,13 +819,27 @@ void beamedge::client::MainWindow::buildUi()
     auto *beam_panel = new PanelCard(I18N("波束控制"));
     auto *beam_form = MakeFormLayout();
     beam_panel->contentLayout()->addLayout(beam_form);
-    this->beamformerCombo_ = new RoundedComboBox;
+    auto *beamformer_combo = new RoundedComboBox;
+    this->beamformerCombo_ = beamformer_combo;
     this->beamformerCombo_->addItem(QStringLiteral("DCRCB"), QStringLiteral("dcrcb"));
     this->beamformerCombo_->addItem(QStringLiteral("MVDR"), QStringLiteral("mvdr"));
     this->beamformerCombo_->addItem(QStringLiteral("CBF"), QStringLiteral("cbf"));
     this->beamformerCombo_->addItem(QStringLiteral("No BF"), QStringLiteral("no_bf"));
-    this->beamformerCombo_->setMinimumWidth(92);
-    this->beamformerCombo_->setMaximumWidth(120);
+    const QStringList no_bf_channels = {
+        QStringLiteral("A1"), QStringLiteral("A2"), QStringLiteral("A3"), QStringLiteral("A4"),
+        QStringLiteral("A5"), QStringLiteral("A6"), QStringLiteral("A7"), QStringLiteral("A8"),
+        QStringLiteral("B1"), QStringLiteral("B2"), QStringLiteral("B3"), QStringLiteral("B4"),
+        QStringLiteral("B5"), QStringLiteral("B6"), QStringLiteral("B7"), QStringLiteral("B8")};
+    beamformer_combo->setSubmenu(this->beamformerCombo_->findData(QStringLiteral("no_bf")),
+                                 I18N("旁路通道"), no_bf_channels, this->noBfChannel_);
+    beamformer_combo->setSubmenuSelectedCallback([this](const QString &channel)
+                                                 {
+                                                     this->noBfChannel_ = channel;
+                                                     this->updateBeamformerTooltip();
+                                                     this->updateApplyFeedback();
+                                                 });
+    this->beamformerCombo_->setMinimumWidth(128);
+    this->beamformerCombo_->setMaximumWidth(150);
     this->applyBeamformerButton_ = MakeButton(I18N("应用算法"));
     this->applyBeamformerButton_->setProperty("accent", true);
     auto *beamformer_row = new QHBoxLayout;
@@ -774,15 +894,9 @@ void beamedge::client::MainWindow::buildUi()
     record_row->addWidget(this->recordButton_);
     record_row->addWidget(this->openPlaybackButton_);
     beam_form->addRow(record_row);
-    const auto update_beamformer_tooltip = [this](const QString &name)
-    {
-        this->beamformerCombo_->setToolTip(
-            I18N("当前波束算法: %1 (协议值 %2). 可选 DCRCB, MVDR, CBF, No BF; "
-                           "No BF 跳过波束求解并直通输出通道 0 的原始采样.")
-                .arg(name, this->beamformerCombo_->currentData().toString()));
-    };
     connect(this->beamformerCombo_, &QComboBox::currentTextChanged,
-            this, update_beamformer_tooltip);
+            this, [this](const QString &)
+            { this->updateBeamformerTooltip(); });
     connect(this->beamformerCombo_, &QComboBox::currentTextChanged,
             this, [this](const QString &)
             { this->updateApplyFeedback(); });
@@ -795,7 +909,7 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->azSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, [this](double)
             { this->updateApplyFeedback(); });
-    update_beamformer_tooltip(this->beamformerCombo_->currentText());
+    this->updateBeamformerTooltip();
     this->altSpin_->setToolTip(
         I18N("波束期望指向的俯仰角,范围 -90°..90°;90° 表示天顶."));
     this->azSpin_->setToolTip(
@@ -2649,6 +2763,16 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             if (index >= 0)
                 this->beamformerCombo_->setCurrentIndex(index);
         }
+        const QString no_bf_channel = params.value(QStringLiteral("no_bf_channel")).toString();
+        if (!no_bf_channel.isEmpty())
+        {
+            this->appliedNoBfChannel_ = no_bf_channel;
+            if (!this->applyBeamformerPending_)
+                this->noBfChannel_ = no_bf_channel;
+            if (auto *combo = static_cast<RoundedComboBox *>(this->beamformerCombo_))
+                combo->setSubmenuCurrent(this->noBfChannel_);
+            this->updateNoBfChannelDisplay();
+        }
         this->updateScanControlsUi();
         this->updateApplyFeedback();
         this->updateStatusLabels();
@@ -2706,6 +2830,21 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     else if (cmd == QStringLiteral("change_beamformer"))
     {
         this->appliedBeamformer_ = this->pendingBeamformer_;
+        if (this->pendingBeamformer_ == QStringLiteral("no_bf"))
+        {
+            QString channel = params.value(QStringLiteral("channel")).toString();
+            if (channel.isEmpty())
+                channel = this->pendingNoBfChannel_;
+            if (channel.isEmpty())
+                channel = this->noBfChannel_;
+            if (channel.isEmpty())
+                channel = QStringLiteral("A1");
+            this->appliedNoBfChannel_ = channel;
+            this->noBfChannel_ = channel;
+            if (auto *combo = static_cast<RoundedComboBox *>(this->beamformerCombo_))
+                combo->setSubmenuCurrent(channel);
+            this->updateNoBfChannelDisplay();
+        }
         this->appliedBeamformerValid_ = true;
         this->applyBeamformerPending_ = false;
         this->updateApplyFeedback();
@@ -2941,9 +3080,16 @@ void beamedge::client::MainWindow::onApplyBeamformer()
         return;
     this->pendingBeamformer_ = this->beamformerCombo_->currentData().toString();
     this->applyBeamformerPending_ = true;
-    this->updateApplyFeedback();
     QJsonObject params;
     params["beamformer"] = this->pendingBeamformer_;
+    if (this->pendingBeamformer_ == QStringLiteral("no_bf"))
+    {
+        if (this->noBfChannel_.isEmpty())
+            this->noBfChannel_ = QStringLiteral("A1");
+        this->pendingNoBfChannel_ = this->noBfChannel_;
+        params["channel"] = this->pendingNoBfChannel_;
+    }
+    this->updateApplyFeedback();
     this->sendCommand(QStringLiteral("change_beamformer"), params);
 }
 
@@ -5262,11 +5408,7 @@ void beamedge::client::MainWindow::retranslateDynamicUi()
             I18N("服务器: %1")
                 .arg(this->serverVersion_.isEmpty() ? I18N("未知") : this->serverVersion_));
     }
-    this->beamformerCombo_->setToolTip(
-        I18N("当前波束算法: %1 (协议值 %2). 可选 DCRCB, MVDR, CBF, No BF; "
-             "No BF 跳过波束求解并直通输出通道 0 的原始采样.")
-            .arg(this->beamformerCombo_->currentText(),
-                 this->beamformerCombo_->currentData().toString()));
+    this->updateBeamformerTooltip();
 
     this->updateConnectionButtons();
     this->updateScanControlsUi();
@@ -5293,6 +5435,35 @@ void beamedge::client::MainWindow::retranslateDynamicUi()
     this->inferenceBarWidget_->update();
 }
 
+void beamedge::client::MainWindow::updateBeamformerTooltip()
+{
+    if (this->beamformerCombo_ == nullptr)
+        return;
+    this->beamformerCombo_->setToolTip(
+        I18N("当前波束算法: %1 (协议值 %2). 可选 DCRCB, MVDR, CBF, No BF; "
+             "No BF 跳过波束求解并直通输出所选旁路通道的原始采样.")
+            .arg(this->beamformerCombo_->currentText(),
+                 this->beamformerCombo_->currentData().toString()));
+}
+
+void beamedge::client::MainWindow::updateNoBfChannelDisplay()
+{
+    if (this->beamformerCombo_ == nullptr)
+        return;
+    const int index = this->beamformerCombo_->findData(QStringLiteral("no_bf"));
+    if (index < 0)
+        return;
+    const QString text = this->appliedNoBfChannel_.isEmpty()
+                             ? QStringLiteral("No BF")
+                             : QStringLiteral("No BF (%1)").arg(this->appliedNoBfChannel_);
+    if (this->beamformerCombo_->itemText(index) != text)
+    {
+        const QSignalBlocker blocker(this->beamformerCombo_);
+        this->beamformerCombo_->setItemText(index, text);
+    }
+    this->updateBeamformerTooltip();
+}
+
 void beamedge::client::MainWindow::updateApplyFeedback()
 {
     if (this->applyParametersButton_ == nullptr || this->fsSpin_ == nullptr ||
@@ -5310,9 +5481,12 @@ void beamedge::client::MainWindow::updateApplyFeedback()
         SameValue(current.upperFrequency, this->appliedAlgorithmValues_.upperFrequency) &&
         SameValue(current.snapshotWindow, this->appliedAlgorithmValues_.snapshotWindow) &&
         SameValue(current.covarianceAverage, this->appliedAlgorithmValues_.covarianceAverage);
+    const QString selected_beamformer = this->beamformerCombo_->currentData().toString();
     const bool beamformer_applied =
         this->appliedBeamformerValid_ && !this->applyBeamformerPending_ &&
-        this->beamformerCombo_->currentData().toString() == this->appliedBeamformer_;
+        selected_beamformer == this->appliedBeamformer_ &&
+        (selected_beamformer != QStringLiteral("no_bf") ||
+         this->noBfChannel_ == this->appliedNoBfChannel_);
     const bool redirect_applied =
         this->appliedRedirectValid_ && !this->applyRedirectPending_ &&
         SameValue(this->altSpin_->value(), this->appliedAltDeg_) &&
