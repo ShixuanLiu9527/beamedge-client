@@ -93,11 +93,11 @@ namespace beamedge
             void drawTitle(QPainter &painter);
             QColor colorFor(double normalized) const;
             bool pointToWidget(const GridPoint &point, QPointF *target) const;
-            int nearestPoint(const QPointF &position, double *distance) const;
             QRectF colorBarRect() const;
+            double sampleColorGrid(double altDeg, double azDeg) const;
+            double hoverDisplayValue() const;
             QString hoverText() const;
             void drawOverlay(QPainter &painter) const;
-            double displayValue(int index) const;
             double scaleMinValue() const;
             double scaleMaxValue() const;
             QString formatValue(double value) const;
@@ -148,7 +148,9 @@ namespace beamedge
 
             QPoint cursorPos_;
             bool cursorInside_ = false;
-            int hoverIndex_ = -1;
+            bool hoverValid_ = false;
+            double hoverAltDeg_ = 0.0;
+            double hoverAzDeg_ = 0.0;
 
             bool threeD_ = false;
             double viewYawDeg_ = -20.0;

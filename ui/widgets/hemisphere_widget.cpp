@@ -23,7 +23,7 @@ namespace
     constexpr int kGridStride = kGridCols + 1;
     constexpr int kInterpNeighbors = 16;
     constexpr int kViridisLutSize = 512;
-    constexpr double kInterpSigmaFactor = 0.45;
+    constexpr double kInterpSigmaFactor = 0.33;
     const QColor kBackground(16, 24, 32);
     const QColor kCircle(10, 18, 26);
     const QColor kGrid(76, 96, 116);
@@ -140,7 +140,7 @@ void beamedge::client::HemisphereWidget::setScanFrame(const ScanFrame &frame)
     {
         this->grid_ = fibonacciGrid(frame.pointsHalf, frame.altMinDeg);
         this->interpolationDirty_ = true;
-        this->hoverIndex_ = -1;
+        this->hoverValid_ = false;
     }
     this->mismatch_ = this->grid_.isEmpty() || this->grid_.size() != frame.values.size() ||
                       frame.dataPoints != static_cast<quint32>(frame.values.size());
@@ -178,7 +178,7 @@ void beamedge::client::HemisphereWidget::clear()
     this->surfacePlanValid_ = false;
     this->hasFrame_ = false;
     this->mismatch_ = false;
-    this->hoverIndex_ = -1;
+    this->hoverValid_ = false;
     this->imageDirty_ = true;
     this->update();
 }
@@ -220,7 +220,7 @@ void beamedge::client::HemisphereWidget::setThreeDEnabled(bool enabled)
     if (this->threeD_ == enabled)
         return;
     this->threeD_ = enabled;
-    this->hoverIndex_ = -1;
+    this->hoverValid_ = false;
     this->imageDirty_ = true;
     this->setCursor(enabled ? Qt::OpenHandCursor : Qt::ArrowCursor);
     this->update();
@@ -277,33 +277,6 @@ bool beamedge::client::HemisphereWidget::pointToWidget(const GridPoint &point, Q
     target->setX(circle.center().x() + r * std::sin(az) * radius);
     target->setY(circle.center().y() - r * std::cos(az) * radius);
     return true;
-}
-
-int beamedge::client::HemisphereWidget::nearestPoint(const QPointF &position, double *distance) const
-{
-    const QRect circle = this->circleRect();
-    const double radius = circle.width() / 2.0;
-    const double dx = (position.x() - circle.center().x()) / radius;
-    const double dy = (position.y() - circle.center().y()) / radius;
-    int best = -1;
-    double best_distance = 1e100;
-    for (int i = 0; i < this->grid_.size(); i++)
-    {
-        const GridPoint &point = this->grid_[i];
-        const double r = 1.0 - point.alt / 90.0;
-        const double az = point.az * PI / 180.0;
-        const double x = r * std::sin(az);
-        const double y = -r * std::cos(az);
-        const double d2 = (dx - x) * (dx - x) + (dy - y) * (dy - y);
-        if (d2 < best_distance)
-        {
-            best_distance = d2;
-            best = i;
-        }
-    }
-    if (distance != nullptr)
-        *distance = std::sqrt(best_distance);
-    return best;
 }
 
 QColor beamedge::client::HemisphereWidget::colorFor(double normalized) const
@@ -709,13 +682,48 @@ void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
     }
 }
 
-double beamedge::client::HemisphereWidget::displayValue(int index) const
+double beamedge::client::HemisphereWidget::sampleColorGrid(double altDeg, double azDeg) const
 {
-    if (index < 0 || index >= this->frame_.values.size())
+    if (this->colorGrid_.isEmpty())
         return 0.0;
+    const double row_f = std::max(0.0, std::min(90.0, altDeg)) / kGridStepDeg;
+    int row0 = static_cast<int>(std::floor(row_f));
+    row0 = std::max(0, std::min(kGridRows - 1, row0));
+    const int row1 = std::min(kGridRows - 1, row0 + 1);
+    const double fy = std::max(0.0, std::min(1.0, row_f - row0));
+    double az = std::fmod(azDeg, 360.0);
+    if (az < 0.0)
+        az += 360.0;
+    const double col_f = az / kGridStepDeg;
+    const int col0 = static_cast<int>(std::floor(col_f)) % kGridCols;
+    const int col1 = (col0 + 1) % kGridCols;
+    const double fx = col_f - std::floor(col_f);
+    const double top = this->colorGrid_[row0 * kGridStride + col0] * (1.0 - fx) +
+                       this->colorGrid_[row0 * kGridStride + col1] * fx;
+    const double bottom = this->colorGrid_[row1 * kGridStride + col0] * (1.0 - fx) +
+                          this->colorGrid_[row1 * kGridStride + col1] * fx;
+    return top * (1.0 - fy) + bottom * fy;
+}
+
+double beamedge::client::HemisphereWidget::hoverDisplayValue() const
+{
+    if (!this->hoverValid_ || !this->hasFrame_)
+        return 0.0;
+    const double color_t = this->sampleColorGrid(this->hoverAltDeg_, this->hoverAzDeg_);
+    const double scale_min = this->scaleMinValue();
+    const double scale_max = this->scaleMaxValue();
     if (this->mode_ == DisplayMode::Linear)
-        return this->frame_.linearPowerAt(index);
-    return this->frame_.powerDbAt(index);
+    {
+        if (this->scaleLocked_)
+            return scale_min + color_t * (scale_max - scale_min);
+        const double min_linear = std::pow(10.0, this->frame_.minPowerDb / 10.0);
+        const double max_linear = std::pow(10.0, this->frame_.maxPowerDb / 10.0);
+        return min_linear + color_t * (max_linear - min_linear);
+    }
+    if (this->scaleLocked_)
+        return scale_min + color_t * (scale_max - scale_min);
+    return this->frame_.minPowerDb +
+           color_t * (this->frame_.maxPowerDb - this->frame_.minPowerDb);
 }
 
 double beamedge::client::HemisphereWidget::scaleMinValue() const
@@ -748,13 +756,12 @@ QString beamedge::client::HemisphereWidget::unitLabel() const
 
 QString beamedge::client::HemisphereWidget::hoverText() const
 {
-    if (this->hoverIndex_ < 0 || this->hoverIndex_ >= this->grid_.size())
+    if (!this->hoverValid_ || !this->hasFrame_)
         return QString();
-    const GridPoint &point = this->grid_[this->hoverIndex_];
     return QStringLiteral("alt=%1°  az=%2°  %3 %4")
-        .arg(point.alt, 0, 'f', 1)
-        .arg(point.az, 0, 'f', 1)
-        .arg(this->formatValue(this->displayValue(this->hoverIndex_)))
+        .arg(this->hoverAltDeg_, 0, 'f', 1)
+        .arg(this->hoverAzDeg_, 0, 'f', 1)
+        .arg(this->formatValue(this->hoverDisplayValue()))
         .arg(this->unitLabel());
 }
 
@@ -1220,13 +1227,13 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
         }
     }
 
-    if (this->hoverIndex_ >= 0 && this->hoverIndex_ < this->grid_.size())
+    if (this->hoverValid_)
     {
         QPointF hover;
-        if (this->pointToWidget(this->grid_[this->hoverIndex_], &hover))
+        if (this->pointToWidget(GridPoint{this->hoverAltDeg_, this->hoverAzDeg_}, &hover))
         {
             painter.setPen(QPen(Qt::white, 1));
-            painter.drawEllipse(hover, 5, 5);
+            painter.drawEllipse(hover, 4, 4);
         }
     }
 
@@ -1356,20 +1363,21 @@ void beamedge::client::HemisphereWidget::mouseMoveEvent(QMouseEvent *event)
     }
     this->cursorPos_ = event->position().toPoint();
     this->cursorInside_ = this->circleRect().contains(this->cursorPos_);
-    if (this->cursorInside_ && this->hasFrame_ && !this->mismatch_)
+    this->hoverValid_ = false;
+    if (this->cursorInside_ && this->hasFrame_ && !this->mismatch_ && !this->colorGrid_.isEmpty())
     {
-        double distance = 0.0;
-        this->hoverIndex_ = this->nearestPoint(this->cursorPos_, &distance);
         const QRect circle = this->circleRect();
-        const double normalized_radius = std::hypot(this->cursorPos_.x() - circle.center().x(),
-                                                    this->cursorPos_.y() - circle.center().y()) /
-                                         (circle.width() / 2.0);
-        if (normalized_radius > 1.0 || distance > 0.15)
-            this->hoverIndex_ = -1;
-    }
-    else
-    {
-        this->hoverIndex_ = -1;
+        const double radius = circle.width() / 2.0;
+        const double dx = (this->cursorPos_.x() - circle.center().x()) / radius;
+        const double dy = (this->cursorPos_.y() - circle.center().y()) / radius;
+        const double r = std::hypot(dx, dy);
+        const double alt = 90.0 * (1.0 - std::min(1.0, r));
+        if (r <= 1.0 && alt >= this->frame_.altMinDeg)
+        {
+            this->hoverAltDeg_ = alt;
+            this->hoverAzDeg_ = std::atan2(dx, -dy) * 180.0 / PI;
+            this->hoverValid_ = true;
+        }
     }
     this->update();
     QWidget::mouseMoveEvent(event);
@@ -1426,7 +1434,7 @@ void beamedge::client::HemisphereWidget::leaveEvent(QEvent *event)
         return;
     }
     this->cursorInside_ = false;
-    this->hoverIndex_ = -1;
+    this->hoverValid_ = false;
     this->update();
     QWidget::leaveEvent(event);
 }
