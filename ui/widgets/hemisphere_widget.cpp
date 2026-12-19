@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <array>
+#include <limits>
+#include <vector>
 #include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
@@ -15,9 +17,13 @@
 namespace
 {
     constexpr double PI = 3.14159265358979323846;
+    constexpr double kGridStepDeg = 1.0;
     constexpr int kGridRows = 91;
     constexpr int kGridCols = 360;
     constexpr int kGridStride = kGridCols + 1;
+    constexpr int kInterpNeighbors = 16;
+    constexpr int kViridisLutSize = 512;
+    constexpr double kInterpSigmaFactor = 0.55;
     const QColor kBackground(16, 24, 32);
     const QColor kCircle(10, 18, 26);
     const QColor kGrid(76, 96, 116);
@@ -56,6 +62,22 @@ namespace
             }
         }
         return QColor(stops.back().r, stops.back().g, stops.back().b);
+    }
+
+    const std::array<QRgb, kViridisLutSize> &ViridisLut()
+    {
+        static const std::array<QRgb, kViridisLutSize> lut = []()
+        {
+            std::array<QRgb, kViridisLutSize> table{};
+            for (int i = 0; i < kViridisLutSize; ++i)
+            {
+                const QColor color = Viridis(static_cast<double>(i) /
+                                             static_cast<double>(kViridisLutSize - 1));
+                table[i] = qRgba(color.red(), color.green(), color.blue(), 255);
+            }
+            return table;
+        }();
+        return lut;
     }
 
     QPainterPath RoundedPolygon(const QPolygonF &polygon, double radius)
@@ -115,10 +137,13 @@ void beamedge::client::HemisphereWidget::setScanFrame(const ScanFrame &frame)
     this->frame_ = frame;
     this->hasFrame_ = true;
     if (grid_changed)
+    {
         this->grid_ = fibonacciGrid(frame.pointsHalf, frame.altMinDeg);
+        this->interpolationDirty_ = true;
+        this->hoverIndex_ = -1;
+    }
     this->mismatch_ = this->grid_.isEmpty() || this->grid_.size() != frame.values.size() ||
                       frame.dataPoints != static_cast<quint32>(frame.values.size());
-    this->hoverIndex_ = -1;
     this->updateColorScale();
     this->imageDirty_ = true;
     this->update();
@@ -139,6 +164,18 @@ void beamedge::client::HemisphereWidget::clear()
     this->grid_.clear();
     this->image_ = QImage();
     this->colorGrid_.clear();
+    this->interpIndices_.clear();
+    this->interpWeights_.clear();
+    this->interpNeighborCount_ = 0;
+    this->interpolationDirty_ = true;
+    this->peakAltDeg_ = 0.0;
+    this->peakAzDeg_ = 0.0;
+    this->hasPeak_ = false;
+    this->imagePixels_.clear();
+    this->imagePlanValid_ = false;
+    this->surfaceImage_ = QImage();
+    this->surfacePixels_.clear();
+    this->surfacePlanValid_ = false;
     this->hasFrame_ = false;
     this->mismatch_ = false;
     this->hoverIndex_ = -1;
@@ -169,7 +206,11 @@ void beamedge::client::HemisphereWidget::setColorScaleLocked(bool locked, double
 
 void beamedge::client::HemisphereWidget::setResolution(int resolution)
 {
-    this->resolution_ = std::max(64, std::min(resolution, 1024));
+    const int bounded = std::max(64, std::min(resolution, 1024));
+    if (bounded == this->resolution_)
+        return;
+    this->resolution_ = bounded;
+    this->imagePlanValid_ = false;
     this->imageDirty_ = true;
     this->update();
 }
@@ -267,30 +308,126 @@ int beamedge::client::HemisphereWidget::nearestPoint(const QPointF &position, do
 
 QColor beamedge::client::HemisphereWidget::colorFor(double normalized) const
 {
-    return Viridis(normalized);
+    const auto &lut = ViridisLut();
+    const double clamped = std::max(0.0, std::min(1.0, normalized));
+    const int index = std::min(kViridisLutSize - 1,
+                               std::max(0, static_cast<int>(clamped * (kViridisLutSize - 1) + 0.5)));
+    return QColor::fromRgba(lut[static_cast<size_t>(index)]);
 }
 
-QVector<double> beamedge::client::HemisphereWidget::buildColorGrid() const
+void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
+{
+    this->interpIndices_.clear();
+    this->interpWeights_.clear();
+    this->interpNeighborCount_ = 0;
+    this->interpolationDirty_ = false;
+
+    const int point_count = this->grid_.size();
+    if (point_count <= 0)
+        return;
+
+    const int neighbors = std::min(point_count, kInterpNeighbors);
+    std::vector<double> px(static_cast<size_t>(point_count));
+    std::vector<double> py(static_cast<size_t>(point_count));
+    std::vector<double> pz(static_cast<size_t>(point_count));
+    for (int i = 0; i < point_count; ++i)
+    {
+        const double alt = this->grid_[i].alt * PI / 180.0;
+        const double az = this->grid_[i].az * PI / 180.0;
+        px[static_cast<size_t>(i)] = std::cos(alt) * std::sin(az);
+        py[static_cast<size_t>(i)] = std::cos(alt) * std::cos(az);
+        pz[static_cast<size_t>(i)] = std::sin(alt);
+    }
+
+    /* Gaussian normalized-convolution kernel bandwidth from the actual point density. */
+    const double alt_min_rad = std::max(0.0, std::min(PI / 2.0 - 1e-6,
+                                                      this->frame_.altMinDeg * PI / 180.0));
+    const double coverage_area = std::max(1e-6, 2.0 * PI * (1.0 - std::sin(alt_min_rad)));
+    const double spacing = std::sqrt(2.0 * coverage_area /
+                                     (std::sqrt(3.0) * static_cast<double>(point_count)));
+    const double sigma = std::max(1e-4, kInterpSigmaFactor * spacing);
+    const double kappa = 1.0 / (sigma * sigma);
+
+    const int node_count = kGridRows * kGridCols;
+    this->interpIndices_.resize(node_count * neighbors);
+    this->interpWeights_.resize(node_count * neighbors);
+    this->interpNeighborCount_ = neighbors;
+
+    std::array<double, kInterpNeighbors> best_dot{};
+    std::array<int, kInterpNeighbors> best_index{};
+    for (int row = 0; row < kGridRows; ++row)
+    {
+        const double alt_rad = static_cast<double>(row) * kGridStepDeg * PI / 180.0;
+        const double sin_alt = std::sin(alt_rad);
+        const double cos_alt = std::cos(alt_rad);
+        for (int col = 0; col < kGridCols; ++col)
+        {
+            const double az_rad = static_cast<double>(col) * kGridStepDeg * PI / 180.0;
+            const double qx = cos_alt * std::sin(az_rad);
+            const double qy = cos_alt * std::cos(az_rad);
+            const double qz = sin_alt;
+
+            best_dot.fill(-2.0);
+            best_index.fill(-1);
+            for (int i = 0; i < point_count; ++i)
+            {
+                const double dot = qx * px[static_cast<size_t>(i)] +
+                                   qy * py[static_cast<size_t>(i)] +
+                                   qz * pz[static_cast<size_t>(i)];
+                if (dot <= best_dot[neighbors - 1])
+                    continue;
+                int position = neighbors - 1;
+                while (position > 0 && dot > best_dot[position - 1])
+                {
+                    best_dot[position] = best_dot[position - 1];
+                    best_index[position] = best_index[position - 1];
+                    --position;
+                }
+                best_dot[position] = dot;
+                best_index[position] = i;
+            }
+
+            double weight_sum = 0.0;
+            std::array<double, kInterpNeighbors> weights{};
+            for (int j = 0; j < neighbors; ++j)
+            {
+                const double exponent = kappa * (best_dot[j] - 1.0);
+                const double weight = exponent > -700.0 ? std::exp(exponent) : 0.0;
+                weights[j] = weight;
+                weight_sum += weight;
+            }
+            if (!(weight_sum > 0.0))
+            {
+                weights[0] = 1.0;
+                weight_sum = 1.0;
+            }
+
+            const size_t base = static_cast<size_t>((row * kGridCols + col) * neighbors);
+            for (int j = 0; j < neighbors; ++j)
+            {
+                this->interpIndices_[base + static_cast<size_t>(j)] = best_index[j];
+                this->interpWeights_[base + static_cast<size_t>(j)] =
+                    static_cast<float>(weights[j] / weight_sum);
+            }
+        }
+    }
+}
+
+QVector<double> beamedge::client::HemisphereWidget::buildColorGrid()
 {
     if (!this->hasFrame_ || this->mismatch_ || this->grid_.isEmpty())
+    {
+        this->hasPeak_ = false;
         return QVector<double>();
-
-    struct Point3
+    }
+    if (this->interpolationDirty_ || this->interpNeighborCount_ <= 0 ||
+        this->interpIndices_.size() !=
+            static_cast<qsizetype>(kGridRows * kGridCols * this->interpNeighborCount_))
+        this->rebuildInterpolationPlan();
+    if (this->interpNeighborCount_ <= 0)
     {
-        double x = 0.0;
-        double y = 0.0;
-        double z = 0.0;
-    };
-
-    QVector<Point3> point_vectors;
-    point_vectors.reserve(this->grid_.size());
-    for (const GridPoint &point : this->grid_)
-    {
-        const double alt = point.alt * PI / 180.0;
-        const double az = point.az * PI / 180.0;
-        point_vectors.push_back(Point3{std::cos(alt) * std::sin(az),
-                                       std::cos(alt) * std::cos(az),
-                                       std::sin(alt)});
+        this->hasPeak_ = false;
+        return QVector<double>();
     }
 
     const double scale_min = this->scaleMinValue();
@@ -315,62 +452,129 @@ QVector<double> beamedge::client::HemisphereWidget::buildColorGrid() const
                           : 0.0;
         else
             color_t = static_cast<double>(this->frame_.values[i]) / 65535.0;
-        color_values.push_back(std::max(0.0, std::min(1.0, color_t)));
+        color_values.push_back(color_t);
     }
 
-    /* Interpolate the sparse Fibonacci samples onto a regular 1 degree grid. */
-    constexpr int kNeighbors = 6;
+    /* Smooth the sparse Fibonacci samples with a Gaussian kernel normalized at each node. */
     QVector<double> color_grid(kGridRows * kGridStride, 0.0);
+    const int neighbors = this->interpNeighborCount_;
+    const int *indices = this->interpIndices_.constData();
+    const float *weights = this->interpWeights_.constData();
+    const double *values = color_values.constData();
+    double max_value = std::numeric_limits<double>::lowest();
+    int max_row = -1;
+    int max_col = 0;
     for (int row = 0; row < kGridRows; ++row)
     {
-        const double alt_rad = static_cast<double>(row) * PI / 180.0;
-        const double sin_alt = std::sin(alt_rad);
-        const double cos_alt = std::cos(alt_rad);
+        const bool valid_alt =
+            static_cast<double>(row) * kGridStepDeg >= this->frame_.altMinDeg - 1e-9;
+        const int row_base = row * kGridCols;
         for (int col = 0; col < kGridCols; ++col)
         {
-            const double az_rad = static_cast<double>(col) * PI / 180.0;
-            const double x = cos_alt * std::sin(az_rad);
-            const double y = cos_alt * std::cos(az_rad);
-            const double z = sin_alt;
-
-            std::array<double, kNeighbors> best_dot;
-            std::array<int, kNeighbors> best_index;
-            best_dot.fill(-2.0);
-            best_index.fill(-1);
-            for (int i = 0; i < point_vectors.size(); ++i)
+            const size_t base = static_cast<size_t>((row_base + col) * neighbors);
+            double value = 0.0;
+            for (int j = 0; j < neighbors; ++j)
+                value += static_cast<double>(weights[base + static_cast<size_t>(j)]) *
+                         values[indices[base + static_cast<size_t>(j)]];
+            color_grid[row * kGridStride + col] = value;
+            if (valid_alt && value > max_value)
             {
-                const Point3 &point = point_vectors[i];
-                const double dot = x * point.x + y * point.y + z * point.z;
-                if (dot <= best_dot[kNeighbors - 1])
-                    continue;
-                int position = kNeighbors - 1;
-                while (position > 0 && dot > best_dot[position - 1])
-                {
-                    best_dot[position] = best_dot[position - 1];
-                    best_index[position] = best_index[position - 1];
-                    --position;
-                }
-                best_dot[position] = dot;
-                best_index[position] = i;
+                max_value = value;
+                max_row = row;
+                max_col = col;
             }
-
-            double weight_sum = 0.0;
-            double color_t = 0.0;
-            for (int i = 0; i < kNeighbors; ++i)
-            {
-                if (best_index[i] < 0)
-                    continue;
-                const double angle = std::acos(std::max(-1.0, std::min(1.0, best_dot[i])));
-                const double weight = 1.0 / (angle * angle + 1e-6);
-                weight_sum += weight;
-                color_t += weight * color_values[best_index[i]];
-            }
-            if (weight_sum > 0.0)
-                color_grid[row * kGridStride + col] = color_t / weight_sum;
         }
         color_grid[row * kGridStride + kGridCols] = color_grid[row * kGridStride];
     }
+
+    if (max_row >= 0)
+    {
+        const auto grid_at = [&color_grid](int row, int col)
+        {
+            row = std::max(0, std::min(kGridRows - 1, row));
+            col %= kGridCols;
+            if (col < 0)
+                col += kGridCols;
+            return color_grid[row * kGridStride + col];
+        };
+        const double center = grid_at(max_row, max_col);
+        double alt_delta = 0.0;
+        if (max_row > 0 && max_row < kGridRows - 1)
+        {
+            const double previous = grid_at(max_row - 1, max_col);
+            const double next = grid_at(max_row + 1, max_col);
+            const double denominator = previous - 2.0 * center + next;
+            if (denominator < -1e-12)
+                alt_delta = 0.5 * (previous - next) / denominator;
+            alt_delta = std::max(-1.0, std::min(1.0, alt_delta));
+        }
+        double az_delta = 0.0;
+        {
+            const double previous = grid_at(max_row, max_col - 1);
+            const double next = grid_at(max_row, max_col + 1);
+            const double denominator = previous - 2.0 * center + next;
+            if (denominator < -1e-12)
+                az_delta = 0.5 * (previous - next) / denominator;
+            az_delta = std::max(-1.0, std::min(1.0, az_delta));
+        }
+        double peak_alt = (static_cast<double>(max_row) + alt_delta) * kGridStepDeg;
+        double peak_az = std::fmod((static_cast<double>(max_col) + az_delta) * kGridStepDeg, 360.0);
+        if (peak_az < 0.0)
+            peak_az += 360.0;
+        peak_alt = std::max(this->frame_.altMinDeg, std::min(90.0, peak_alt));
+        this->peakAltDeg_ = peak_alt;
+        this->peakAzDeg_ = peak_az;
+        this->hasPeak_ = true;
+    }
+    else
+    {
+        this->hasPeak_ = false;
+    }
     return color_grid;
+}
+
+void beamedge::client::HemisphereWidget::buildImagePlan(int resolution, double altMinDeg)
+{
+    this->imagePixels_.clear();
+    this->imagePlanResolution_ = resolution;
+    this->imagePlanAltMinDeg_ = altMinDeg;
+    this->imagePlanValid_ = true;
+    for (int py = 0; py < resolution; ++py)
+    {
+        const double dy = (static_cast<double>(py) + 0.5) / resolution * 2.0 - 1.0;
+        for (int px = 0; px < resolution; ++px)
+        {
+            const double dx = (static_cast<double>(px) + 0.5) / resolution * 2.0 - 1.0;
+            const double radius = std::sqrt(dx * dx + dy * dy);
+            if (radius > 1.0)
+                continue;
+            const double alt = 90.0 * (1.0 - radius);
+            if (alt < altMinDeg - 1e-9)
+                continue;
+            const double row_f = std::max(0.0, std::min(90.0, alt)) / kGridStepDeg;
+            int row0 = static_cast<int>(std::floor(row_f));
+            row0 = std::max(0, std::min(kGridRows - 1, row0));
+            const int row1 = std::min(kGridRows - 1, row0 + 1);
+            const double fy = std::max(0.0, std::min(1.0, row_f - row0));
+            double az_deg = std::atan2(dx, -dy) * 180.0 / PI;
+            if (az_deg < 0.0)
+                az_deg += 360.0;
+            const double col_f = az_deg / kGridStepDeg;
+            const int col0 = static_cast<int>(std::floor(col_f)) % kGridCols;
+            const int col1 = (col0 + 1) % kGridCols;
+            const double fx = col_f - std::floor(col_f);
+
+            ImagePixel pixel;
+            pixel.offset = static_cast<quint32>(py * resolution + px);
+            pixel.i00 = row0 * kGridStride + col0;
+            pixel.i01 = row0 * kGridStride + col1;
+            pixel.i10 = row1 * kGridStride + col0;
+            pixel.i11 = row1 * kGridStride + col1;
+            pixel.fx = static_cast<float>(fx);
+            pixel.fy = static_cast<float>(fy);
+            this->imagePixels_.push_back(pixel);
+        }
+    }
 }
 
 void beamedge::client::HemisphereWidget::rebuildImage()
@@ -379,6 +583,7 @@ void beamedge::client::HemisphereWidget::rebuildImage()
     {
         this->image_ = QImage();
         this->colorGrid_.clear();
+        this->hasPeak_ = false;
         this->imageDirty_ = false;
         return;
     }
@@ -390,48 +595,118 @@ void beamedge::client::HemisphereWidget::rebuildImage()
         return;
     }
 
-    const int resolution = this->resolution_;
+    const double dpr = std::max(1.0, this->devicePixelRatioF());
+    const int resolution = std::max(64, std::min(1024, static_cast<int>(
+        std::lround(static_cast<double>(this->resolution_) * dpr))));
+    if (!this->imagePlanValid_ || this->imagePlanResolution_ != resolution ||
+        std::abs(this->imagePlanAltMinDeg_ - this->frame_.altMinDeg) > 1e-9)
+        this->buildImagePlan(resolution, this->frame_.altMinDeg);
+
     this->image_ = QImage(resolution, resolution, QImage::Format_ARGB32_Premultiplied);
     this->image_.fill(Qt::transparent);
-    const QVector<double> &color_grid = this->colorGrid_;
-
-    for (int py = 0; py < resolution; py++)
+    QRgb *pixels = reinterpret_cast<QRgb *>(this->image_.bits());
+    const auto &lut = ViridisLut();
+    const double *color_grid = this->colorGrid_.constData();
+    for (const ImagePixel &pixel : this->imagePixels_)
     {
-        QRgb *line = reinterpret_cast<QRgb *>(this->image_.scanLine(py));
-        const double dy = (static_cast<double>(py) + 0.5) / resolution * 2.0 - 1.0;
-        for (int px = 0; px < resolution; px++)
-        {
-            const double dx = (static_cast<double>(px) + 0.5) / resolution * 2.0 - 1.0;
-            const double radius = std::sqrt(dx * dx + dy * dy);
-            if (radius > 1.0)
-                continue;
-            const double alt = 90.0 * (1.0 - radius);
-            if (alt < this->frame_.altMinDeg)
-                continue;
-
-            const double row_f = std::max(0.0, std::min(90.0, alt));
-            const int row0 = static_cast<int>(std::floor(row_f));
-            const int row1 = std::min(kGridRows - 1, row0 + 1);
-            const double fy = row_f - row0;
-
-            double az_deg = std::atan2(dx, -dy) * 180.0 / PI;
-            if (az_deg < 0.0)
-                az_deg += 360.0;
-            const int col0 = static_cast<int>(std::floor(az_deg)) % kGridCols;
-            const int col1 = (col0 + 1) % kGridCols;
-            const double fx = az_deg - std::floor(az_deg);
-
-            const double v00 = color_grid[row0 * kGridStride + col0];
-            const double v01 = color_grid[row0 * kGridStride + col1];
-            const double v10 = color_grid[row1 * kGridStride + col0];
-            const double v11 = color_grid[row1 * kGridStride + col1];
-            const double top = v00 * (1.0 - fx) + v01 * fx;
-            const double bottom = v10 * (1.0 - fx) + v11 * fx;
-            const double color_t = std::max(0.0, std::min(1.0, top * (1.0 - fy) + bottom * fy));
-            line[px] = this->colorFor(color_t).rgba();
-        }
+        const double fx = static_cast<double>(pixel.fx);
+        const double fy = static_cast<double>(pixel.fy);
+        const double top = color_grid[pixel.i00] * (1.0 - fx) + color_grid[pixel.i01] * fx;
+        const double bottom = color_grid[pixel.i10] * (1.0 - fx) + color_grid[pixel.i11] * fx;
+        const double color_t = std::max(0.0, std::min(1.0, top * (1.0 - fy) + bottom * fy));
+        const int index = std::min(kViridisLutSize - 1,
+                                   std::max(0, static_cast<int>(color_t * (kViridisLutSize - 1) + 0.5)));
+        pixels[pixel.offset] = lut[static_cast<size_t>(index)];
     }
     this->imageDirty_ = false;
+}
+
+void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
+                                                          const QPointF &center,
+                                                          double scale,
+                                                          double yawDeg,
+                                                          double pitchDeg,
+                                                          int imageWidth,
+                                                          int imageHeight)
+{
+    this->surfacePixels_.clear();
+    this->surfaceImage_ = QImage(imageWidth, imageHeight, QImage::Format_ARGB32_Premultiplied);
+    this->surfaceImage_.fill(Qt::transparent);
+    this->surfacePlanWidth_ = imageWidth;
+    this->surfacePlanHeight_ = imageHeight;
+    this->surfacePlanView_ = view;
+    this->surfacePlanCenter_ = center;
+    this->surfacePlanScale_ = scale;
+    this->surfacePlanYawDeg_ = yawDeg;
+    this->surfacePlanPitchDeg_ = pitchDeg;
+    this->surfacePlanZoom_ = this->viewZoom_;
+    this->surfacePlanPan_ = this->viewPan_;
+    this->surfacePlanAltMinDeg_ = this->frame_.altMinDeg;
+    this->surfacePlanValid_ = true;
+    if (scale <= 0.0 || imageWidth <= 0 || imageHeight <= 0 ||
+        view.width() <= 0 || view.height() <= 0)
+        return;
+
+    const double yaw = yawDeg * PI / 180.0;
+    const double pitch = pitchDeg * PI / 180.0;
+    const double cy = std::cos(yaw);
+    const double sy = std::sin(yaw);
+    const double cp = std::cos(pitch);
+    const double sp = std::sin(pitch);
+    const double step_x = static_cast<double>(view.width()) / static_cast<double>(imageWidth);
+    const double step_y = static_cast<double>(view.height()) / static_cast<double>(imageHeight);
+
+    for (int iy = 0; iy < imageHeight; ++iy)
+    {
+        const double logical_y = static_cast<double>(view.top()) +
+                                 (static_cast<double>(iy) + 0.5) * step_y;
+        const double v = (center.y() - logical_y) / scale;
+        for (int ix = 0; ix < imageWidth; ++ix)
+        {
+            const double logical_x = static_cast<double>(view.left()) +
+                                     (static_cast<double>(ix) + 0.5) * step_x;
+            const double u = (logical_x - center.x()) / scale;
+            const double r2 = u * u + v * v;
+            if (r2 >= 1.0)
+                continue;
+            const double w = std::sqrt(std::max(0.0, 1.0 - r2));
+            const double y1 = v * sp - w * cp;
+            const double z = v * cp + w * sp;
+            if (z < 0.0)
+                continue;
+            const double x = u * cy + y1 * sy;
+            const double y = -u * sy + y1 * cy;
+            const double alt = std::asin(std::max(-1.0, std::min(1.0, z))) * 180.0 / PI;
+            double az = std::atan2(x, y) * 180.0 / PI;
+            if (az < 0.0)
+                az += 360.0;
+
+            const double row_f = std::max(0.0, std::min(90.0, alt)) / kGridStepDeg;
+            int row0 = static_cast<int>(std::floor(row_f));
+            row0 = std::max(0, std::min(kGridRows - 1, row0));
+            const int row1 = std::min(kGridRows - 1, row0 + 1);
+            const double fy = std::max(0.0, std::min(1.0, row_f - row0));
+            const double col_f = az / kGridStepDeg;
+            const int col0 = static_cast<int>(std::floor(col_f)) % kGridCols;
+            const int col1 = (col0 + 1) % kGridCols;
+            const double fx = col_f - std::floor(col_f);
+
+            const double light = std::max(0.0, u * 0.18 + w * 0.50 + v * 0.78);
+            const double shade = 0.62 + 0.38 * std::min(1.0, light);
+
+            SurfacePixel pixel;
+            pixel.offset = static_cast<quint32>(iy * imageWidth + ix);
+            pixel.i00 = row0 * kGridStride + col0;
+            pixel.i01 = row0 * kGridStride + col1;
+            pixel.i10 = row1 * kGridStride + col0;
+            pixel.i11 = row1 * kGridStride + col1;
+            pixel.fx = static_cast<float>(fx);
+            pixel.fy = static_cast<float>(fy);
+            pixel.shade = static_cast<float>(shade);
+            pixel.hasData = alt >= this->frame_.altMinDeg;
+            this->surfacePixels_.push_back(pixel);
+        }
+    }
 }
 
 double beamedge::client::HemisphereWidget::displayValue(int index) const
@@ -508,7 +783,7 @@ void beamedge::client::HemisphereWidget::drawTitle(QPainter &painter)
 {
     painter.setPen(kAxis);
     painter.setFont(this->font());
-    const QString title = I18N("空间扫描能量   1° 插值  %1").arg(this->unitLabel());
+    const QString title = I18N("空间扫描能量   平滑插值  %1").arg(this->unitLabel());
     painter.drawText(QRect(20, 14, this->width() - 40, 20),
                      Qt::AlignLeft | Qt::AlignVCenter, title);
     const QString min_text = this->formatValue(this->scaleMinValue()) + QLatin1Char(' ') + this->unitLabel();
@@ -589,15 +864,6 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
                        center.y() - (y1 * sp + z * cp) * scale);
     };
 
-    const auto sampleColor = [&](double alt_deg, double az_deg)
-    {
-        const int row = std::max(0, std::min(kGridRows - 1, static_cast<int>(std::lround(alt_deg))));
-        int col = static_cast<int>(std::lround(az_deg)) % kGridCols;
-        if (col < 0)
-            col += kGridCols;
-        return std::max(0.0, std::min(1.0, this->colorGrid_[row * kGridStride + col]));
-    };
-
     painter.save();
     painter.setClipRect(view);
     painter.setPen(Qt::NoPen);
@@ -622,66 +888,61 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
     painter.drawPolyline(plate);
     painter.restore();
 
-    struct Cell
-    {
-        QPolygonF polygon;
-        QColor color;
-        double depth = 0.0;
-    };
-    QVector<Cell> cells;
-    QVector<double> altitudes;
-    for (double alt = alt_begin; alt < 89.999; alt += 4.0)
-        altitudes.push_back(alt);
-    altitudes.push_back(90.0);
-    cells.reserve((altitudes.size() - 1) * 90);
-    for (int i = 0; i + 1 < altitudes.size(); ++i)
-    {
-        const double alt0 = altitudes[i];
-        const double alt1 = altitudes[i + 1];
-        for (int az = 0; az < 360; az += 4)
-        {
-            double d0 = 0.0;
-            double d1 = 0.0;
-            double d2 = 0.0;
-            double d3 = 0.0;
-            QPolygonF polygon;
-            polygon << project(alt0, az, &d0) << project(alt0, az + 4, &d1)
-                    << project(alt1, az + 4, &d2) << project(alt1, az, &d3);
+    const double dpr = std::max(1.0, this->devicePixelRatioF());
+    const int max_side = std::max(1, std::max(view.width(), view.height()));
+    double render_scale = std::min(dpr, 800.0 / static_cast<double>(max_side));
+    if (render_scale < 0.25)
+        render_scale = 0.25;
+    const int surface_width = std::max(1, static_cast<int>(
+        std::lround(static_cast<double>(view.width()) * render_scale)));
+    const int surface_height = std::max(1, static_cast<int>(
+        std::lround(static_cast<double>(view.height()) * render_scale)));
+    const bool plan_valid =
+        this->surfacePlanValid_ &&
+        this->surfacePlanWidth_ == surface_width &&
+        this->surfacePlanHeight_ == surface_height &&
+        this->surfacePlanView_ == view &&
+        this->surfacePlanYawDeg_ == this->viewYawDeg_ &&
+        this->surfacePlanPitchDeg_ == this->viewPitchDeg_ &&
+        this->surfacePlanZoom_ == this->viewZoom_ &&
+        this->surfacePlanPan_ == this->viewPan_ &&
+        this->surfacePlanCenter_ == center &&
+        this->surfacePlanScale_ == scale &&
+        std::abs(this->surfacePlanAltMinDeg_ - this->frame_.altMinDeg) <= 1e-9;
+    if (!plan_valid)
+        this->buildSurfacePlan(view, center, scale, this->viewYawDeg_, this->viewPitchDeg_,
+                               surface_width, surface_height);
 
-            const double center_alt = (alt0 + alt1) * 0.5;
-            const bool has_data = center_alt >= this->frame_.altMinDeg;
-            const double color_t = has_data ? sampleColor(center_alt, az + 2.0) : 0.0;
-            const double alt_c = center_alt * PI / 180.0;
-            const double az_c = (az + 2.0) * PI / 180.0;
-            const double nx = std::cos(alt_c) * std::sin(az_c);
-            const double ny = std::cos(alt_c) * std::cos(az_c);
-            const double nz = std::sin(alt_c);
-            const double nx1 = nx * cy - ny * sy;
-            const double ny1 = nx * sy + ny * cy;
-            const double light = std::max(0.0, nx1 * 0.18 + (-ny1 * cp + nz * sp) * 0.50 + (ny1 * sp + nz * cp) * 0.78);
-            const double shade = 0.62 + 0.38 * std::min(1.0, light);
-            QColor color = has_data ? this->colorFor(color_t) : QColor(45, 58, 72);
-            color = QColor(static_cast<int>(color.red() * shade),
-                           static_cast<int>(color.green() * shade),
-                           static_cast<int>(color.blue() * shade));
-            const double cell_depth = (d0 + d1 + d2 + d3) * 0.25;
-            if (cell_depth <= 0.0)
-                continue;
-            cells.push_back(Cell{polygon, color, cell_depth});
+    this->surfaceImage_.fill(Qt::transparent);
+    QRgb *surface_pixels = reinterpret_cast<QRgb *>(this->surfaceImage_.bits());
+    const auto &lut = ViridisLut();
+    const double *color_grid = this->colorGrid_.constData();
+    for (const SurfacePixel &pixel : this->surfacePixels_)
+    {
+        QRgb base = qRgba(45, 58, 72, 255);
+        if (pixel.hasData)
+        {
+            const double fx = static_cast<double>(pixel.fx);
+            const double fy = static_cast<double>(pixel.fy);
+            const double top = color_grid[pixel.i00] * (1.0 - fx) + color_grid[pixel.i01] * fx;
+            const double bottom = color_grid[pixel.i10] * (1.0 - fx) + color_grid[pixel.i11] * fx;
+            const double color_t = std::max(0.0, std::min(1.0, top * (1.0 - fy) + bottom * fy));
+            const int index = std::min(kViridisLutSize - 1,
+                                       std::max(0, static_cast<int>(color_t * (kViridisLutSize - 1) + 0.5)));
+            base = lut[static_cast<size_t>(index)];
         }
+        const double shade = static_cast<double>(pixel.shade);
+        const int red = std::min(255, static_cast<int>(qRed(base) * shade));
+        const int green = std::min(255, static_cast<int>(qGreen(base) * shade));
+        const int blue = std::min(255, static_cast<int>(qBlue(base) * shade));
+        surface_pixels[pixel.offset] = qRgba(red, green, blue, 255);
     }
-    std::sort(cells.begin(), cells.end(), [](const Cell &a, const Cell &b)
-              { return a.depth < b.depth; });
 
     painter.save();
     painter.setClipRect(view);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.drawImage(view, this->surfaceImage_);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    for (const Cell &cell : cells)
-    {
-        painter.setPen(QPen(cell.color, 0.8));
-        painter.setBrush(cell.color);
-        painter.drawPolygon(cell.polygon);
-    }
 
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(QColor(160, 185, 205, 90), 1));
@@ -855,17 +1116,8 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
     };
     if (this->hasBeam_)
         drawMarker(this->beamAltDeg_, this->beamAzDeg_, kBeam, false);
-    if (!this->frame_.values.isEmpty())
-    {
-        int max_index = 0;
-        for (int i = 1; i < this->frame_.values.size(); i++)
-        {
-            if (this->frame_.values[i] > this->frame_.values[max_index])
-                max_index = i;
-        }
-        if (max_index < this->grid_.size())
-            drawMarker(this->grid_[max_index].alt, this->grid_[max_index].az, kMax, true);
-    }
+    if (this->hasPeak_)
+        drawMarker(this->peakAltDeg_, this->peakAzDeg_, kMax, true);
     painter.restore();
 
     this->drawColorBar(painter);
@@ -957,23 +1209,14 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
         }
     }
 
-    if (!this->frame_.values.isEmpty())
+    if (this->hasPeak_)
     {
-        int max_index = 0;
-        for (int i = 1; i < this->frame_.values.size(); i++)
+        QPointF max_point;
+        if (this->pointToWidget(GridPoint{this->peakAltDeg_, this->peakAzDeg_}, &max_point))
         {
-            if (this->frame_.values[i] > this->frame_.values[max_index])
-                max_index = i;
-        }
-        if (max_index < this->grid_.size())
-        {
-            QPointF max_point;
-            if (this->pointToWidget(this->grid_[max_index], &max_point))
-            {
-                painter.setPen(QPen(kMax, 1.5));
-                painter.drawLine(QPointF(max_point.x() - 7, max_point.y() - 7), QPointF(max_point.x() + 7, max_point.y() + 7));
-                painter.drawLine(QPointF(max_point.x() - 7, max_point.y() + 7), QPointF(max_point.x() + 7, max_point.y() - 7));
-            }
+            painter.setPen(QPen(kMax, 1.5));
+            painter.drawLine(QPointF(max_point.x() - 7, max_point.y() - 7), QPointF(max_point.x() + 7, max_point.y() + 7));
+            painter.drawLine(QPointF(max_point.x() - 7, max_point.y() + 7), QPointF(max_point.x() + 7, max_point.y() - 7));
         }
     }
 

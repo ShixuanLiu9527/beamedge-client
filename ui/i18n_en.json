@@ -310,7 +310,7 @@
   "界面语言: zh 或 en": "Interface language: zh or en",
   "程序关闭": "application closed",
   "空间扫描": "Spatial scan",
-  "空间扫描能量   1° 插值  %1": "Spatial scan power   1° interpolation  %1",
+  "空间扫描能量   平滑插值  %1": "Spatial scan power   smooth interpolation  %1",
   "等待推理数据": "Waiting for inference data",
   "等待推理数据, 期望 N=%1": "Waiting for inference data, expected N=%1",
   "等待推理数据...": "Waiting for inference data...",
