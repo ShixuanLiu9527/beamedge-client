@@ -202,7 +202,7 @@ Heat map notes:
 - The center is near the zenith and the outer ring is at low elevation. North `N` is up, east `E` is right, south `S` is down, and west `W` is left.
 - The sparse Fibonacci samples are interpolated onto a regular 1 degree grid before display. Scan algorithm, scan taper, points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
 - Colors are normalized by the server-provided minimum/maximum power to `uint16`; the client restores dB values using `min_power_mdb` and `max_power_mdb`.
-- Hovering the mouse shows the nearest `alt`, `az` and dB value.
+- Hovering the mouse shows the cursor `alt`, `az` and interpolated power value.
 - The map marks the peak energy point and the current beam pointing.
 - Double-clicking the heat map fills that position's `alt` and `az` into the beam control on the left; `redirect` is only sent after clicking `Apply pointing`.
 - Scan data is not written to `.ebf` recording files; use the separate `.escn` scan recording instead.

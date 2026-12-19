@@ -523,7 +523,7 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
     this->recentRecordings_ = settings.value(QStringLiteral("recent/recordings")).toStringList();
 
     this->beamQueue_ = std::make_shared<FrameQueue<BeamFrame>>(this->config_.beamQueueFrames);
-    this->scanQueue_ = std::make_shared<FrameQueue<ScanFrame>>(32);
+    this->scanQueue_ = std::make_shared<FrameQueue<ScanFrame>>(64);
     this->inferenceQueue_ = std::make_shared<FrameQueue<InferenceFrame>>(16);
     this->recorder_ = std::make_shared<RecordingWriter>();
     this->recorder_->setErrorCallback([this](const QString &error)
@@ -563,7 +563,7 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
     this->windowSecondsSpin_->setValue(this->config_.defaultWindowSeconds);
 
     this->dataTimer_ = new QTimer(this);
-    this->dataTimer_->setInterval(30);
+    this->dataTimer_->setInterval(16);
     connect(this->dataTimer_, &QTimer::timeout, this, &MainWindow::onDataTimer);
     this->dataTimer_->start();
 
@@ -1568,6 +1568,7 @@ void beamedge::client::MainWindow::buildUi()
     this->scanPlaybackBar_->setVisible(false);
 
     this->hemisphereWidget_ = new HemisphereWidget;
+    this->hemisphereWidget_->setResolution(this->config_.heatmapResolution);
     this->inferenceBarWidget_ = new InferenceBarWidget;
     this->scanHintLabel_ = MakeHint(I18N(
         "鼠标悬停查看 alt/az/功率; 双击可将位置填入波束指向. 推理结果可通过工具栏的“推理”开关显示."));
@@ -2944,12 +2945,8 @@ void beamedge::client::MainWindow::onDataTimer()
         }
         this->latestScan_ = scans.back();
         this->hasScan_ = true;
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        if (!this->scanPlaybackActive_ && now - this->lastHeatmapUpdateMs_ >= 200)
-        {
+        if (!this->scanPlaybackActive_)
             this->hemisphereWidget_->setScanFrame(this->latestScan_);
-            this->lastHeatmapUpdateMs_ = now;
-        }
     }
 
     QVector<InferenceFrame> inferences;
@@ -4356,6 +4353,8 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
             .arg(this->config_.port));
 
     this->waveformWidget_->setDefaultWindowSeconds(this->config_.defaultWindowSeconds);
+    if (this->hemisphereWidget_ != nullptr)
+        this->hemisphereWidget_->setResolution(this->config_.heatmapResolution);
     {
         const QSignalBlocker blocker(this->windowSecondsSpin_);
         this->windowSecondsSpin_->setValue(this->config_.defaultWindowSeconds);
@@ -4611,7 +4610,6 @@ void beamedge::client::MainWindow::exitScanPlayback()
         this->hemisphereWidget_->setScanFrame(this->latestScan_);
     else
         this->hemisphereWidget_->clear();
-    this->lastHeatmapUpdateMs_ = QDateTime::currentMSecsSinceEpoch();
     this->logMessage(LOG("已退出扫描回放"));
 }
 
@@ -5226,7 +5224,6 @@ void beamedge::client::MainWindow::clearData()
         this->hemisphereWidget_->clear();
     this->latestScan_ = ScanFrame();
     this->hasScan_ = false;
-    this->lastHeatmapUpdateMs_ = 0;
     this->lastBeamSequence_ = -1;
     this->lastScanSequence_ = -1;
     this->lastInferenceSequence_ = -1;

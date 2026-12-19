@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QPoint>
 #include <QPointF>
+#include <QRect>
 #include <QRectF>
 #include <QWidget>
 #include "core/beam_frame.h"
@@ -51,19 +52,52 @@ namespace beamedge
             void resizeEvent(QResizeEvent *event) override;
 
         private:
+            struct ImagePixel
+            {
+                quint32 offset = 0;
+                int i00 = 0;
+                int i01 = 0;
+                int i10 = 0;
+                int i11 = 0;
+                float fx = 0.0f;
+                float fy = 0.0f;
+            };
+
+            struct SurfacePixel
+            {
+                quint32 offset = 0;
+                int i00 = 0;
+                int i01 = 0;
+                int i10 = 0;
+                int i11 = 0;
+                float fx = 0.0f;
+                float fy = 0.0f;
+                float shade = 1.0f;
+                bool hasData = false;
+            };
+
             QRect circleRect() const;
             void rebuildImage();
-            QVector<double> buildColorGrid() const;
+            QVector<double> buildColorGrid();
+            void rebuildInterpolationPlan();
+            void buildImagePlan(int resolution, double altMinDeg);
+            void buildSurfacePlan(const QRect &view,
+                                  const QPointF &center,
+                                  double scale,
+                                  double yawDeg,
+                                  double pitchDeg,
+                                  int imageWidth,
+                                  int imageHeight);
             void paint3D(QPainter &painter);
             void drawColorBar(QPainter &painter);
             void drawTitle(QPainter &painter);
             QColor colorFor(double normalized) const;
             bool pointToWidget(const GridPoint &point, QPointF *target) const;
-            int nearestPoint(const QPointF &position, double *distance) const;
             QRectF colorBarRect() const;
+            double sampleColorGrid(double altDeg, double azDeg) const;
+            double hoverDisplayValue() const;
             QString hoverText() const;
             void drawOverlay(QPainter &painter) const;
-            double displayValue(int index) const;
             double scaleMinValue() const;
             double scaleMaxValue() const;
             QString formatValue(double value) const;
@@ -74,6 +108,30 @@ namespace beamedge
             QVector<GridPoint> grid_;
             QImage image_;
             QVector<double> colorGrid_;
+            QVector<int> interpIndices_;
+            QVector<float> interpWeights_;
+            int interpNeighborCount_ = 0;
+            bool interpolationDirty_ = true;
+            double peakAltDeg_ = 0.0;
+            double peakAzDeg_ = 0.0;
+            bool hasPeak_ = false;
+            QVector<ImagePixel> imagePixels_;
+            int imagePlanResolution_ = 0;
+            double imagePlanAltMinDeg_ = 0.0;
+            bool imagePlanValid_ = false;
+            QImage surfaceImage_;
+            QVector<SurfacePixel> surfacePixels_;
+            int surfacePlanWidth_ = 0;
+            int surfacePlanHeight_ = 0;
+            QRect surfacePlanView_;
+            QPointF surfacePlanCenter_;
+            double surfacePlanScale_ = 0.0;
+            double surfacePlanYawDeg_ = 0.0;
+            double surfacePlanPitchDeg_ = 0.0;
+            double surfacePlanZoom_ = 0.0;
+            QPointF surfacePlanPan_;
+            double surfacePlanAltMinDeg_ = 0.0;
+            bool surfacePlanValid_ = false;
             bool hasFrame_ = false;
             bool mismatch_ = false;
             int resolution_ = 256;
@@ -90,7 +148,9 @@ namespace beamedge
 
             QPoint cursorPos_;
             bool cursorInside_ = false;
-            int hoverIndex_ = -1;
+            bool hoverValid_ = false;
+            double hoverAltDeg_ = 0.0;
+            double hoverAzDeg_ = 0.0;
 
             bool threeD_ = false;
             double viewYawDeg_ = -20.0;

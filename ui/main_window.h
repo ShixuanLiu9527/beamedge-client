@@ -318,7 +318,6 @@ namespace beamedge
             qint64 statusWindowStartMs_ = 0;
             ScanFrame latestScan_;
             bool hasScan_ = false;
-            qint64 lastHeatmapUpdateMs_ = 0;
             InferenceFrame latestInference_;
             bool hasInference_ = false;
             qint64 lastInferenceSequence_ = -1;
