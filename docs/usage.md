@@ -166,7 +166,7 @@ The `Beamforming algorithm` drop-down provides:
 - `dcrcb`
 - `mvdr`
 - `cbf`
-- `no_bf` (`No BF`): skips the beamforming weight solve and sets the FIR bank to a delta on channel 0, so the output is the raw channel 0 samples.
+- `no_bf` (`No BF`): skips the beamforming weight solve and passes through the selected raw ADC channel (`A1`-`A8`, `B1`-`B8`) through the FIR bank. Hovering `No BF` in the drop-down shows a bypass channel selector on the right (default `A1`); after clicking `Apply algorithm`, the item shows the selected channel as `No BF (channel)`.
 
 Click `Apply algorithm` to send `change_beamformer`. Switching algorithms restarts the beamformer.
 

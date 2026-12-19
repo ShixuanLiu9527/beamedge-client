@@ -280,6 +280,39 @@ QListWidget#comboPopupList::item:selected {
     color: #e5eef6;
 }
 
+QFrame#comboSubmenuPanel {
+    background: transparent;
+    border: none;
+    border-left: 1px solid #34414e;
+}
+
+QPushButton[channelOption="true"] {
+    background: transparent;
+    color: #d6e0e9;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 2px 4px;
+    min-width: 24px;
+    min-height: 16px;
+}
+
+QPushButton[channelOption="true"]:hover {
+    background: #34414d;
+    border-color: #4f6275;
+    color: #e8f0f7;
+}
+
+QPushButton[channelOption="true"]:pressed {
+    background: #26323d;
+}
+
+QPushButton[channelOption="true"]:checked {
+    background: #577b9e;
+    border-color: #6b91b3;
+    color: #ffffff;
+    font-weight: 600;
+}
+
 QPushButton {
     background: #2a3540;
     color: #d3dde6;
@@ -836,6 +869,39 @@ QListWidget#comboPopupList::item {
 QListWidget#comboPopupList::item:selected {
     background: #e6edf5;
     color: #1e293b;
+}
+
+QFrame#comboSubmenuPanel {
+    background: transparent;
+    border: none;
+    border-left: 1px solid #e2e8f0;
+}
+
+QPushButton[channelOption="true"] {
+    background: transparent;
+    color: #334155;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 2px 4px;
+    min-width: 24px;
+    min-height: 16px;
+}
+
+QPushButton[channelOption="true"]:hover {
+    background: #f3f6fa;
+    border-color: #c9d5e3;
+    color: #2f5f95;
+}
+
+QPushButton[channelOption="true"]:pressed {
+    background: #e2e8f0;
+}
+
+QPushButton[channelOption="true"]:checked {
+    background: #3f6fa8;
+    border-color: #35608f;
+    color: #ffffff;
+    font-weight: 600;
 }
 
 QPushButton {
