@@ -96,9 +96,30 @@ beamedge::client::ServerReleaseClient::ServerReleaseClient(QObject *parent)
 
 beamedge::client::ServerReleaseClient::~ServerReleaseClient()
 {
-    this->cancelDownload();
+    if (this->downloadReply_ != nullptr)
+    {
+        QNetworkReply *reply = this->downloadReply_;
+        this->downloadReply_ = nullptr;
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
     if (this->fetchReply_ != nullptr)
-        this->fetchReply_->abort();
+    {
+        QNetworkReply *reply = this->fetchReply_;
+        this->fetchReply_ = nullptr;
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
+    if (this->downloadFile_ != nullptr)
+    {
+        this->downloadFile_->cancelWriting();
+        delete this->downloadFile_;
+        this->downloadFile_ = nullptr;
+        if (!this->downloadPath_.isEmpty())
+            QFile::remove(this->downloadPath_);
+    }
 }
 
 void beamedge::client::ServerReleaseClient::fetchReleases()

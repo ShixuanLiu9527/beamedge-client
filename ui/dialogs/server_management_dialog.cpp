@@ -444,10 +444,22 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
 beamedge::client::ServerManagementDialog::~ServerManagementDialog()
 {
-    if (this->updateClient_ != nullptr)
-        this->updateClient_->cancel();
+    if (this->pollTimer_ != nullptr)
+        this->pollTimer_->stop();
+    if (this->modelTimer_ != nullptr)
+        this->modelTimer_->stop();
+    if (this->client_ != nullptr)
+        this->client_->disconnect(this);
     if (this->releaseClient_ != nullptr)
+    {
+        this->releaseClient_->disconnect(this);
         this->releaseClient_->cancelDownload();
+    }
+    if (this->updateClient_ != nullptr)
+    {
+        this->updateClient_->disconnect(this);
+        this->updateClient_->cancel();
+    }
     if (this->modelFile_.isOpen())
         this->modelFile_.close();
 }

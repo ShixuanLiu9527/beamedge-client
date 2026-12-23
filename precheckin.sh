@@ -33,7 +33,7 @@ Trigger the Pre-checkin workflow for the current commit and wait for it.
   --push           Push the branch to origin before triggering
   --skip-test      Build without running ctest
   --package        Also create portable and installer artifacts
-  --docs-only      Skip the build; pass only when the diff against main is docs/ only
+  --docs-only      Skip the build; pass only when the diff against main is docs/ or VERSION only
   -h, --help       Show this help
 EOF
 }

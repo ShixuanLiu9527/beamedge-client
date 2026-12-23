@@ -27,7 +27,7 @@ Options:
   --build-dir DIR       CMake build directory (default: build)
   --portable-dir DIR    Portable staging directory (default: build-portable)
   --out-dir DIR         Installer output directory (default: dist)
-  --version VERSION     Installer version (default: from CMakeLists.txt)
+  --version VERSION     Installer version (default: from VERSION)
   --iscc FILE           Path to ISCC.exe (auto-detected by default)
   --skip-build          Reuse the current executable
   --skip-portable       Reuse build-portable/BeamEdge-Client
@@ -144,7 +144,11 @@ PORTABLE_DIR="$(cd "${PORTABLE_DIR}" && pwd)"
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 
 if [ -z "${VERSION}" ]; then
-    VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*beamedge_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
+    VERSION_FILE="${ROOT_DIR}/VERSION"
+    if [ ! -s "${VERSION_FILE}" ]; then
+        fail "Missing or empty VERSION file: ${VERSION_FILE}"
+    fi
+    VERSION="$(head -n 1 "${VERSION_FILE}" | tr -d '[:space:]')"
 fi
 if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "Cannot determine a valid version. Use --version."

@@ -9,6 +9,7 @@
 #include <QSettings>
 #include <QTimer>
 #include "app_version.h"
+#include "core/app_config.h"
 #include "core/file_logger.h"
 #include "ui/app_icon.h"
 #include "ui/i18n.h"
@@ -26,7 +27,27 @@ int main(int argc, char *argv[])
         std::fprintf(stderr, "BeamEdge Client: %s\n", log_error.toUtf8().constData());
     qInfo().noquote() << "BeamEdge Client" << BEAMEDGE_CLIENT_VERSION << "starting; log file:"
                       << beamedge::client::logFilePath();
-    beamedge::client::I18n::initialize();
+
+    bool config_created = false;
+    QString config_error;
+    beamedge::client::AppConfig startup_config =
+        beamedge::client::loadAppConfig(&config_created, &config_error);
+    if (!startup_config.hasUiSettings)
+    {
+        const QSettings settings;
+        startup_config.language =
+            settings.value(QStringLiteral("ui/language"), startup_config.language).toString();
+        startup_config.theme =
+            settings.value(QStringLiteral("ui/theme"), startup_config.theme).toString();
+        startup_config.language = startup_config.language.trimmed().toLower() == QStringLiteral("en")
+                                      ? QStringLiteral("en")
+                                      : QStringLiteral("zh");
+        startup_config.theme = startup_config.theme.trimmed().toLower() == QStringLiteral("light")
+                                   ? QStringLiteral("light")
+                                   : QStringLiteral("dark");
+        startup_config.hasUiSettings = true;
+    }
+    beamedge::client::I18n::initialize(startup_config.language);
     QApplication::setStyle(QStringLiteral("Fusion"));
     QFont app_font;
     app_font.setFamilies({QStringLiteral("Microsoft YaHei UI"),
@@ -67,59 +88,67 @@ int main(int argc, char *argv[])
     parser.addOption(language_option);
     parser.addOption(theme_option);
     parser.process(app);
-    beamedge::client::I18n::initialize(
-        parser.isSet(language_option) ? parser.value(language_option) : QString());
+    QString language =
+        parser.isSet(language_option)
+            ? parser.value(language_option).trimmed().toLower()
+            : startup_config.language;
+    if (language != QStringLiteral("zh") && language != QStringLiteral("en"))
+        language = startup_config.language;
+    beamedge::client::I18n::initialize(language);
     QString theme = parser.isSet(theme_option)
                         ? parser.value(theme_option).trimmed().toLower()
-                        : QSettings().value(QStringLiteral("ui/theme"), QStringLiteral("dark")).toString();
+                        : startup_config.theme;
     if (theme != QStringLiteral("light"))
         theme = QStringLiteral("dark");
     app.setStyleSheet(beamedge::client::appStyleSheet(theme == QStringLiteral("dark")));
 
-    beamedge::client::MainWindow window;
-    window.show();
-    if (parser.isSet(connect_option))
+    int exit_code = 0;
     {
-        const QString host = parser.value(host_option);
-        bool port_ok = false;
-        const int port = parser.value(port_option).toInt(&port_ok);
-        const bool valid_port = port_ok && port >= 1 && port <= 65535;
-        QTimer::singleShot(0, &window, [&window, host, port, valid_port]()
-                           {
-                               window.connectToServer(host.isEmpty() ? QStringLiteral("127.0.0.1") : host,
-                                                      valid_port ? static_cast<quint16>(port) : 18080);
-                           });
+        beamedge::client::MainWindow window(startup_config, config_created, config_error);
+        window.show();
+        if (parser.isSet(connect_option))
+        {
+            const QString host = parser.value(host_option);
+            bool port_ok = false;
+            const int port = parser.value(port_option).toInt(&port_ok);
+            const bool valid_port = port_ok && port >= 1 && port <= 65535;
+            QTimer::singleShot(0, &window, [&window, host, port, valid_port]()
+                               {
+                                   window.connectToServer(host.isEmpty() ? QStringLiteral("127.0.0.1") : host,
+                                                          valid_port ? static_cast<quint16>(port) : 18080);
+                               });
+        }
+        if (parser.isSet(playback_option))
+        {
+            const QString path = parser.value(playback_option);
+            QTimer::singleShot(0, &window, [&window, path]()
+                               { window.openPlayback(path); });
+        }
+        if (parser.isSet(scan_playback_option))
+        {
+            const QString path = parser.value(scan_playback_option);
+            QTimer::singleShot(0, &window, [&window, path]()
+                               { window.openScanPlayback(path); });
+        }
+        if (parser.isSet(tab_option))
+        {
+            bool tab_ok = false;
+            const int tab = parser.value(tab_option).toInt(&tab_ok);
+            window.setTabIndex(tab_ok ? tab : 0);
+        }
+        if (parser.isSet(screenshot_option))
+        {
+            bool delay_ok = false;
+            const int delay = parser.value(screenshot_delay_option).toInt(&delay_ok);
+            const QString path = parser.value(screenshot_option);
+            QTimer::singleShot(delay_ok ? std::max(100, delay) : 1500, &window, [&window, &app, path]()
+                               {
+                                   window.grab().save(path);
+                                   app.quit();
+                               });
+        }
+        exit_code = app.exec();
     }
-    if (parser.isSet(playback_option))
-    {
-        const QString path = parser.value(playback_option);
-        QTimer::singleShot(0, &window, [&window, path]()
-                           { window.openPlayback(path); });
-    }
-    if (parser.isSet(scan_playback_option))
-    {
-        const QString path = parser.value(scan_playback_option);
-        QTimer::singleShot(0, &window, [&window, path]()
-                           { window.openScanPlayback(path); });
-    }
-    if (parser.isSet(tab_option))
-    {
-        bool tab_ok = false;
-        const int tab = parser.value(tab_option).toInt(&tab_ok);
-        window.setTabIndex(tab_ok ? tab : 0);
-    }
-    if (parser.isSet(screenshot_option))
-    {
-        bool delay_ok = false;
-        const int delay = parser.value(screenshot_delay_option).toInt(&delay_ok);
-        const QString path = parser.value(screenshot_option);
-        QTimer::singleShot(delay_ok ? std::max(100, delay) : 1500, &window, [&window, &app, path]()
-                           {
-                               window.grab().save(path);
-                               app.quit();
-                           });
-    }
-    const int exit_code = app.exec();
     beamedge::client::shutdownFileLogging();
     return exit_code;
 }

@@ -48,7 +48,7 @@ Qt 或 MinGW 安装在其他位置时, 设置 `QT_ROOT` 和 `MINGW_BIN`.
 `build.sh` 会:
 
 1. 在 `build/` 下运行 CMake 配置.
-2. 从 `CMakeLists.txt` 读取版本号.
+2. CMake 从 `VERSION` 读取工程版本号.
 3. 生成 `app_version.h`.
 4. 生成 Windows 资源文件, 写入 exe 图标和版本信息.
 5. 编译 `beamedge_client_core`, 静态 FFTW3 和 `beamedge_client`.
@@ -130,7 +130,7 @@ bash scripts/build_installer.sh
 
 脚本会:
 
-1. 从 `CMakeLists.txt` 读取版本号, 也可用 `--version` 覆盖.
+1. 从 `VERSION` 读取版本号, 也可用 `--version` 覆盖.
 2. 在 `PATH`, `Program Files` 或 `%LOCALAPPDATA%\Programs` 中查找 `ISCC.exe`.
 3. 调用 `package_windows.sh` 生成绿色版; 使用 `--skip-portable` 时跳过.
 4. 把版本号, 绿色版目录和输出目录传给 `installer/windows/beamedge_client.iss`.
@@ -177,20 +177,21 @@ dist/BeamEdge-Client-<版本>-x64-setup.exe
 
 ## 版本号
 
-版本号只在 `CMakeLists.txt` 中定义:
+版本号只在仓库根目录的 `VERSION` 文件中定义, 内容为单行 `主版本.次版本.修订号`:
 
-```cmake
-project(beamedge_client VERSION <version> LANGUAGES CXX)
+```text
+<version>
 ```
 
-它会同时用于:
+CMake 通过 `VERSION` 获取工程版本号, 发布, 校验, 打包和安装包脚本也读取同一个文件. 它会同时用于:
 
 - `app_version.h` 和 `beamedge_client.exe --version`;
 - Windows exe 版本资源;
 - 绿色版 README;
-- 安装包文件名和“应用和功能”中的版本.
+- 安装包文件名和“应用和功能”中的版本;
+- 发布标签校验.
 
-发布新版本时修改这个值并更新 `docs/releases/` 后重新构建即可.
+发布新版本时修改 `VERSION` 并更新 `docs/releases/` 后重新构建即可.
 
 ## 干净重建
 
@@ -230,7 +231,7 @@ precheckin --package
 precheckin --docs-only
 ```
 
-`--docs-only` 会检查相对 main 是否只修改了 `docs/`, 并跳过构建; `--skip-test` 仍然构建, 但跳过 `ctest`; `--package` 额外执行 `scripts/package_release.sh` 并上传绿色版和安装包产物.
+`--docs-only` 会检查相对 main 是否只修改了 `docs/` 或根目录 `VERSION`, 并跳过构建; `--skip-test` 仍然构建, 但跳过 `ctest`; `--package` 额外执行 `scripts/package_release.sh` 并上传绿色版和安装包产物.
 
 | 参数 | 构建 | ctest | 打包/artifact |
 | :--- | :---: | :---: | :---: |
@@ -268,7 +269,7 @@ on:
 
 发布前必须满足:
 
-- 标签必须是 `v<版本号>`, 且与 `CMakeLists.txt` 中的版本一致.
+- 标签必须是 `v<版本号>`, 且与 `VERSION` 中的版本一致.
 - 发布说明文件必须存在: `docs/releases/<标签>.md`.
 
 例如版本 `1.0.0` 需要标签 `v1.0.0` 和文件 `docs/releases/v1.0.0.md`.
@@ -302,7 +303,7 @@ GitHub 启动 windows-latest 虚拟机
         ↓
 检出标签对应的提交
         ↓
-校验标签 == v<CMake 项目版本>
+校验标签 == v<VERSION>
         ↓
 校验 docs/releases/v1.0.0.md 存在
         ↓
@@ -352,7 +353,7 @@ Release 附件:
 
 ## 发布检查清单
 
-1. 修改 `project(... VERSION ...)` 并更新发布说明.
+1. 修改 `VERSION` 并更新发布说明.
 2. 运行 `./precheckin.sh`; 它会触发预检查构建和测试, 加 `--package` 可同时打包.
 3. 合入 main 后运行 `./release.sh v<版本>`.
 4. 在干净的 Windows 10/11 x64 虚拟机上以普通用户安装.

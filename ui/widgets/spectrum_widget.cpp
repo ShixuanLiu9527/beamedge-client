@@ -189,6 +189,7 @@ void beamedge::client::SpectrumWidget::setStatusMessage(const QString &message)
         this->cursorDragging_ = false;
         this->stftMeasureDrag_ = 0;
         this->stftMeasureHover_ = 0;
+        ++this->pendingGeneration_;
         ++this->resultGeneration_;
     }
     this->update();
@@ -207,6 +208,7 @@ void beamedge::client::SpectrumWidget::clear()
         this->cursorDragging_ = false;
         this->stftMeasureDrag_ = 0;
         this->stftMeasureHover_ = 0;
+        ++this->pendingGeneration_;
         ++this->resultGeneration_;
     }
     this->update();
@@ -377,6 +379,12 @@ QImage beamedge::client::SpectrumWidget::renderImage(const QSize &logicalSize, q
     return image;
 }
 
+bool beamedge::client::SpectrumWidget::computeCancelled(quint64 generation) const
+{
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    return this->stop_ || this->pendingGeneration_ != generation;
+}
+
 void beamedge::client::SpectrumWidget::workerLoop()
 {
     while (true)
@@ -384,6 +392,7 @@ void beamedge::client::SpectrumWidget::workerLoop()
         QVector<float> samples;
         double sample_rate = 0.0;
         Settings settings;
+        quint64 generation = 0;
         {
             std::unique_lock<std::mutex> lock(this->mutex_);
             this->condition_.wait(lock, [this]() { return this->stop_ || this->pending_; });
@@ -392,14 +401,15 @@ void beamedge::client::SpectrumWidget::workerLoop()
             samples = this->pendingSamples_;
             sample_rate = this->pendingRate_;
             settings = this->settings_;
+            generation = this->pendingGeneration_;
             this->pending_ = false;
         }
         if (samples.isEmpty() || sample_rate <= 0.0)
             continue;
-        Result result = compute(samples, sample_rate, settings);
+        Result result = compute(samples, sample_rate, settings, generation);
         {
             std::lock_guard<std::mutex> lock(this->mutex_);
-            if (!this->stop_)
+            if (!this->stop_ && this->pendingGeneration_ == generation)
             {
                 this->result_ = std::make_shared<Result>(std::move(result));
                 this->hasData_ = this->result_->stft
@@ -432,24 +442,25 @@ void beamedge::client::SpectrumWidget::destroyPlan()
 }
 
 beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::compute(
-    const QVector<float> &samples, double sampleRateHz, const Settings &settings)
+    const QVector<float> &samples, double sampleRateHz, const Settings &settings,
+    quint64 generation)
 {
     Result result;
     result.sampleRateHz = sampleRateHz;
     result.sourceSamples = static_cast<int>(samples.size());
-    if (samples.isEmpty() || sampleRateHz <= 0.0)
+    if (samples.isEmpty() || sampleRateHz <= 0.0 || this->computeCancelled(generation))
         return result;
 
     double effectiveRate = sampleRateHz;
     std::vector<double> data = ResampleSamples(samples, sampleRateHz,
                                                settings.resampleRateHz, &effectiveRate);
-    if (data.size() < 2)
+    if (data.size() < 2 || this->computeCancelled(generation))
         return result;
 
     result.sampleRateHz = effectiveRate;
     result.sourceSamples = static_cast<int>(data.size());
     if (settings.displayMode == SpectrumDisplayMode::Stft)
-        return this->computeStft(data, effectiveRate, settings);
+        return this->computeStft(data, effectiveRate, settings, generation);
     if (static_cast<int>(data.size()) > kMaxInputSamples)
     {
         data.erase(data.begin(),
@@ -550,7 +561,8 @@ beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::compu
 }
 
 beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::computeStft(
-    const std::vector<double> &samples, double sampleRateHz, const Settings &settings)
+    const std::vector<double> &samples, double sampleRateHz, const Settings &settings,
+    quint64 generation)
 {
     Result result;
     result.stft = true;
@@ -630,8 +642,14 @@ beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::compu
         return result;
     }
 
+    bool cancelled = false;
     for (int frame = 0; frame < frames; ++frame)
     {
+        if ((frame & 3) == 0 && this->computeCancelled(generation))
+        {
+            cancelled = true;
+            break;
+        }
         const size_t start = static_cast<size_t>(frame) * static_cast<size_t>(hop);
         double mean = 0.0;
         if (settings.removeDc)
@@ -667,6 +685,13 @@ beamedge::client::SpectrumWidget::Result beamedge::client::SpectrumWidget::compu
     fftw_destroy_plan(plan);
     fftw_free(input);
     fftw_free(output);
+    if (cancelled)
+    {
+        result.stftFrames = 0;
+        result.stftBins = 0;
+        result.stftTimes.clear();
+        result.stftMagnitudes.clear();
+    }
     return result;
 }
 

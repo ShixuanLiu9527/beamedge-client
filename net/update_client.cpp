@@ -65,8 +65,15 @@ beamedge::client::UpdateClient::UpdateClient(QObject *parent)
 
 beamedge::client::UpdateClient::~UpdateClient()
 {
+    if (this->timer_ != nullptr)
+        this->timer_->stop();
     if (this->socket_ != nullptr)
+    {
+        this->socket_->disconnect(this);
         this->socket_->abort();
+    }
+    if (this->file_.isOpen())
+        this->file_.close();
 }
 
 bool beamedge::client::UpdateClient::isActive() const

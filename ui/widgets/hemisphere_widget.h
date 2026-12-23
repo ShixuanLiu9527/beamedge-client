@@ -78,6 +78,7 @@ namespace beamedge
             };
 
             QRect circleRect() const;
+            void ensureBackgroundLayer(bool withCircle);
             void ensureStaticLayers();
             void rebuildImage();
             QVector<double> buildColorGrid();
@@ -90,6 +91,11 @@ namespace beamedge
                                   double pitchDeg,
                                   int imageWidth,
                                   int imageHeight);
+            void rebuild3DStaticLayers(const QRect &view,
+                                       const QPointF &center,
+                                       double scale,
+                                       double yawDeg,
+                                       double pitchDeg);
             void paint3D(QPainter &painter);
             void drawColorBar(QPainter &painter);
             void drawInfoBox(QPainter &painter);
@@ -109,6 +115,11 @@ namespace beamedge
             ScanFrame frame_;
             QVector<GridPoint> grid_;
             QImage image_;
+            QPixmap backgroundLayer_;
+            int backgroundWidth_ = 0;
+            int backgroundHeight_ = 0;
+            double backgroundDpr_ = 0.0;
+            bool backgroundWithCircle_ = false;
             QPixmap overlayLayer_;
             int layerWidth_ = 0;
             int layerHeight_ = 0;
@@ -127,6 +138,7 @@ namespace beamedge
             double imagePlanAltMinDeg_ = 0.0;
             bool imagePlanValid_ = false;
             QImage surfaceImage_;
+            QPixmap sceneDecorLayer_;
             QVector<SurfacePixel> surfacePixels_;
             int surfacePlanWidth_ = 0;
             int surfacePlanHeight_ = 0;

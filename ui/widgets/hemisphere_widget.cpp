@@ -244,6 +244,7 @@ void beamedge::client::HemisphereWidget::clear()
     this->imagePixels_.clear();
     this->imagePlanValid_ = false;
     this->surfaceImage_ = QImage();
+    this->sceneDecorLayer_ = QPixmap();
     this->surfacePixels_.clear();
     this->surfacePlanValid_ = false;
     this->hasFrame_ = false;
@@ -749,6 +750,39 @@ void beamedge::client::HemisphereWidget::buildImagePlan(int resolution, double a
     }
 }
 
+void beamedge::client::HemisphereWidget::ensureBackgroundLayer(bool withCircle)
+{
+    const double dpr = std::max(1.0, this->devicePixelRatioF());
+    if (!this->backgroundLayer_.isNull() &&
+        this->backgroundWidth_ == this->width() &&
+        this->backgroundHeight_ == this->height() &&
+        std::abs(this->backgroundDpr_ - dpr) < 1e-9 &&
+        this->backgroundWithCircle_ == withCircle)
+        return;
+    this->backgroundWidth_ = this->width();
+    this->backgroundHeight_ = this->height();
+    this->backgroundDpr_ = dpr;
+    this->backgroundWithCircle_ = withCircle;
+    const QSize pixel_size(std::max(1, static_cast<int>(std::lround(this->width() * dpr))),
+                           std::max(1, static_cast<int>(std::lround(this->height() * dpr))));
+    this->backgroundLayer_ = QPixmap(pixel_size);
+    this->backgroundLayer_.fill(Qt::transparent);
+    QPainter painter(&this->backgroundLayer_);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.scale(dpr, dpr);
+    QPainterPath background_path;
+    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
+    painter.fillPath(background_path, kBackground);
+    if (withCircle)
+    {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(kCircle);
+        painter.drawEllipse(this->circleRect());
+    }
+    painter.end();
+    this->backgroundLayer_.setDevicePixelRatio(dpr);
+}
+
 void beamedge::client::HemisphereWidget::ensureStaticLayers()
 {
     const double dpr = std::max(1.0, this->devicePixelRatioF());
@@ -869,8 +903,9 @@ void beamedge::client::HemisphereWidget::rebuildImage()
     }
 
     const double dpr = std::max(1.0, this->devicePixelRatioF());
+    const double image_dpr = std::min(dpr, 1.5);
     const int resolution = std::max(64, std::min(1024, static_cast<int>(
-        std::lround(static_cast<double>(this->resolution_) * dpr))));
+        std::lround(static_cast<double>(this->resolution_) * image_dpr))));
     bool plan_changed = false;
     if (!this->imagePlanValid_ || this->imagePlanResolution_ != resolution ||
         std::abs(this->imagePlanAltMinDeg_ - this->frame_.altMinDeg) > 1e-9)
@@ -889,7 +924,7 @@ void beamedge::client::HemisphereWidget::rebuildImage()
         this->image_.fill(Qt::transparent);
     }
     QRgb *pixels = reinterpret_cast<QRgb *>(this->image_.bits());
-    const auto &lut = ViridisLut();
+    const QRgb *lut = ViridisLut().data();
     const double *color_grid = this->colorGrid_.constData();
     for (const ImagePixel &pixel : this->imagePixels_)
     {
@@ -900,7 +935,7 @@ void beamedge::client::HemisphereWidget::rebuildImage()
         const double color_t = std::max(0.0, std::min(1.0, top * (1.0 - fy) + bottom * fy));
         const int index = std::min(kViridisLutSize - 1,
                                    std::max(0, static_cast<int>(color_t * (kViridisLutSize - 1) + 0.5)));
-        pixels[pixel.offset] = lut[static_cast<size_t>(index)];
+        pixels[pixel.offset] = lut[index];
     }
     this->imageDirty_ = false;
 }
@@ -939,6 +974,46 @@ void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
     const double sp = std::sin(pitch);
     const double step_x = static_cast<double>(view.width()) / static_cast<double>(imageWidth);
     const double step_y = static_cast<double>(view.height()) / static_cast<double>(imageHeight);
+
+    {
+        const auto project_ground = [&](double az_deg, double radius)
+        {
+            const double az = az_deg * PI / 180.0;
+            const double x = radius * std::sin(az);
+            const double y = radius * std::cos(az);
+            const double x1 = x * cy - y * sy;
+            const double y1 = x * sy + y * cy;
+            return QPointF(center.x() + x1 * scale,
+                           center.y() - y1 * sp * scale);
+        };
+        QPainter plate_painter(&this->surfaceImage_);
+        plate_painter.setRenderHint(QPainter::Antialiasing, true);
+        plate_painter.scale(static_cast<double>(imageWidth) / static_cast<double>(view.width()),
+                            static_cast<double>(imageHeight) / static_cast<double>(view.height()));
+        plate_painter.translate(-view.left(), -view.top());
+        constexpr double rim_radius = 1.0;
+        constexpr double plate_radius = 1.12;
+        plate_painter.setPen(Qt::NoPen);
+        plate_painter.setBrush(QColor(22, 31, 41, 210));
+        for (int az = 0; az < 360; az += 4)
+        {
+            QPolygonF quad;
+            quad << project_ground(az, rim_radius)
+                 << project_ground(az + 4, rim_radius)
+                 << project_ground(az + 4, plate_radius)
+                 << project_ground(az, plate_radius);
+            plate_painter.drawPolygon(quad);
+        }
+        plate_painter.setBrush(Qt::NoBrush);
+        plate_painter.setPen(QPen(QColor(92, 122, 148, 130), 1));
+        for (int az = 0; az < 360; az += 30)
+            plate_painter.drawLine(project_ground(az, rim_radius),
+                                   project_ground(az, plate_radius));
+        QPolygonF plate;
+        for (int az = 0; az <= 360; az += 4)
+            plate << project_ground(az, plate_radius);
+        plate_painter.drawPolyline(plate);
+    }
 
     for (int iy = 0; iy < imageHeight; ++iy)
     {
@@ -991,6 +1066,218 @@ void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
             this->surfacePixels_.push_back(pixel);
         }
     }
+    this->rebuild3DStaticLayers(view, center, scale, yawDeg, pitchDeg);
+}
+
+void beamedge::client::HemisphereWidget::rebuild3DStaticLayers(const QRect &view,
+                                                               const QPointF &center,
+                                                               double scale,
+                                                               double yawDeg,
+                                                               double pitchDeg)
+{
+    const double dpr = std::max(1.0, this->devicePixelRatioF());
+    const QSize pixel_size(std::max(1, static_cast<int>(std::lround(view.width() * dpr))),
+                           std::max(1, static_cast<int>(std::lround(view.height() * dpr))));
+    this->sceneDecorLayer_ = QPixmap(pixel_size);
+    this->sceneDecorLayer_.fill(Qt::transparent);
+    if (scale <= 0.0 || view.width() <= 0 || view.height() <= 0)
+    {
+        this->sceneDecorLayer_.setDevicePixelRatio(dpr);
+        return;
+    }
+
+    const double yaw = yawDeg * PI / 180.0;
+    const double pitch = pitchDeg * PI / 180.0;
+    const double cy = std::cos(yaw);
+    const double sy = std::sin(yaw);
+    const double cp = std::cos(pitch);
+    const double sp = std::sin(pitch);
+    constexpr double alt_begin = 0.0;
+
+    const auto project = [&](double alt_deg, double az_deg, double *depth,
+                             double radius = 1.0)
+    {
+        const double alt = alt_deg * PI / 180.0;
+        const double az = az_deg * PI / 180.0;
+        const double x = radius * std::cos(alt) * std::sin(az);
+        const double y = radius * std::cos(alt) * std::cos(az);
+        const double z = std::sin(alt);
+        const double x1 = x * cy - y * sy;
+        const double y1 = x * sy + y * cy;
+        if (depth != nullptr)
+            *depth = -y1 * cp + z * sp;
+        return QPointF(center.x() + x1 * scale,
+                       center.y() - (y1 * sp + z * cp) * scale);
+    };
+
+    const auto projectXYZ = [&](double x, double y, double z, double *depth)
+    {
+        const double x1 = x * cy - y * sy;
+        const double y1 = x * sy + y * cy;
+        if (depth != nullptr)
+            *depth = -y1 * cp + z * sp;
+        return QPointF(center.x() + x1 * scale,
+                       center.y() - (y1 * sp + z * cp) * scale);
+    };
+
+    QPainter painter(&this->sceneDecorLayer_);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.scale(dpr, dpr);
+    painter.translate(-view.left(), -view.top());
+    painter.setClipRect(view);
+
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(QColor(160, 185, 205, 90), 1));
+    const auto drawRing = [&](double alt_deg)
+    {
+        if (alt_deg < alt_begin - 0.5)
+            return;
+        double previous_depth = 0.0;
+        QPointF previous = project(alt_deg, 0.0, &previous_depth);
+        for (int az = 4; az <= 360; az += 4)
+        {
+            double depth = 0.0;
+            const QPointF point = project(alt_deg, az, &depth);
+            if (previous_depth > 0.0 && depth > 0.0)
+                painter.drawLine(previous, point);
+            previous = point;
+            previous_depth = depth;
+        }
+    };
+    drawRing(alt_begin);
+    if (alt_begin < 30.0)
+        drawRing(30.0);
+    if (alt_begin < 60.0)
+        drawRing(60.0);
+    for (int az : {0, 90, 180, 270})
+    {
+        double previous_depth = 0.0;
+        QPointF previous = project(alt_begin, az, &previous_depth);
+        for (double alt = alt_begin + 3.0; alt <= 90.0; alt += 3.0)
+        {
+            double depth = 0.0;
+            const QPointF point = project(alt, az, &depth);
+            if (previous_depth > 0.0 && depth > 0.0)
+                painter.drawLine(previous, point);
+            previous = point;
+            previous_depth = depth;
+        }
+    }
+    const double data_min = std::max(0.0, std::min(90.0, this->frame_.altMinDeg));
+    if (data_min > 0.5)
+    {
+        QPolygonF boundary;
+        for (int az = 0; az <= 360; az += 4)
+            boundary << project(data_min, az, nullptr);
+        painter.setPen(QPen(QColor(210, 190, 120, 150), 1.0, Qt::DashLine));
+        painter.drawPolyline(boundary);
+    }
+    QPolygonF rim;
+    for (int az = 0; az <= 360; az += 4)
+        rim << project(alt_begin, az, nullptr);
+    painter.setPen(QPen(QColor(150, 178, 200, 210), 1.4));
+    painter.drawPolyline(rim);
+
+    /* Device reference: a flat square box centred on the origin, base on XOY. */
+    {
+        const double half = 0.15;
+        const double height = 0.03;
+        struct Point3
+        {
+            double x;
+            double y;
+            double z;
+        };
+        struct BoxFace
+        {
+            QPolygonF polygon;
+            QColor color;
+            double depth = 0.0;
+        };
+        QVector<BoxFace> faces;
+        const auto addFace = [&](std::initializer_list<Point3> points, const QColor &color)
+        {
+            BoxFace face;
+            face.color = color;
+            double depth_sum = 0.0;
+            for (const Point3 &point : points)
+            {
+                double depth = 0.0;
+                face.polygon << projectXYZ(point.x, point.y, point.z, &depth);
+                depth_sum += depth;
+            }
+            face.depth = depth_sum / std::max<size_t>(1, points.size());
+            faces.push_back(face);
+        };
+        addFace({{-half, -half, 0.0}, {half, -half, 0.0}, {half, half, 0.0}, {-half, half, 0.0}},
+                QColor(20, 44, 58));
+        addFace({{-half, -half, 0.0}, {half, -half, 0.0}, {half, -half, height}, {-half, -half, height}},
+                QColor(34, 68, 86));
+        addFace({{half, half, 0.0}, {-half, half, 0.0}, {-half, half, height}, {half, half, height}},
+                QColor(30, 58, 74));
+        addFace({{half, -half, 0.0}, {half, half, 0.0}, {half, half, height}, {half, -half, height}},
+                QColor(27, 54, 68));
+        addFace({{-half, half, 0.0}, {-half, -half, 0.0}, {-half, -half, height}, {-half, half, height}},
+                QColor(40, 80, 98));
+        addFace({{-half, -half, height}, {half, -half, height}, {half, half, height}, {-half, half, height}},
+                QColor(52, 100, 122));
+        std::sort(faces.begin(), faces.end(), [](const BoxFace &a, const BoxFace &b)
+                  { return a.depth < b.depth; });
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        for (const BoxFace &face : faces)
+        {
+            painter.setPen(QPen(QColor(130, 160, 180, 170), 1.0));
+            painter.setBrush(face.color);
+            painter.drawPath(RoundedPolygon(face.polygon, 4.0));
+        }
+
+        const auto drawAxis = [&](double x, double y, double z, const QColor &color,
+                                  const QString &label)
+        {
+            const QPointF origin = projectXYZ(0.0, 0.0, 0.0, nullptr);
+            const QPointF tip = projectXYZ(x, y, z, nullptr);
+            painter.setPen(QPen(color, 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawLine(origin, tip);
+            QPointF direction = tip - origin;
+            const double length = std::hypot(direction.x(), direction.y());
+            if (length > 1.0)
+            {
+                direction /= length;
+                const QPointF normal(-direction.y(), direction.x());
+                QPolygonF arrow;
+                arrow << tip << (tip - direction * 9.0 + normal * 4.0)
+                      << (tip - direction * 9.0 - normal * 4.0);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(color);
+                painter.drawPolygon(arrow);
+            }
+            painter.setPen(color);
+            painter.setBrush(Qt::NoBrush);
+            painter.drawText(QRectF(tip.x() + 5, tip.y() - 10, 20, 18),
+                             Qt::AlignLeft | Qt::AlignVCenter, label);
+        };
+        drawAxis(0.5, 0.0, 0.0, QColor(255, 120, 110), QStringLiteral("X"));
+        drawAxis(0.0, 0.5, 0.0, QColor(120, 220, 150), QStringLiteral("Y"));
+        drawAxis(0.0, 0.0, 0.5, QColor(110, 165, 255), QStringLiteral("Z"));
+        const QPointF origin = projectXYZ(0.0, 0.0, 0.0, nullptr);
+        painter.setPen(QPen(QColor(255, 200, 120), 2));
+        painter.setBrush(QColor(255, 200, 120));
+        painter.drawEllipse(origin, 3.0, 3.0);
+    }
+
+    painter.setPen(kAxis);
+    const double label_alt = alt_begin;
+    const QPointF north = project(label_alt, 0.0, nullptr);
+    const QPointF east = project(label_alt, 90.0, nullptr);
+    const QPointF south = project(label_alt, 180.0, nullptr);
+    const QPointF west = project(label_alt, 270.0, nullptr);
+    painter.drawText(QRectF(north.x() - 20, north.y() - 22, 40, 18), Qt::AlignCenter, QStringLiteral("N"));
+    painter.drawText(QRectF(east.x() + 6, east.y() - 9, 20, 18), Qt::AlignCenter, QStringLiteral("E"));
+    painter.drawText(QRectF(south.x() - 20, south.y() + 4, 40, 18), Qt::AlignCenter, QStringLiteral("S"));
+    painter.drawText(QRectF(west.x() - 26, west.y() - 9, 20, 18), Qt::AlignCenter, QStringLiteral("W"));
+    painter.end();
+    this->sceneDecorLayer_.setDevicePixelRatio(dpr);
 }
 
 double beamedge::client::HemisphereWidget::sampleColorGrid(double altDeg, double azDeg) const
@@ -1189,8 +1476,6 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
     const double sy = std::sin(yaw);
     const double cp = std::cos(pitch);
     const double sp = std::sin(pitch);
-    const double alt_begin = 0.0;
-    const double rim_radius = 1.0;
     const double plate_radius = 1.12;
     const double top_extent = std::max(cp, plate_radius * sp);
     const double bottom_extent = plate_radius * sp;
@@ -1218,43 +1503,9 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
                        center.y() - (y1 * sp + z * cp) * scale);
     };
 
-    const auto projectXYZ = [&](double x, double y, double z, double *depth)
-    {
-        const double x1 = x * cy - y * sy;
-        const double y1 = x * sy + y * cy;
-        if (depth != nullptr)
-            *depth = -y1 * cp + z * sp;
-        return QPointF(center.x() + x1 * scale,
-                       center.y() - (y1 * sp + z * cp) * scale);
-    };
-
-    painter.save();
-    painter.setClipRect(view);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(22, 31, 41, 210));
-    for (int az = 0; az < 360; az += 4)
-    {
-        QPolygonF quad;
-        quad << project(alt_begin, az, nullptr, rim_radius)
-             << project(alt_begin, az + 4, nullptr, rim_radius)
-             << project(alt_begin, az + 4, nullptr, plate_radius)
-             << project(alt_begin, az, nullptr, plate_radius);
-        painter.drawPolygon(quad);
-    }
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(QColor(92, 122, 148, 130), 1));
-    for (int az = 0; az < 360; az += 30)
-        painter.drawLine(project(alt_begin, az, nullptr, rim_radius),
-                         project(alt_begin, az, nullptr, plate_radius));
-    QPolygonF plate;
-    for (int az = 0; az <= 360; az += 4)
-        plate << project(alt_begin, az, nullptr, plate_radius);
-    painter.drawPolyline(plate);
-    painter.restore();
-
     const double dpr = std::max(1.0, this->devicePixelRatioF());
     const int max_side = std::max(1, std::max(view.width(), view.height()));
-    double render_scale = std::min(dpr, 800.0 / static_cast<double>(max_side));
+    double render_scale = std::min(dpr, 480.0 / static_cast<double>(max_side));
     if (render_scale < 0.25)
         render_scale = 0.25;
     const int surface_width = std::max(1, static_cast<int>(
@@ -1284,11 +1535,12 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
         this->surfaceImage_.fill(Qt::transparent);
     }
     QRgb *surface_pixels = reinterpret_cast<QRgb *>(this->surfaceImage_.bits());
-    const auto &lut = ViridisLut();
+    const QRgb *lut = ViridisLut().data();
     const double *color_grid = this->colorGrid_.constData();
+    const QRgb empty_color = qRgba(45, 58, 72, 255);
     for (const SurfacePixel &pixel : this->surfacePixels_)
     {
-        QRgb base = qRgba(45, 58, 72, 255);
+        QRgb base = empty_color;
         if (pixel.hasData)
         {
             const double fx = static_cast<double>(pixel.fx);
@@ -1298,7 +1550,7 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
             const double color_t = std::max(0.0, std::min(1.0, top * (1.0 - fy) + bottom * fy));
             const int index = std::min(kViridisLutSize - 1,
                                        std::max(0, static_cast<int>(color_t * (kViridisLutSize - 1) + 0.5)));
-            base = lut[static_cast<size_t>(index)];
+            base = lut[index];
         }
         const double shade = static_cast<double>(pixel.shade);
         const int red = std::min(255, static_cast<int>(qRed(base) * shade));
@@ -1312,157 +1564,8 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
     painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
     painter.drawImage(view, this->surfaceImage_);
     painter.setRenderHint(QPainter::Antialiasing, true);
-
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(QColor(160, 185, 205, 90), 1));
-    const auto drawRing = [&](double alt_deg)
-    {
-        if (alt_deg < alt_begin - 0.5)
-            return;
-        double previous_depth = 0.0;
-        QPointF previous = project(alt_deg, 0.0, &previous_depth);
-        for (int az = 4; az <= 360; az += 4)
-        {
-            double depth = 0.0;
-            const QPointF point = project(alt_deg, az, &depth);
-            if (previous_depth > 0.0 && depth > 0.0)
-                painter.drawLine(previous, point);
-            previous = point;
-            previous_depth = depth;
-        }
-    };
-    drawRing(alt_begin);
-    if (alt_begin < 30.0)
-        drawRing(30.0);
-    if (alt_begin < 60.0)
-        drawRing(60.0);
-    for (int az : {0, 90, 180, 270})
-    {
-        double previous_depth = 0.0;
-        QPointF previous = project(alt_begin, az, &previous_depth);
-        for (double alt = alt_begin + 3.0; alt <= 90.0; alt += 3.0)
-        {
-            double depth = 0.0;
-            const QPointF point = project(alt, az, &depth);
-            if (previous_depth > 0.0 && depth > 0.0)
-                painter.drawLine(previous, point);
-            previous = point;
-            previous_depth = depth;
-        }
-    }
-    const double data_min = std::max(0.0, std::min(90.0, this->frame_.altMinDeg));
-    if (data_min > 0.5)
-    {
-        QPolygonF boundary;
-        for (int az = 0; az <= 360; az += 4)
-            boundary << project(data_min, az, nullptr);
-        painter.setPen(QPen(QColor(210, 190, 120, 150), 1.0, Qt::DashLine));
-        painter.drawPolyline(boundary);
-    }
-    QPolygonF rim;
-    for (int az = 0; az <= 360; az += 4)
-        rim << project(alt_begin, az, nullptr);
-    painter.setPen(QPen(QColor(150, 178, 200, 210), 1.4));
-    painter.drawPolyline(rim);
-
-    /* Device reference: a flat square box centred on the origin, base on XOY. */
-    {
-        const double half = 0.15;
-        const double height = 0.03;
-        struct Point3
-        {
-            double x;
-            double y;
-            double z;
-        };
-        struct BoxFace
-        {
-            QPolygonF polygon;
-            QColor color;
-            double depth = 0.0;
-        };
-        QVector<BoxFace> faces;
-        const auto addFace = [&](std::initializer_list<Point3> points, const QColor &color)
-        {
-            BoxFace face;
-            face.color = color;
-            double depth_sum = 0.0;
-            for (const Point3 &point : points)
-            {
-                double depth = 0.0;
-                face.polygon << projectXYZ(point.x, point.y, point.z, &depth);
-                depth_sum += depth;
-            }
-            face.depth = depth_sum / std::max<size_t>(1, points.size());
-            faces.push_back(face);
-        };
-        addFace({{-half, -half, 0.0}, {half, -half, 0.0}, {half, half, 0.0}, {-half, half, 0.0}},
-                QColor(20, 44, 58));
-        addFace({{-half, -half, 0.0}, {half, -half, 0.0}, {half, -half, height}, {-half, -half, height}},
-                QColor(34, 68, 86));
-        addFace({{half, half, 0.0}, {-half, half, 0.0}, {-half, half, height}, {half, half, height}},
-                QColor(30, 58, 74));
-        addFace({{half, -half, 0.0}, {half, half, 0.0}, {half, half, height}, {half, -half, height}},
-                QColor(27, 54, 68));
-        addFace({{-half, half, 0.0}, {-half, -half, 0.0}, {-half, -half, height}, {-half, half, height}},
-                QColor(40, 80, 98));
-        addFace({{-half, -half, height}, {half, -half, height}, {half, half, height}, {-half, half, height}},
-                QColor(52, 100, 122));
-        std::sort(faces.begin(), faces.end(), [](const BoxFace &a, const BoxFace &b)
-                  { return a.depth < b.depth; });
-        painter.setRenderHint(QPainter::Antialiasing, true);
-        for (const BoxFace &face : faces)
-        {
-            painter.setPen(QPen(QColor(130, 160, 180, 170), 1.0));
-            painter.setBrush(face.color);
-            painter.drawPath(RoundedPolygon(face.polygon, 4.0));
-        }
-
-        const auto drawAxis = [&](double x, double y, double z, const QColor &color,
-                                  const QString &label)
-        {
-            const QPointF origin = projectXYZ(0.0, 0.0, 0.0, nullptr);
-            const QPointF tip = projectXYZ(x, y, z, nullptr);
-            painter.setPen(QPen(color, 2));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawLine(origin, tip);
-            QPointF direction = tip - origin;
-            const double length = std::hypot(direction.x(), direction.y());
-            if (length > 1.0)
-            {
-                direction /= length;
-                const QPointF normal(-direction.y(), direction.x());
-                QPolygonF arrow;
-                arrow << tip << (tip - direction * 9.0 + normal * 4.0)
-                      << (tip - direction * 9.0 - normal * 4.0);
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(color);
-                painter.drawPolygon(arrow);
-            }
-            painter.setPen(color);
-            painter.setBrush(Qt::NoBrush);
-            painter.drawText(QRectF(tip.x() + 5, tip.y() - 10, 20, 18),
-                             Qt::AlignLeft | Qt::AlignVCenter, label);
-        };
-        drawAxis(0.5, 0.0, 0.0, QColor(255, 120, 110), QStringLiteral("X"));
-        drawAxis(0.0, 0.5, 0.0, QColor(120, 220, 150), QStringLiteral("Y"));
-        drawAxis(0.0, 0.0, 0.5, QColor(110, 165, 255), QStringLiteral("Z"));
-        const QPointF origin = projectXYZ(0.0, 0.0, 0.0, nullptr);
-        painter.setPen(QPen(QColor(255, 200, 120), 2));
-        painter.setBrush(QColor(255, 200, 120));
-        painter.drawEllipse(origin, 3.0, 3.0);
-    }
-
-    painter.setPen(kAxis);
-    const double label_alt = alt_begin;
-    const QPointF north = project(label_alt, 0.0, nullptr);
-    const QPointF east = project(label_alt, 90.0, nullptr);
-    const QPointF south = project(label_alt, 180.0, nullptr);
-    const QPointF west = project(label_alt, 270.0, nullptr);
-    painter.drawText(QRectF(north.x() - 20, north.y() - 22, 40, 18), Qt::AlignCenter, QStringLiteral("N"));
-    painter.drawText(QRectF(east.x() + 6, east.y() - 9, 20, 18), Qt::AlignCenter, QStringLiteral("E"));
-    painter.drawText(QRectF(south.x() - 20, south.y() + 4, 40, 18), Qt::AlignCenter, QStringLiteral("S"));
-    painter.drawText(QRectF(west.x() - 26, west.y() - 9, 20, 18), Qt::AlignCenter, QStringLiteral("W"));
+    if (!this->sceneDecorLayer_.isNull())
+        painter.drawPixmap(view.topLeft(), this->sceneDecorLayer_);
 
     const auto drawMarker = [&](double alt_deg, double az_deg, const QColor &color, bool cross)
     {
@@ -1501,9 +1604,8 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
 
     if (this->threeD_ || !this->hasFrame_)
     {
-        QPainterPath background_path;
-        background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
-        painter.fillPath(background_path, kBackground);
+        this->ensureBackgroundLayer(false);
+        painter.drawPixmap(0, 0, this->backgroundLayer_);
         if (this->threeD_)
             this->paint3D(painter);
         else
@@ -1512,14 +1614,8 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
     }
 
     const QRect circle = this->circleRect();
-    {
-        QPainterPath background_path;
-        background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
-        painter.fillPath(background_path, kBackground);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(kCircle);
-        painter.drawEllipse(circle);
-    }
+    this->ensureBackgroundLayer(true);
+    painter.drawPixmap(0, 0, this->backgroundLayer_);
     this->ensureStaticLayers();
 
     if (this->imageDirty_ || this->image_.isNull())

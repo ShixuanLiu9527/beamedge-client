@@ -52,7 +52,7 @@ From the repository root in Git Bash:
 `build.sh` performs the following:
 
 1. Configures CMake in `build/`.
-2. Reads the project version from `CMakeLists.txt`.
+2. Reads the project version from `VERSION` in CMake.
 3. Generates `app_version.h`.
 4. Configures the Windows resource with the executable icon and version information.
 5. Builds `beamedge_client_core`, the bundled static FFTW3 library and `beamedge_client`.
@@ -134,7 +134,7 @@ bash scripts/build_installer.sh
 
 `build_installer.sh` performs the following:
 
-1. Reads the version from `CMakeLists.txt` unless `--version` is supplied.
+1. Reads the version from `VERSION` unless `--version` is supplied.
 2. Finds `ISCC.exe` in `PATH`, `Program Files`, or `%LOCALAPPDATA%\Programs`.
 3. Calls `package_windows.sh` unless `--skip-portable` is used.
 4. Passes the version, portable staging directory and output directory to `installer/windows/beamedge_client.iss`.
@@ -181,20 +181,23 @@ Useful options:
 
 ## Versioning
 
-The version is defined once in `CMakeLists.txt`:
+The version is defined once in the repository-root `VERSION` file as a single
+`major.minor.patch` line:
 
-```cmake
-project(beamedge_client VERSION <version> LANGUAGES CXX)
+```text
+<version>
 ```
 
-It is used by:
+CMake reads this file for the project version, and the release, verification,
+packaging and installer scripts read the same file. It is used by:
 
 - `app_version.h` and `beamedge_client.exe --version`;
 - the Windows executable version resource;
 - the portable package README;
-- the installer file name and Add/Remove Programs entry.
+- the installer file name and Add/Remove Programs entry;
+- the release tag verification.
 
-For a new release, update this value and `docs/releases/`, then rebuild.
+For a new release, update `VERSION` and `docs/releases/`, then rebuild.
 
 ## Clean Rebuild
 
@@ -236,7 +239,7 @@ precheckin --package
 precheckin --docs-only
 ```
 
-`--docs-only` validates that only `docs/` files changed against `main` and skips the build. `--skip-test` still builds but skips `ctest`. `--package` additionally runs `scripts/package_release.sh` and uploads the portable/installer artifacts.
+`--docs-only` validates that only `docs/` files or the root `VERSION` file changed against `main` and skips the build. `--skip-test` still builds but skips `ctest`. `--package` additionally runs `scripts/package_release.sh` and uploads the portable/installer artifacts.
 
 | Option | Build | ctest | Package/artifact |
 | :--- | :---: | :---: | :---: |
@@ -274,7 +277,7 @@ A normal branch push, a pull request, or a commit to `main` does **not** start a
 
 Release preconditions:
 
-- The tag must be `v<version>` and match the version in `CMakeLists.txt`.
+- The tag must be `v<version>` and match the version in `VERSION`.
 - The release notes file must exist at `docs/releases/<tag>.md`.
 
 For example, version `1.0.0` requires tag `v1.0.0` and file `docs/releases/v1.0.0.md`.
@@ -312,7 +315,7 @@ GitHub starts a windows-latest runner
 Checkout the tagged commit
         |
         v
-Check tag == v<CMake project version>
+Check tag == v<VERSION>
         |
         v
 Check docs/releases/v1.0.0.md exists
@@ -368,7 +371,7 @@ The workflow currently does not sign the executable or installer. Add a certific
 
 ## Release Checklist
 
-1. Update `project(... VERSION ...)` and release notes.
+1. Update `VERSION` and release notes.
 2. Run `./precheckin.sh`; it triggers the pre-checkin build and tests. Add `--package` to include packaging.
 3. Run `./release.sh v<version>` after merging to main.
 4. Install on a clean Windows 10/11 x64 VM as a normal user.

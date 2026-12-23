@@ -38,6 +38,20 @@ namespace beamedge
             QString scanAlgorithm = QStringLiteral("cbf");
             QString scanTaper = defaultScanTaper();
             QString scanWeighting = defaultScanWeighting();
+
+            double algorithmSamplingFrequency = 10000.0;
+            double algorithmWaveVelocity = 346.0;
+            double algorithmLowerFrequency = 500.0;
+            double algorithmUpperFrequency = 3000.0;
+            double algorithmSnapshotWindow = 200.0;
+            double algorithmCovarianceAverage = 0.8;
+
+            QString language = QStringLiteral("zh");
+            QString theme = QStringLiteral("dark");
+
+            /** Runtime-only flags: true when the saved JSON contained these sections. */
+            bool hasAlgorithmSettings = false;
+            bool hasUiSettings = false;
         };
 
         /** Basic host validation for user-supplied addresses. */

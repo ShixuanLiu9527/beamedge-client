@@ -1,6 +1,7 @@
 #include "ui/dialogs/settings_dialog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -73,6 +74,23 @@ namespace
         field->setToolTip(text);
         if (QWidget *label = form->labelForField(field))
             label->setToolTip(text);
+    }
+
+    bool SameAlgorithmValue(double a, double b)
+    {
+        return std::abs(a - b) <=
+               1e-6 * std::max(1.0, std::max(std::abs(a), std::abs(b)));
+    }
+
+    bool SameAlgorithmValues(const beamedge::client::AlgorithmValues &a,
+                             const beamedge::client::AlgorithmValues &b)
+    {
+        return SameAlgorithmValue(a.samplingFrequency, b.samplingFrequency) &&
+               SameAlgorithmValue(a.waveVelocity, b.waveVelocity) &&
+               SameAlgorithmValue(a.lowerFrequency, b.lowerFrequency) &&
+               SameAlgorithmValue(a.upperFrequency, b.upperFrequency) &&
+               SameAlgorithmValue(a.snapshotWindow, b.snapshotWindow) &&
+               SameAlgorithmValue(a.covarianceAverage, b.covarianceAverage);
     }
 }
 
@@ -229,7 +247,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     SetFieldToolTip(algorithm_form, this->upperFrequencySpin_,
                     I18N("带通滤波上限, 单位 Hz. 要求 0 < 下限 < 上限 < fs/2."));
     SetFieldToolTip(algorithm_form, this->snapshotWindowSpin_,
-                    I18N("快照窗口大小, 用于协方差估计."));
+                    I18N("快照窗口大小, 用于协方差指数平均. 值越小扫描响应越快, "
+                         "声音停止后热点消失越快; 值越大越平滑."));
     SetFieldToolTip(algorithm_form, this->covarianceIndexSpin_,
                     I18N("协方差矩阵平均系数, 范围 [0, 1)."));
     auto *algorithm_buttons = new QHBoxLayout;
@@ -346,13 +365,10 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->languageCombo_ = new QComboBox;
     this->languageCombo_->addItem(QStringLiteral("中文"), QStringLiteral("zh"));
     this->languageCombo_->addItem(QStringLiteral("English"), QStringLiteral("en"));
-    const QString language = QSettings().value(QStringLiteral("ui/language"),
-                                               QStringLiteral("zh")).toString();
+    const QString language = I18n::language();
     const int language_index = this->languageCombo_->findData(language);
     this->languageCombo_->setCurrentIndex(language_index >= 0 ? language_index : 0);
-    const QString theme = QSettings().value(QStringLiteral("ui/theme"),
-                                            QStringLiteral("dark")).toString();
-    const bool dark_theme = theme != QStringLiteral("light");
+    const bool dark_theme = beamedge::client::darkTheme();
     this->themeSwitch_ = new ToggleSwitch;
     this->themeSwitch_->setChecked(dark_theme);
     this->themeValueLabel_ = new QLabel(dark_theme ? I18N("深色") : I18N("浅色"));
@@ -374,7 +390,11 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
             this, [this](int)
             {
                 const QString language = this->languageCombo_->currentData().toString();
-                if (!language.isEmpty() && language != I18n::language())
+                if (language.isEmpty())
+                    return;
+                this->config_.language = language;
+                this->config_.hasUiSettings = true;
+                if (language != I18n::language())
                     I18n::setLanguage(language);
             });
     connect(this->themeSwitch_, &QAbstractButton::toggled, this, [this](bool checked)
@@ -383,13 +403,10 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                 this->markDirty();
                 const QString theme = checked ? QStringLiteral("dark")
                                               : QStringLiteral("light");
-                if (theme != QSettings().value(QStringLiteral("ui/theme"),
-                                               QStringLiteral("dark")).toString())
-                {
-                    QSettings().setValue(QStringLiteral("ui/theme"), theme);
-                    qApp->setStyleSheet(
-                        beamedge::client::appStyleSheet(checked));
-                }
+                this->config_.theme = theme;
+                this->config_.hasUiSettings = true;
+                QSettings().setValue(QStringLiteral("ui/theme"), theme);
+                qApp->setStyleSheet(beamedge::client::appStyleSheet(checked));
             });
     software_layout->addWidget(interface_panel);
     software_layout->addStretch(1);
@@ -630,22 +647,38 @@ bool beamedge::client::SettingsDialog::applyChanges()
     if (this->languageCombo_ != nullptr)
     {
         const QString language = this->languageCombo_->currentData().toString();
-        if (language != I18n::language())
-            I18n::setLanguage(language);
+        if (!language.isEmpty())
+        {
+            this->config_.language = language;
+            this->config_.hasUiSettings = true;
+            if (language != I18n::language())
+                I18n::setLanguage(language);
+        }
     }
     if (this->themeSwitch_ != nullptr)
     {
         const QString theme = this->themeSwitch_->isChecked()
                                   ? QStringLiteral("dark")
                                   : QStringLiteral("light");
-        if (theme != QSettings().value(QStringLiteral("ui/theme"), QStringLiteral("dark")).toString())
-        {
-            qApp->setStyleSheet(beamedge::client::appStyleSheet(theme == QStringLiteral("dark")));
-            QSettings().setValue(QStringLiteral("ui/theme"), theme);
-        }
+        this->config_.theme = theme;
+        this->config_.hasUiSettings = true;
+        const bool dark = theme == QStringLiteral("dark");
+        if (dark != beamedge::client::darkTheme())
+            qApp->setStyleSheet(beamedge::client::appStyleSheet(dark));
+        QSettings().setValue(QStringLiteral("ui/theme"), theme);
     }
 
-    this->algorithmValues_ = this->currentAlgorithmValues();
+    const AlgorithmValues algorithm_values = this->currentAlgorithmValues();
+    const bool algorithm_changed = !SameAlgorithmValues(algorithm_values, this->algorithmValues_);
+    this->algorithmValues_ = algorithm_values;
+    this->config_.algorithmSamplingFrequency = algorithm_values.samplingFrequency;
+    this->config_.algorithmWaveVelocity = algorithm_values.waveVelocity;
+    this->config_.algorithmLowerFrequency = algorithm_values.lowerFrequency;
+    this->config_.algorithmUpperFrequency = algorithm_values.upperFrequency;
+    this->config_.algorithmSnapshotWindow = algorithm_values.snapshotWindow;
+    this->config_.algorithmCovarianceAverage = algorithm_values.covarianceAverage;
+    if (algorithm_changed || this->config_.hasAlgorithmSettings)
+        this->config_.hasAlgorithmSettings = true;
     return true;
 }
 

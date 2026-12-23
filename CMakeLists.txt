@@ -1,11 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
-project(beamedge_client VERSION 1.1.3 LANGUAGES CXX)
+
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" BEAMEDGE_VERSION LIMIT_COUNT 1)
+string(STRIP "${BEAMEDGE_VERSION}" BEAMEDGE_VERSION)
+if(NOT BEAMEDGE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "Invalid project version in VERSION: '${BEAMEDGE_VERSION}'")
+endif()
+project(beamedge_client VERSION ${BEAMEDGE_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
-set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network Test Svg)
 
@@ -42,7 +47,14 @@ add_library(beamedge_client_core STATIC
     record/recording_naming.cpp
     record/recording_writer.cpp
 )
-target_include_directories(beamedge_client_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_include_directories(beamedge_client_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+else()
+    # Keep the source root out of angle-bracket include paths: on Windows the
+    # root VERSION file would otherwise shadow the standard <version> header.
+    target_compile_options(beamedge_client_core PUBLIC
+        "-iquote${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 target_link_libraries(beamedge_client_core PUBLIC Qt6::Core Qt6::Network)
 if(NOT MSVC)
     target_compile_options(beamedge_client_core PRIVATE -Wall -Wextra)

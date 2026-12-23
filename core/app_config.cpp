@@ -1,5 +1,7 @@
 #include "core/app_config.h"
 
+#include <algorithm>
+#include <cmath>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -126,6 +128,33 @@ namespace
         config.scanAlgorithm = ReadString(scan, QStringLiteral("algorithm"), config.scanAlgorithm);
         config.scanTaper = ReadString(scan, QStringLiteral("taper"), config.scanTaper);
         config.scanWeighting = ReadString(scan, QStringLiteral("weighting"), config.scanWeighting);
+
+        const QJsonObject algorithm = root.value(QStringLiteral("algorithm")).toObject();
+        if (!algorithm.isEmpty())
+        {
+            config.hasAlgorithmSettings = true;
+            config.algorithmSamplingFrequency =
+                ReadDouble(algorithm, QStringLiteral("fs"), config.algorithmSamplingFrequency);
+            config.algorithmWaveVelocity =
+                ReadDouble(algorithm, QStringLiteral("wave_velocity"), config.algorithmWaveVelocity);
+            config.algorithmLowerFrequency =
+                ReadDouble(algorithm, QStringLiteral("lower_frequency"), config.algorithmLowerFrequency);
+            config.algorithmUpperFrequency =
+                ReadDouble(algorithm, QStringLiteral("upper_frequency"), config.algorithmUpperFrequency);
+            config.algorithmSnapshotWindow =
+                ReadDouble(algorithm, QStringLiteral("snapshot_window_size"), config.algorithmSnapshotWindow);
+            config.algorithmCovarianceAverage =
+                ReadDouble(algorithm, QStringLiteral("covariance_average_index"),
+                           config.algorithmCovarianceAverage);
+        }
+
+        const QJsonObject ui = root.value(QStringLiteral("ui")).toObject();
+        if (!ui.isEmpty())
+        {
+            config.hasUiSettings = true;
+            config.language = ReadString(ui, QStringLiteral("language"), config.language);
+            config.theme = ReadString(ui, QStringLiteral("theme"), config.theme);
+        }
     }
 
     void Normalize(beamedge::client::AppConfig &config)
@@ -163,6 +192,38 @@ namespace
         config.recordingDirectory = config.recordingDirectory.trimmed();
         if (config.recordingDirectory.isEmpty())
             config.recordingDirectory = beamedge::client::defaultRecordingDirectory();
+
+        if (!std::isfinite(config.algorithmSamplingFrequency))
+            config.algorithmSamplingFrequency = 10000.0;
+        config.algorithmSamplingFrequency = qBound(10.0, config.algorithmSamplingFrequency, 120000.0);
+        if (!std::isfinite(config.algorithmWaveVelocity))
+            config.algorithmWaveVelocity = 346.0;
+        config.algorithmWaveVelocity = qBound(1.0, config.algorithmWaveVelocity, 100000.0);
+        const double half_fs = config.algorithmSamplingFrequency / 2.0;
+        const double max_frequency = std::max(0.1, half_fs - 0.1);
+        if (!std::isfinite(config.algorithmLowerFrequency) || config.algorithmLowerFrequency <= 0.0)
+            config.algorithmLowerFrequency = 500.0;
+        if (!std::isfinite(config.algorithmUpperFrequency) || config.algorithmUpperFrequency <= 0.0)
+            config.algorithmUpperFrequency = 3000.0;
+        config.algorithmLowerFrequency = qBound(0.1, config.algorithmLowerFrequency,
+                                               std::max(0.1, max_frequency - 0.1));
+        const double upper_floor =
+            std::min(max_frequency, config.algorithmLowerFrequency + 0.1);
+        config.algorithmUpperFrequency = qBound(upper_floor, config.algorithmUpperFrequency,
+                                               max_frequency);
+        if (!std::isfinite(config.algorithmSnapshotWindow))
+            config.algorithmSnapshotWindow = 200.0;
+        config.algorithmSnapshotWindow = qBound(1.0, config.algorithmSnapshotWindow, 1000000.0);
+        if (!std::isfinite(config.algorithmCovarianceAverage))
+            config.algorithmCovarianceAverage = 0.8;
+        config.algorithmCovarianceAverage = qBound(0.0, config.algorithmCovarianceAverage, 0.9);
+
+        config.language = config.language.trimmed().toLower();
+        if (config.language != QStringLiteral("en"))
+            config.language = QStringLiteral("zh");
+        config.theme = config.theme.trimmed().toLower();
+        if (config.theme != QStringLiteral("light"))
+            config.theme = QStringLiteral("dark");
     }
 
     QJsonObject ConfigToJson(const beamedge::client::AppConfig &config)
@@ -200,6 +261,10 @@ namespace
         scan["taper"] = config.scanTaper;
         scan["weighting"] = config.scanWeighting;
 
+        QJsonObject ui;
+        ui["language"] = config.language;
+        ui["theme"] = config.theme;
+
         QJsonObject root;
         root["config_version"] = 1;
         root["server"] = server;
@@ -208,6 +273,18 @@ namespace
         root["recording"] = recording;
         root["heatmap"] = heatmap;
         root["scan"] = scan;
+        root["ui"] = ui;
+        if (config.hasAlgorithmSettings)
+        {
+            QJsonObject algorithm;
+            algorithm["fs"] = config.algorithmSamplingFrequency;
+            algorithm["wave_velocity"] = config.algorithmWaveVelocity;
+            algorithm["lower_frequency"] = config.algorithmLowerFrequency;
+            algorithm["upper_frequency"] = config.algorithmUpperFrequency;
+            algorithm["snapshot_window_size"] = config.algorithmSnapshotWindow;
+            algorithm["covariance_average_index"] = config.algorithmCovarianceAverage;
+            root["algorithm"] = algorithm;
+        }
         return root;
     }
 }
