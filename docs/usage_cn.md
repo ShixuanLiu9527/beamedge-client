@@ -196,17 +196,17 @@ df = 97.65625 Hz
 
 操作:
 
-- `空间扫描` 开关: 单个蓝色按钮. 扫描关闭时显示 `开启扫描`; CBF 模式下先发送 `change_scan_taper` (`taper` 和 `sidelobe_level_db`, 默认 30 dB), 再发送 `enable_scan` (参数为 `points`, `alt_min` 和 `algorithm`). 扫描开启后显示 `关闭扫描`, 点击发送 `disable_scan`.
-- 开启后服务端持续推送扫描帧, 客户端在 `空间扫描` 标签页绘制热力图.
+- `空间扫描` 开关: 单个蓝色按钮. 扫描关闭时显示 `开启扫描`; CBF 模式下先发送 `change_scan_taper` (`taper` 和 `sidelobe_level_db`, 默认 30 dB), 再发送 `enable_scan` (参数为 `points`, `alt_min`, `algorithm` 和 `weighting`). 扫描开启后显示 `关闭扫描`, 点击发送 `disable_scan`.
+- 开启后服务端以最高 60 Hz 推送扫描帧, 客户端在 `空间扫描` 标签页绘制热力图.
 - 显示模式右侧的 `三维` 开关切换到三维半球视图. 左键拖动旋转, 右键/中键拖动平移 (或 Shift+左键), 滚轮缩放, 双击复位. 完整绘制上半球 (0-90 度), 最低俯仰角以下没有扫描数据的区域显示为中性色带; 原点处绘制 XYZ 坐标轴和设备参考长方体.
 
 热力图说明:
 
 - 圆心附近为天顶, 外圈为低俯仰角. 上方为北 `N`, 右侧为东 `E`, 下方为南 `S`, 左侧为西 `W`.
-- 稀疏的斐波那契采样点会先插值到 1 度规则网格再显示. 扫描算法, 扫描加权, 扫描点数和最低俯仰角在 设置 -> `算法与扫描` 中修改; 默认值分别为 CBF, Chebyshev (30 dB 旁瓣衰减), 100 和 15 度. 扫描加权选项仅在扫描算法为 CBF 时显示; MVDR-DL 保持自适应. 修改后下次开启扫描时生效; 如果扫描正在运行, 在设置中点击 `应用` 会自动重启扫描.
-- 颜色由服务端给出的最小/最大功率归一化到 `uint16`, 客户端按 `min_power_mdb` 和 `max_power_mdb` 还原 dB 值.
-- 鼠标悬停显示光标处的 `alt`, `az` 和插值功率值.
-- 图中标记最大能量点和当前波束指向.
+- 稀疏的斐波那契采样点会平滑插值到规则网格再显示; 左上角信息框显示 `alt min`, `min SPL` 和 `max SPL`. 扫描算法, 扫描加权, 频率计权 (`Z`, `A` 或 `B`), 扫描点数和最低俯仰角在 设置 -> `算法与扫描` 中修改; 默认值分别为 CBF, Chebyshev (30 dB 旁瓣衰减), Z 计权, 100 和 15 度. 扫描加权选项仅在扫描算法为 CBF 时显示; MVDR-DL 保持自适应. 从服务端阵列配置读取的 1 kHz 麦克风灵敏度和运放增益在同一面板中以只读方式显示. 修改后下次开启扫描时生效; 如果扫描正在运行, 在设置中点击 `应用` 会自动重启扫描.
+- 颜色由服务端给出的最小/最大 dB SPL 归一化到 `uint16`, 客户端按 `min_power_mdb` 和 `max_power_mdb` 还原 dB SPL.
+- 鼠标悬停显示光标处的 `alt`, `az` 和插值结果.
+- 图中标记最大 SPL 点和当前波束指向.
 - 双击热力图会把该位置的 `alt` 和 `az` 填入左侧波束控制, 再点击 `应用指向` 才会下发.
 - 扫描数据不写入 `.ebf` 录制文件, 使用独立的 `.escn` 扫描录制.
 
@@ -214,10 +214,10 @@ df = 97.65625 Hz
 
 ### 6.1 扫描录制, 回放与 CSV
 
-- 热力图上方的显示模式可选择 `功率 (dB)` 或 `线性 (a.u.)`. 服务端发送的是 `10*log10(功率)` 的 dB 值; 线性模式仅显示时按 `10^(dB/10)` 换算.
-- `空间扫描` 分组中的 `开始录制` 把扫描功率录成 `task<任务ID>_scan<序号>.escn`. 文件只保存功率 (int32 毫 dB), 线性值由显示时换算. 录制中按钮变为 `停止录制` 并显示为蓝色; 停止后按钮显示 `保存中...`, 文件收尾在后台线程完成, 保存路径写入日志和状态栏.
+- 热力图上方的显示模式可选择 `SPL` (dB SPL) 或 `声压` (Pa). 声压模式仅在显示时按 `p = 20e-6 * 10^(spl_dB/20)` Pa 换算.
+- `空间扫描` 分组中的 `开始录制` 把扫描 SPL 录成 `task<任务ID>_scan<序号>.escn`. 文件只保存 dB SPL (int32 毫 dB), 声压值由显示时换算. 录制中按钮变为 `停止录制` 并显示为蓝色; 停止后按钮显示 `保存中...`, 文件收尾在后台线程完成, 保存路径写入日志和状态栏.
 - `打开回放...` 打开 `.escn`/`.part` 文件. `空间扫描` 页显示扫描回放条, 包含播放/暂停, 帧序号, 相对时间, 帧滑块, `导出 CSV...` 和退出回放. 回放期间实时扫描仍会接收和录制, 但不会覆盖回放画面.
-- 扫描回放条中的 `导出 CSV...` 把**当前显示的扫描帧**导出为固定三列: `alt,az,power_db`. 始终导出 dB 功率, 显示模式不影响导出值.
+- 扫描回放条中的 `导出 CSV...` 把**当前显示的扫描帧**导出为固定三列: `alt,az,spl_db`. 始终导出 dB SPL, 显示模式不影响导出值.
 
 ### 6.2 推理结果柱状图
 
@@ -478,6 +478,7 @@ CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 | `scan.points_half` | number | 斐波那契扫描网格半点数, 默认 100 |
 | `scan.alt_min_deg` | number | 扫描最低俯仰角, 默认 15 |
 | `scan.algorithm` | string | `cbf` (默认) 或 `mvdr_dl` (逐频点 CBF 回退) |
+| `scan.weighting` | string | 扫描 SPL 频率计权: `Z` (默认, 不记权), `A` 或 `B` |
 | `recording.directory` | string | 录制目录, 相对路径按 `文档` 目录解析 |
 | `recording.bit_depth` | number | `16` (默认, 对称量化) 或 `32` |
 | `heatmap.resolution` | number | 热力图插值分辨率, 默认 256, 范围 64 到 1024 |
@@ -526,7 +527,7 @@ CSV 每个采样一行, 体积通常远大于原 `.ebf` 文件.
 
 `工具 -> 设备管理...` 在服务器身份确认后打开维护对话框:
 
-- **服务器升级**: 对话框从 GitHub 查询 `beamedge-server` 的 Release 版本并填入目标版本选择框. 点击 `下载` 获取所选 `BeamEdge-Server-<版本>-aarch64.tar.gz` 和 `SHA256SUMS.txt` (显示下载进度并缓存), 再点击 `安装更新` 校验 SHA-256 后在 8080 端口发送 `update_prepare`, 向服务器返回的升级端口 (默认 8081) 分块续传升级包 (显示上传进度), 校验通过并重启服务器. 升级令牌在 `升级设置` 标签页中编辑, 需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`). 升级只替换 `server` 和 `version.json`. 勾选 `强制更新` 会在 `update_prepare` 中发送 `force`, 跳过 `configs/hardware/fpga_config.json` 一致性检查并安装包内硬件配置; 仅在硬件配置或 FPGA 固件变更时使用 (PCIe 无法重新枚举时可能重启板卡).
+- **服务器升级**: 对话框从 GitHub 查询 `beamedge-server` 的 Release 版本并填入目标版本选择框. 点击 `下载` 获取所选 `BeamEdge-Server-<版本>-aarch64.tar.gz` 和 `SHA256SUMS.txt` (显示下载进度并缓存), 再点击 `安装更新` 校验 SHA-256 后在 8080 端口发送 `update_prepare`, 向服务器返回的升级端口 (默认 8081) 分块续传升级包 (显示上传进度), 校验通过并重启服务器. 升级令牌在 `升级设置` 标签页中编辑, 需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`). 升级会更新服务端程序, 版本信息, updater/运行脚本以及包内 `array_config.json` 的 format/info 部分; 详见 [更新流程](update_flow_cn.md). 勾选 `强制更新` 会在 `update_prepare` 中发送 `force`, 跳过 `configs/hardware/fpga_config.json` 一致性检查并安装包内硬件配置; 仅在硬件配置或 FPGA 固件变更时使用 (PCIe 无法重新枚举时可能重启板卡).
 - **模型更新**: 选择 `.rknn` 文件后点击 `开始更新`; 客户端发送 `model_update_begin`, 通过控制连接流式发送 `MODEL_DATA` 帧, 完成后发送 `model_update_end`. 新模型在服务器重启后生效.
 - **设备配置**: 读取或保存阵列 JSON (`get_array_config` / `set_array_config`), 以及设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 下次服务器启动后生效.
 
@@ -626,12 +627,13 @@ CSV 每个采样一行. 长录制会生成很大的 CSV. 如需节省空间, 保
 - BF 采样为 `int32` Q16.16: `amplitude = raw / 65536`.
 - 推理 tensor 为 `int32` Q31: `value = raw / 2^31`; 柱状图按每帧 tensor 做 min-max 归一化到 `0..100%`.
 - 采样率字段 `sample_rate_millihz` 的单位为 `Hz * 1000`.
-- 扫描功率字段 `min_power_mdb` 和 `max_power_mdb` 的单位为 `dB * 1000`.
+- 扫描 SPL 字段 `min_power_mdb` 和 `max_power_mdb` 的单位为 `dB SPL * 1000`.
 - 扫描俯仰角字段 `alt_min_mdeg` 的单位为 `deg * 1000`.
-- 扫描归一化值还原 dB:
+- 扫描归一化值还原 dB SPL:
 
   ```text
-  power_dB = min_power_mdb / 1000 + (raw / 65535.0) * (max_power_mdb - min_power_mdb) / 1000
+  spl_dB = min_power_mdb / 1000 + (raw / 65535.0) * (max_power_mdb - min_power_mdb) / 1000
+  p_pa = 20e-6 * 10^(spl_dB / 20)
   ```
 
 - 时间戳: `timestamp_ns` 为 Unix 纳秒, `arrival_ms` 为 Unix 毫秒.

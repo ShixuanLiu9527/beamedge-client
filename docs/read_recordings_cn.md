@@ -208,6 +208,8 @@ end
 
 ## 2. `.escn` 扫描功率
 
+> 注意: 扫描记录值以毫 dB 存储. 服务端 v1.2.2 及之后版本的录制包含 dB SPL (`header_json.data_mode == "spl_db"`); 旧录制为相对功率 dB (`"power_db"`). 读取函数按文件中的数值原样返回.
+
 ### 2.1 Python(返回 list)
 
 ```python

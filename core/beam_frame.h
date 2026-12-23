@@ -51,8 +51,8 @@ namespace beamedge
 
             double sampleRateHz() const { return static_cast<double>(this->sampleRateMilliHz) / 1000.0; }
 
-            /** Server scan values are min/max-normalized; map one value to dB. */
-            double powerDbAt(int index) const
+            /** Server scan values are min/max-normalized; map one value to band-limited dB SPL. */
+            double splDbAt(int index) const
             {
                 if (index < 0 || index >= this->values.size())
                     return 0.0;
@@ -60,10 +60,11 @@ namespace beamedge
                 return this->minPowerDb + normalized * (this->maxPowerDb - this->minPowerDb);
             }
 
-            /** Server sends 10*log10(power); this returns the un-logged power (a.u.). */
-            double linearPowerAt(int index) const
+            /** Linear RMS sound pressure in Pa recovered from dB SPL (p0 = 20 uPa). */
+            double soundPressurePaAt(int index) const
             {
-                return std::pow(10.0, this->powerDbAt(index) / 10.0);
+                constexpr double referencePressurePa = 20e-6;
+                return referencePressurePa * std::pow(10.0, this->splDbAt(index) / 20.0);
             }
         };
 

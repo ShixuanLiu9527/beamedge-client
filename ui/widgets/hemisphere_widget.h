@@ -22,8 +22,8 @@ namespace beamedge
         public:
             enum class DisplayMode
             {
-                PowerDb,
-                Linear
+                Spl,
+                SoundPressure
             };
 
             explicit HemisphereWidget(QWidget *parent = nullptr);
@@ -90,7 +90,7 @@ namespace beamedge
                                   int imageHeight);
             void paint3D(QPainter &painter);
             void drawColorBar(QPainter &painter);
-            void drawTitle(QPainter &painter);
+            void drawInfoBox(QPainter &painter);
             QColor colorFor(double normalized) const;
             bool pointToWidget(const GridPoint &point, QPointF *target) const;
             QRectF colorBarRect() const;
@@ -136,7 +136,7 @@ namespace beamedge
             bool mismatch_ = false;
             int resolution_ = 256;
             bool imageDirty_ = true;
-            DisplayMode mode_ = DisplayMode::PowerDb;
+            DisplayMode mode_ = DisplayMode::Spl;
 
             bool hasBeam_ = true;
             double beamAltDeg_ = 90.0;

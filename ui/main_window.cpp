@@ -936,7 +936,7 @@ void beamedge::client::MainWindow::buildUi()
     this->scanRecordButton_ = MakeButton(I18N("开始录制"));
     SetButtonIcon(this->scanRecordButton_, QStringLiteral("record"), kIconOnAccent);
     this->scanRecordButton_->setToolTip(
-        I18N("录制服务器扫描功率(dB),文件名为 task<任务ID>_scan<序号>.escn."));
+        I18N("录制服务器扫描 SPL (dB SPL),文件名为 task<任务ID>_scan<序号>.escn."));
     this->scanOpenPlaybackButton_ = MakeButton(I18N("打开回放..."));
     SetButtonIcon(this->scanOpenPlaybackButton_, QStringLiteral("open"), kIconIdle);
     this->scanOpenPlaybackButton_->setToolTip(
@@ -1519,9 +1519,10 @@ void beamedge::client::MainWindow::buildUi()
     auto *heat_toolbar = new QHBoxLayout;
     auto *mode_label = new QLabel(I18N("显示模式"));
     this->scanModeCombo_ = new RoundedComboBox;
-    this->scanModeCombo_->addItems({I18N("功率 (dB)"), I18N("线性")});
+    this->scanModeCombo_->addItems({I18N("SPL"), I18N("声压")});
     this->scanModeCombo_->setToolTip(
-        I18N("服务器发送的是 10log10(功率) 的 dB 值;线性模式显示原始功率(a.u.)."));
+        I18N("服务器发送的是带限 dB SPL; SPL 模式显示 dB SPL, "
+             "声压模式按 p = 20 µPa × 10^(SPL/20) 显示 (Pa)."));
     this->scanModeCombo_->setFocusPolicy(Qt::NoFocus);
     this->scanModeCombo_->setStyleSheet(QStringLiteral(
         "QComboBox { border: 1px solid palette(mid); }"
@@ -1549,7 +1550,7 @@ void beamedge::client::MainWindow::buildUi()
     this->scanPlaybackCloseButton_->setToolTip(I18N("退出扫描回放,返回实时扫描."));
     this->scanExportCsvButton_ = MakeButton(I18N("导出 CSV..."));
     this->scanExportCsvButton_->setToolTip(
-        I18N("导出当前显示帧的 alt,az,功率(dB) 三列 CSV."));
+        I18N("导出当前显示帧的 alt,az,SPL(dB) 三列 CSV."));
     this->scanPlaybackFileLabel_ = new QLabel;
     this->scanPlaybackFileLabel_->setMinimumWidth(0);
     this->scanPlaybackFileLabel_->setMaximumWidth(240);
@@ -1571,7 +1572,7 @@ void beamedge::client::MainWindow::buildUi()
     this->hemisphereWidget_->setResolution(this->config_.heatmapResolution);
     this->inferenceBarWidget_ = new InferenceBarWidget;
     this->scanHintLabel_ = MakeHint(I18N(
-        "鼠标悬停查看 alt/az/功率; 双击可将位置填入波束指向. 推理结果可通过工具栏的“推理”开关显示."));
+        "鼠标悬停查看 alt/az/SPL 或声压; 双击可将位置填入波束指向. 推理结果可通过工具栏的“推理”开关显示."));
     this->threeDButton_->setChecked(
         QSettings().value(QStringLiteral("scan/threeD"), false).toBool());
     this->updateThreeDView(this->threeDButton_->isChecked());
@@ -2774,6 +2775,18 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                 combo->setSubmenuCurrent(this->noBfChannel_);
             this->updateNoBfChannelDisplay();
         }
+        const QString weighting =
+            params.value(QStringLiteral("scan_weighting")).toString().trimmed().toUpper();
+        if ((weighting == QStringLiteral("Z") ||
+             weighting == QStringLiteral("A") ||
+             weighting == QStringLiteral("B")) &&
+            weighting != this->config_.scanWeighting)
+        {
+            this->config_.scanWeighting = weighting;
+            if (this->settingsDialog_ != nullptr)
+                this->settingsDialog_->setScanWeighting(weighting);
+            this->logMessage(LOG("服务端扫描频率计权已同步为 %1").arg(weighting));
+        }
         this->updateScanControlsUi();
         this->updateApplyFeedback();
         this->updateStatusLabels();
@@ -3154,10 +3167,12 @@ void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);
     params["algorithm"] = this->config_.scanAlgorithm;
-    this->logMessage(LOG("开启扫描(%1): 算法=%2, 点数=%3, 最低俯仰=%4°")
+    params["weighting"] = this->config_.scanWeighting;
+    this->logMessage(LOG("开启扫描(%1): 算法=%2, 点数=%3, 最低俯仰=%4°, 计权=%5")
                          .arg(reason, this->config_.scanAlgorithm)
                          .arg(points)
-                         .arg(alt_min, 0, 'f', 1));
+                         .arg(alt_min, 0, 'f', 1)
+                         .arg(this->config_.scanWeighting));
     this->sendCommand(QStringLiteral("enable_scan"), params);
 }
 
@@ -4149,6 +4164,8 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
     AlgorithmValues dialog_algorithm = this->algorithmValues_;
     dialog_algorithm.samplingFrequency = this->fsSpin_->value();
     SettingsDialog dialog(initial, dialog_algorithm, this->serverLimits_, this);
+    dialog.setCalibrationValues(this->sensitivityAt1kHzDb_, this->sensitivityValid_,
+                                this->opAmpGain_, this->opAmpGainValid_);
     dialog.setServerReady(this->serverReady());
     dialog.setCurrentTab(tab_index);
     this->settingsDialog_ = &dialog;
@@ -4263,7 +4280,8 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
     const bool scan_enable_changed =
         previous.scanPointsHalf != updated.scanPointsHalf ||
         previous.scanAltMinDeg != updated.scanAltMinDeg ||
-        previous.scanAlgorithm != updated.scanAlgorithm;
+        previous.scanAlgorithm != updated.scanAlgorithm ||
+        previous.scanWeighting != updated.scanWeighting;
     const bool scan_taper_changed = previous.scanTaper != updated.scanTaper;
     if (scan_enable_changed || scan_taper_changed)
     {
@@ -4387,8 +4405,8 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
 void beamedge::client::MainWindow::onScanModeChanged(int index)
 {
     this->hemisphereWidget_->setDisplayMode(
-        index == 1 ? HemisphereWidget::DisplayMode::Linear
-                   : HemisphereWidget::DisplayMode::PowerDb);
+        index == 1 ? HemisphereWidget::DisplayMode::SoundPressure
+                   : HemisphereWidget::DisplayMode::Spl);
 }
 
 void beamedge::client::MainWindow::onOpenScanPlayback()
@@ -5380,7 +5398,7 @@ void beamedge::client::MainWindow::updateThreeDView(bool enabled)
     {
         this->scanHintLabel_->setText(
             enabled ? I18N("三维半球: 左键拖动旋转, 右键或中键拖动平移, 滚轮缩放, 双击复位.")
-                    : I18N("鼠标悬停查看 alt/az/功率; 双击可将位置填入波束指向. "
+                    : I18N("鼠标悬停查看 alt/az/SPL 或声压; 双击可将位置填入波束指向. "
                            "推理结果可通过工具栏的“推理”开关显示."));
     }
     QSettings().setValue(QStringLiteral("scan/threeD"), enabled);
@@ -5704,7 +5722,7 @@ void beamedge::client::MainWindow::onScanRecordClicked()
     this->scanRecordingFinalizing_ = false;
     this->scanRecordingFinalizeFrames_ = 0;
     this->scanRecordingStartedMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->logMessage(LOG("开始录制扫描功率: %1(task%2, scan%3)")
+    this->logMessage(LOG("开始录制扫描 SPL: %1(task%2, scan%3)")
                          .arg(path, this->taskId_)
                          .arg(index));
     if (!this->scanEnabled_)
@@ -5718,7 +5736,7 @@ QJsonObject beamedge::client::MainWindow::scanRecordingMetadata(int index) const
     metadata["protocol_version"] = 1;
     metadata["client_version"] = QStringLiteral("0.1.0");
     metadata["sample_format"] = QStringLiteral("int32_millidb");
-    metadata["data_mode"] = QStringLiteral("power_db");
+    metadata["data_mode"] = QStringLiteral("spl_db");
     const QString server = QStringLiteral("%1:%2")
                                .arg(this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_)
                                .arg(this->currentPort_ == 0 ? this->config_.port : this->currentPort_);
@@ -5729,6 +5747,11 @@ QJsonObject beamedge::client::MainWindow::scanRecordingMetadata(int index) const
     metadata["points_half"] = this->config_.scanPointsHalf;
     metadata["alt_min_deg"] = this->config_.scanAltMinDeg;
     metadata["scan_algorithm"] = this->config_.scanAlgorithm;
+    metadata["scan_weighting"] = this->config_.scanWeighting;
+    if (this->sensitivityValid_)
+        metadata["sensitivity_at_1khz_db"] = this->sensitivityAt1kHzDb_;
+    if (this->opAmpGainValid_)
+        metadata["op_amp_gain"] = this->opAmpGain_;
     return metadata;
 }
 
@@ -5945,12 +5968,34 @@ QString beamedge::client::MainWindow::numberString(double value) const
 
 void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &params)
 {
-    const auto read_double = [&params](const QString &key, double *target)
+    const auto read_number_value = [&params](const QString &key, double *target) -> bool
     {
-        bool ok = false;
-        const double value = params.value(key).toString().toDouble(&ok);
-        if (ok)
-            *target = value;
+        const QJsonValue value = params.value(key);
+        if (value.isDouble())
+        {
+            const double number = value.toDouble();
+            if (std::isfinite(number))
+            {
+                *target = number;
+                return true;
+            }
+            return false;
+        }
+        if (value.isString())
+        {
+            bool ok = false;
+            const double number = value.toString().toDouble(&ok);
+            if (ok && std::isfinite(number))
+            {
+                *target = number;
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto read_double = [&read_number_value](const QString &key, double *target)
+    {
+        read_number_value(key, target);
     };
     double fs = this->algorithmValues_.samplingFrequency;
     double velocity = this->algorithmValues_.waveVelocity;
@@ -5964,6 +6009,17 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
     read_double(QStringLiteral("upper_frequency"), &upper);
     read_double(QStringLiteral("snapshot_window_size"), &snapshot);
     read_double(QStringLiteral("covariance_average_index"), &covariance);
+    double sensitivity = 0.0;
+    double op_amp_gain = 1.0;
+    const bool sensitivity_valid =
+        read_number_value(QStringLiteral("sensitivity-at-1kHz-dB"), &sensitivity);
+    const bool op_amp_gain_valid =
+        read_number_value(QStringLiteral("op-amp-gain"), &op_amp_gain) &&
+        op_amp_gain > 0.0;
+    this->sensitivityAt1kHzDb_ = sensitivity_valid ? sensitivity : 0.0;
+    this->opAmpGain_ = op_amp_gain_valid ? op_amp_gain : 1.0;
+    this->sensitivityValid_ = sensitivity_valid;
+    this->opAmpGainValid_ = op_amp_gain_valid;
 
     const double old_rate = this->waveformBuffer_.sampleRateHz();
     if (fs > 0.0)
@@ -5995,6 +6051,10 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
     if (this->settingsDialog_ != nullptr)
     {
         this->settingsDialog_->setAlgorithmValues(this->algorithmValues_);
+        this->settingsDialog_->setCalibrationValues(this->sensitivityAt1kHzDb_,
+                                                    this->sensitivityValid_,
+                                                    this->opAmpGain_,
+                                                    this->opAmpGainValid_);
         this->settingsDialog_->setAlgorithmStatus(I18N("已读取服务端当前算法参数."));
     }
     this->updateApplyFeedback();

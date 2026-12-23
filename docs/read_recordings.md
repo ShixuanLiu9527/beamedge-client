@@ -208,6 +208,8 @@ end
 
 ## 2. `.escn` scan power
 
+> Note: scan record values are stored as milli-dB. Recordings written by server v1.2.2 and later contain dB SPL (`header_json.data_mode == "spl_db"`); older recordings contain relative power dB (`"power_db"`). The reader decodes the stored values unchanged.
+
 ### 2.1 Python (returns a list)
 
 ```python

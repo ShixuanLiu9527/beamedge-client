@@ -193,17 +193,17 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 Operations:
 
-- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min` and `algorithm`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
-- Once enabled, the server continuously pushes scan frames, and the client draws the heat map on the `Spatial scan` tab.
+- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
+- Once enabled, the server pushes scan frames up to 60 Hz and the client draws the heat map on the `Spatial scan` tab.
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
 
 Heat map notes:
 
 - The center is near the zenith and the outer ring is at low elevation. North `N` is up, east `E` is right, south `S` is down, and west `W` is left.
-- The sparse Fibonacci samples are interpolated onto a regular 1 degree grid before display. Scan algorithm, scan taper, points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
-- Colors are normalized by the server-provided minimum/maximum power to `uint16`; the client restores dB values using `min_power_mdb` and `max_power_mdb`.
-- Hovering the mouse shows the cursor `alt`, `az` and interpolated power value.
-- The map marks the peak energy point and the current beam pointing.
+- The sparse Fibonacci samples are interpolated onto a smooth regular grid before display; the header box shows `alt min`, `min SPL` and `max SPL`. Scan algorithm, scan taper, frequency weighting (`Z`, `A` or `B`), points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), Z weighting, 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. The 1 kHz microphone sensitivity and op-amp gain read from the server array configuration are shown read-only in the same panel. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
+- Colors are normalized by the server-provided minimum/maximum dB SPL to `uint16`; the client restores dB SPL using `min_power_mdb` and `max_power_mdb`.
+- Hovering the mouse shows the cursor `alt`, `az` and interpolated value.
+- The map marks the peak SPL point and the current beam pointing.
 - Double-clicking the heat map fills that position's `alt` and `az` into the beam control on the left; `redirect` is only sent after clicking `Apply pointing`.
 - Scan data is not written to `.ebf` recording files; use the separate `.escn` scan recording instead.
 
@@ -211,10 +211,10 @@ Heat map notes:
 
 ### 6.1 Scan Recording, Playback and CSV
 
-- The display-mode selector above the heat map switches between `Power (dB)` and `Linear (a.u.)`. The server sends power in the form `10*log10(power)`; linear mode computes `10^(dB/10)` only for display.
-- `Start recording` in the `Spatial scan` group records the scan power stream as `task<task ID>_scan<index>.escn`. Only power is stored, as int32 milli-dB; the linear values are derived for display. While recording, the button becomes a blue `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
+- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. While recording, the button becomes a blue `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
 - `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
-- `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,power_db`. This is always power in dB; the display mode does not change the exported values.
+- `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
 
@@ -314,7 +314,7 @@ Recording stops automatically when the connection is disconnected. A normal prog
 
 If the program crashes or is forcibly terminated, an incomplete `.ebf.part` file remains in the directory. This file has no footer, but its complete records can still be played back or exported to CSV. At startup the client scans the recording directory and logs how many `.part` files it finds. During playback, it logs "file end incomplete" or "missing footer" hints.
 
-Only BF waveforms are recorded in `.ebf`. Spatial scan power is stored separately in `.escn` files; inference tensors are not written to either format. The inference fields in the BF record header are reserved; real-time frames write `flags=0` and `inference_identity=-1`. Recording files that contain inference metadata remain readable and exportable.
+Only BF waveforms are recorded in `.ebf`. Spatial scan SPL is stored separately in `.escn` files; inference tensors are not written to either format. The inference fields in the BF record header are reserved; real-time frames write `flags=0` and `inference_identity=-1`. Recording files that contain inference metadata remain readable and exportable.
 
 ## 9. Playback
 
@@ -479,6 +479,7 @@ Configuration file fields:
 | `scan.points_half` | number | Fibonacci scan grid half-count, default 100 |
 | `scan.alt_min_deg` | number | Scan minimum elevation, default 15 |
 | `scan.algorithm` | string | `cbf` (default) or `mvdr_dl` (with per-bin CBF fallback) |
+| `scan.weighting` | string | Scan SPL frequency weighting: `Z` (default, unweighted), `A` or `B` |
 | `recording.directory` | string | Recording directory; relative paths are resolved against the `Documents` folder |
 | `recording.bit_depth` | number | `16` (default, symmetric quantization) or `32` |
 | `heatmap.resolution` | number | Heat map interpolation resolution, default 256, range 64 to 1024 |
@@ -525,7 +526,7 @@ To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release 
 
 `Tools -> Device management...` opens the maintenance dialog after the server identity is confirmed:
 
-- **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` on port 8080, upload resumable chunks to the update port returned by the server (default 8081) with upload progress, wait for verification and restart the server. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Only `server` and `version.json` are replaced. Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated).
+- **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` on port 8080, upload resumable chunks to the update port returned by the server (default 8081) with upload progress, wait for verification and restart the server. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Server binary, version metadata, updater/runtime files and the package `array_config.json` format/info are updated; see [Update Flow](update_flow.md). Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated).
 - **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
 - **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
 
@@ -625,12 +626,13 @@ Or add `D:/QT6.11/6.11.0/mingw_64/bin` to the system `PATH`.
 - BF samples are `int32` Q16.16: `amplitude = raw / 65536`.
 - Inference tensors are `int32` Q31: `value = raw / 2^31`; the bar chart min-max normalizes each frame's tensor to `0..100%`.
 - The sample rate field `sample_rate_millihz` is in units of `Hz * 1000`.
-- The scan power fields `min_power_mdb` and `max_power_mdb` are in units of `dB * 1000`.
+- The scan SPL fields `min_power_mdb` and `max_power_mdb` are in units of `dB SPL * 1000`.
 - The scan elevation field `alt_min_mdeg` is in units of `deg * 1000`.
-- Restore dB from the normalized scan value:
+- Restore dB SPL from the normalized scan value:
 
   ```text
-  power_dB = min_power_mdb / 1000 + (raw / 65535.0) * (max_power_mdb - min_power_mdb) / 1000
+  spl_dB = min_power_mdb / 1000 + (raw / 65535.0) * (max_power_mdb - min_power_mdb) / 1000
+  p_pa = 20e-6 * 10^(spl_dB / 20)
   ```
 
 - Timestamps: `timestamp_ns` is Unix nanoseconds and `arrival_ms` is Unix milliseconds.

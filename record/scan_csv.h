@@ -10,7 +10,7 @@ namespace beamedge
     {
         /**
          * @brief Export one scan frame as exactly three CSV columns:
-         *        alt_deg, az_deg, power_db.
+         *        alt_deg, az_deg, spl_db.
          */
         bool exportScanFrameToCsv(const ScanFrame &frame,
                                   const QString &csvPath,

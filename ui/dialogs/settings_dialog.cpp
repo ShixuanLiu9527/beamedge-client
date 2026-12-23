@@ -269,6 +269,24 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->scanTaperLabelWidget_ = scan_form->labelForField(this->scanTaperCombo_);
     scan_form->addRow(I18N("扫描点数"), this->scanPointsSpin_);
     scan_form->addRow(I18N("最低俯仰角"), this->scanAltMinSpin_);
+    this->scanWeightingCombo_ = new QComboBox;
+    this->scanWeightingCombo_->addItem(I18N("Z (不记权)"), QStringLiteral("Z"));
+    this->scanWeightingCombo_->addItem(QStringLiteral("A"), QStringLiteral("A"));
+    this->scanWeightingCombo_->addItem(QStringLiteral("B"), QStringLiteral("B"));
+    const int weighting_index =
+        this->scanWeightingCombo_->findData(this->config_.scanWeighting);
+    this->scanWeightingCombo_->setCurrentIndex(weighting_index >= 0 ? weighting_index : 0);
+    scan_form->addRow(I18N("频率计权"), this->scanWeightingCombo_);
+    this->sensitivityEdit_ = new QLineEdit;
+    this->sensitivityEdit_->setReadOnly(true);
+    this->sensitivityEdit_->setEnabled(false);
+    this->sensitivityEdit_->setText(QStringLiteral("-"));
+    this->opAmpGainEdit_ = new QLineEdit;
+    this->opAmpGainEdit_->setReadOnly(true);
+    this->opAmpGainEdit_->setEnabled(false);
+    this->opAmpGainEdit_->setText(QStringLiteral("-"));
+    scan_form->addRow(I18N("麦克风灵敏度"), this->sensitivityEdit_);
+    scan_form->addRow(I18N("运放增益"), this->opAmpGainEdit_);
     SetFieldToolTip(scan_form, this->scanAlgorithmCombo_,
                     I18N("CBF 为常规波束形成(默认); MVDR-DL 使用对角加载协方差, "
                                    "求解失败时逐频点回退 CBF. 修改后重新开启扫描生效."));
@@ -279,6 +297,13 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                     I18N("服务器斐波那契网格的 points(half) 参数, 默认 100. 普通使用无需修改."));
     SetFieldToolTip(scan_form, this->scanAltMinSpin_,
                     I18N("扫描半球最低俯仰角, 默认 15 度. 低于该角度的点不生成."));
+    SetFieldToolTip(scan_form, this->scanWeightingCombo_,
+                    I18N("扫描 SPL 频率计权 (IEC 61672): Z 不记权, A/B 计权. "
+                         "修改后重新开启扫描生效."));
+    SetFieldToolTip(scan_form, this->sensitivityEdit_,
+                    I18N("来自服务端阵列配置的 1 kHz 麦克风灵敏度, dB re 1 V/Pa RMS (只读)."));
+    SetFieldToolTip(scan_form, this->opAmpGainEdit_,
+                    I18N("来自服务端阵列配置的麦克风到 ADC 电压增益, V/V (只读)."));
     const auto update_scan_taper_visibility = [this]()
     {
         const bool cbf = this->scanAlgorithmCombo_ != nullptr &&
@@ -294,7 +319,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
             { update_scan_taper_visibility(); });
     update_scan_taper_visibility();
     auto *scan_note = MakeHint(
-        I18N("默认 CBF / Chebyshev / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
+        I18N("默认 CBF / Chebyshev / Z 计权 / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
     scan_form->addRow(scan_note);
     algorithm_layout->addWidget(scan_panel);
     algorithm_layout->addStretch(1);
@@ -467,6 +492,38 @@ void beamedge::client::SettingsDialog::setAlgorithmStatus(const QString &text)
         this->algorithmStatusLabel_->setText(text);
 }
 
+void beamedge::client::SettingsDialog::setScanWeighting(const QString &weighting)
+{
+    if (this->scanWeightingCombo_ == nullptr)
+        return;
+    const QString normalized = weighting.trimmed().toUpper();
+    const int index = this->scanWeightingCombo_->findData(normalized);
+    if (index < 0)
+        return;
+    const QSignalBlocker blocker(this->scanWeightingCombo_);
+    this->scanWeightingCombo_->setCurrentIndex(index);
+}
+
+void beamedge::client::SettingsDialog::setCalibrationValues(double sensitivityDb,
+                                                             bool sensitivityValid,
+                                                             double gain,
+                                                             bool gainValid)
+{
+    if (this->sensitivityEdit_ != nullptr)
+    {
+        this->sensitivityEdit_->setText(
+            sensitivityValid
+                ? QStringLiteral("%1 dB re 1 V/Pa").arg(sensitivityDb, 0, 'f', 2)
+                : QStringLiteral("-"));
+    }
+    if (this->opAmpGainEdit_ != nullptr)
+    {
+        this->opAmpGainEdit_->setText(
+            gainValid ? QStringLiteral("%1 V/V").arg(gain, 0, 'f', 2)
+                      : QStringLiteral("-"));
+    }
+}
+
 void beamedge::client::SettingsDialog::setCurrentTab(int index)
 {
     if (this->tabs_ != nullptr)
@@ -524,6 +581,7 @@ bool beamedge::client::SettingsDialog::applyChanges()
     this->config_.scanAltMinDeg = this->scanAltMinSpin_->value();
     this->config_.scanAlgorithm = this->scanAlgorithmCombo_->currentData().toString();
     this->config_.scanTaper = this->scanTaperCombo_->currentData().toString();
+    this->config_.scanWeighting = this->scanWeightingCombo_->currentData().toString();
     this->config_.recordingDirectory = directory;
     this->config_.recordingBitDepth = this->recordingBitDepthCombo_->currentData().toInt();
     if (this->languageCombo_ != nullptr)

@@ -68,7 +68,7 @@ QByteArray beamedge::client::makeScanRecord(const ScanFrame &frame)
     for (int i = 0; i < frame.values.size(); i++)
     {
         const quint32 value = static_cast<quint32>(
-            static_cast<qint32>(std::llround(frame.powerDbAt(i) * 1000.0)));
+            static_cast<qint32>(std::llround(frame.splDbAt(i) * 1000.0)));
         sample_data[i * 4 + 0] = static_cast<char>(value & 0xFF);
         sample_data[i * 4 + 1] = static_cast<char>((value >> 8) & 0xFF);
         sample_data[i * 4 + 2] = static_cast<char>((value >> 16) & 0xFF);

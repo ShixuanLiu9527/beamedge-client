@@ -18,7 +18,7 @@ namespace beamedge
         /**
          * @brief Writes spatial-scan power frames to a self-describing .escn file.
          *
-         * Only power is stored, as int32 milli-dB. Linear values are derived on display.
+         * Only dB SPL is stored, as int32 milli-dB. Sound pressure is derived on display.
          */
         class ScanRecordingWriter
         {

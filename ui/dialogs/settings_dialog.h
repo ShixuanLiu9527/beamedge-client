@@ -48,6 +48,11 @@ namespace beamedge
             void accept() override;
             void setAlgorithmValues(const AlgorithmValues &values);
             void setAlgorithmStatus(const QString &text);
+            void setScanWeighting(const QString &weighting);
+            void setCalibrationValues(double sensitivityDb,
+                                      bool sensitivityValid,
+                                      double gain,
+                                      bool gainValid);
             void setApplyPending();
             void setApplySuccess();
             void setApplyFailure(const QString &message);
@@ -80,6 +85,9 @@ namespace beamedge
             QComboBox *scanAlgorithmCombo_ = nullptr;
             QComboBox *scanTaperCombo_ = nullptr;
             QWidget *scanTaperLabelWidget_ = nullptr;
+            QComboBox *scanWeightingCombo_ = nullptr;
+            QLineEdit *sensitivityEdit_ = nullptr;
+            QLineEdit *opAmpGainEdit_ = nullptr;
             QDoubleSpinBox *samplingFrequencySpin_ = nullptr;
             QDoubleSpinBox *waveVelocitySpin_ = nullptr;
             QDoubleSpinBox *lowerFrequencySpin_ = nullptr;
