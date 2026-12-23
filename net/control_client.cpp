@@ -32,8 +32,17 @@ beamedge::client::ControlClient::ControlClient(std::shared_ptr<FrameQueue<BeamFr
 
 beamedge::client::ControlClient::~ControlClient()
 {
+    if (this->connectTimer_ != nullptr)
+        this->connectTimer_->stop();
+    if (this->commandTimer_ != nullptr)
+        this->commandTimer_->stop();
+    if (this->heartbeatTimer_ != nullptr)
+        this->heartbeatTimer_->stop();
     if (this->socket_ != nullptr)
+    {
+        this->socket_->disconnect(this);
         this->socket_->abort();
+    }
 }
 
 void beamedge::client::ControlClient::initialize()

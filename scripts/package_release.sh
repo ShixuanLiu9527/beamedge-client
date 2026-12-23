@@ -98,9 +98,13 @@ fail()
     exit 1
 }
 
-VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*beamedge_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
+VERSION_FILE="${ROOT_DIR}/VERSION"
+if [ ! -s "${VERSION_FILE}" ]; then
+    fail "Missing or empty VERSION file: ${VERSION_FILE}"
+fi
+VERSION="$(head -n 1 "${VERSION_FILE}" | tr -d '[:space:]')"
 if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    fail "Cannot read the project version from CMakeLists.txt."
+    fail "Invalid version in VERSION: '${VERSION}'."
 fi
 
 mkdir -p "${PORTABLE_DIR}" "${DIST_DIR}"

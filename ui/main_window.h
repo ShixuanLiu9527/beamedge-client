@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QMainWindow>
+#include <QPointer>
 #include <QStringList>
 #include "core/algorithm_values.h"
 #include "core/app_config.h"
@@ -49,7 +50,10 @@ namespace beamedge
             Q_OBJECT
 
         public:
-            explicit MainWindow(QWidget *parent = nullptr);
+            explicit MainWindow(const AppConfig &config,
+                                bool configCreated,
+                                const QString &configError,
+                                QWidget *parent = nullptr);
             ~MainWindow() override;
 
             void connectToServer(const QString &host, quint16 port);
@@ -178,6 +182,11 @@ namespace beamedge
             QString recordingDirectoryPath() const;
             QString numberString(double value) const;
             void applyAlgorithmParameters(const QJsonObject &params);
+            AlgorithmValues configAlgorithmValues() const;
+            void setConfigAlgorithmValues(const AlgorithmValues &values);
+            void applyAlgorithmValuesToUi(const AlgorithmValues &values,
+                                          bool updateSettingsDialog);
+            bool saveConfigWithErrorLog(const QString &context);
             void applyInferenceMetadata(const QJsonObject &params);
             void applyServerLimits();
             void applyConfig(const AppConfig &config);
@@ -216,6 +225,7 @@ namespace beamedge
             bool sensitivityValid_ = false;
             bool opAmpGainValid_ = false;
             bool syncServerScanDefaults_ = false;
+            bool algorithmSyncAttempted_ = false;
             double scanTaperSidelobeDb_ = 30.0;
             bool applyParametersPending_ = false;
             bool appliedAlgorithmValid_ = false;
@@ -359,13 +369,15 @@ namespace beamedge
 
             QPushButton *scanToggleButton_ = nullptr;
             QLabel *scanStatusLabel_ = nullptr;
+            QLabel *scanRateLabel_ = nullptr;
+            quint64 lastScanFrames_ = 0;
             QPushButton *scanRecordButton_ = nullptr;
             QPushButton *scanOpenPlaybackButton_ = nullptr;
             QPushButton *scanExportCsvButton_ = nullptr;
 
             QPushButton *recordButton_ = nullptr;
             QPushButton *openPlaybackButton_ = nullptr;
-            SettingsDialog *settingsDialog_ = nullptr;
+            QPointer<SettingsDialog> settingsDialog_;
 
             QLabel *runningLabel_ = nullptr;
             QLabel *inferenceLabel_ = nullptr;

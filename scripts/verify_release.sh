@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify a release tag against the repository before a release is built.
 #
-# Checks that the tag matches the project version in CMakeLists.txt and that
+# Checks that the tag matches the project version in VERSION and that
 # docs/releases/<tag>.md exists. This is the same check the GitHub release
 # workflow runs; root release.sh calls it before pushing the tag.
 set -euo pipefail
@@ -15,8 +15,8 @@ usage()
     cat <<EOF
 Usage: $0 [--tag] TAG
 
-Verify release tag TAG (for example v1.0.0) against CMakeLists.txt and the
-release notes. When TAG is omitted, GITHUB_REF_NAME is used.
+Verify release tag TAG (for example v1.0.0) against VERSION and the release
+notes. When TAG is omitted, GITHUB_REF_NAME is used.
 EOF
 }
 
@@ -56,9 +56,13 @@ if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "Invalid tag '${TAG}'. Expected the form v<major>.<minor>.<patch>, for example v1.0.0."
 fi
 
-VERSION="$(sed -n 's/^[[:space:]]*project[[:space:]]*([[:space:]]*beamedge_client[[:space:]]\+VERSION[[:space:]]\+\([0-9]\+\.[0-9]\+\.[0-9]\+\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt" | head -n 1)"
-if [ -z "${VERSION}" ]; then
-    fail "Cannot read the project version from CMakeLists.txt."
+VERSION_FILE="${ROOT_DIR}/VERSION"
+if [ ! -s "${VERSION_FILE}" ]; then
+    fail "Missing or empty VERSION file."
+fi
+VERSION="$(head -n 1 "${VERSION_FILE}" | tr -d '[:space:]')"
+if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    fail "Invalid version in VERSION: '${VERSION}'."
 fi
 if [ "${TAG}" != "v${VERSION}" ]; then
     fail "Tag ${TAG} does not match project version v${VERSION}."

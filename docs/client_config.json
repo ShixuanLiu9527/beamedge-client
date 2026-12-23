@@ -32,5 +32,17 @@
         "algorithm": "cbf",
         "taper": "chebyshev",
         "weighting": "Z"
+    },
+    "algorithm": {
+        "fs": 10000.0,
+        "wave_velocity": 346.0,
+        "lower_frequency": 500.0,
+        "upper_frequency": 3000.0,
+        "snapshot_window_size": 200.0,
+        "covariance_average_index": 0.8
+    },
+    "ui": {
+        "language": "zh",
+        "theme": "dark"
     }
 }

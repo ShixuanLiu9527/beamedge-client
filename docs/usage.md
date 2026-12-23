@@ -194,13 +194,14 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 Operations:
 
 - `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
-- Once enabled, the server pushes scan frames up to 60 Hz and the client draws the heat map on the `Spatial scan` tab.
+- Once enabled, the server pushes scan frames up to 60 Hz and the client draws the heat map on the `Spatial scan` tab; `Scan rate` at the right of the toolbar shows the actual `SCAN_DATA` frame rate received in the latest statistics window (Hz).
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
 
 Heat map notes:
 
 - The center is near the zenith and the outer ring is at low elevation. North `N` is up, east `E` is right, south `S` is down, and west `W` is left.
-- The sparse Fibonacci samples are interpolated onto a smooth regular grid before display; the header box shows `alt min`, `min SPL` and `max SPL`. Scan algorithm, scan taper, frequency weighting (`Z`, `A` or `B`), points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), Z weighting, 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. The 1 kHz microphone sensitivity and op-amp gain read from the server array configuration are shown read-only in the same panel. On the first launch the client reads the current scan parameters from the server and saves them to `client_config.json`; later launches reuse the saved values. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
+- The sparse Fibonacci samples are interpolated onto a smooth regular grid before display; the header box shows `alt min`, `min SPL` and `max SPL`. Scan algorithm, scan taper, frequency weighting (`Z`, `A` or `B`), points and minimum elevation are in Settings -> `Algorithm & scan`; defaults are CBF, Chebyshev (30 dB sidelobe attenuation), Z weighting, 100 and 15 degrees. The taper selector is shown only when the scan algorithm is CBF; MVDR-DL is adaptive. The 1 kHz microphone sensitivity and op-amp gain read from the server array configuration are shown read-only in the same panel. On the first launch the client reads the current algorithm and scan parameters from the server and saves them to `client_config.json`; later launches reuse the saved values. Changes take effect the next time scanning is enabled; if scanning is already enabled when Settings is applied, the client automatically restarts it.
+- How quickly the scan hot spot clears after sound stops is governed by the server covariance exponential averaging; reducing `Snapshot window` in Settings -> `Algorithm & scan` makes the scan respond faster and clear the hot spot sooner (smaller is faster, larger is smoother). The client adds no extra temporal smoothing and displays the latest received scan frame.
 - Colors are normalized by the server-provided minimum/maximum dB SPL to `uint16`; the client restores dB SPL using `min_power_mdb` and `max_power_mdb`.
 - Hovering the mouse shows the cursor `alt`, `az` and interpolated value.
 - The map marks the peak SPL point and the current beam pointing.
@@ -449,7 +450,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Software settings | Interface | Language | Chinese | Chinese or English | Immediately on `Apply` |
 | Software settings | Interface | Theme | Dark | Dark or light | Immediately on `Apply` |
 
-Algorithm values are kept in memory and are not written to `client_config.json`. The client reads them from the server after connecting. Clicking `Apply` sends them to the server only when the client is connected and the values changed; unchanged values do not restart the beamformer. When scan settings changed and scan is enabled, `Apply` sends a new `enable_scan` with the updated parameters to restart scanning.
+All settings are saved to the local `client_config.json` when modified and restored automatically on the next startup; language and theme take effect immediately and are also saved when the Settings dialog closes. On the first launch, algorithm and scan parameters are read from the server and saved locally; later launches prefer the saved local algorithm parameters and automatically restore them to the server with `change_algorithm_parameters` if they differ after connecting. Clicking `Apply` sends them to the server only when the client is connected and the values changed; unchanged values do not restart the beamformer. When scan settings changed and scan is enabled, `Apply` sends a new `enable_scan` with the updated parameters to restart scanning.
 
 Configuration file location:
 
@@ -483,6 +484,14 @@ Configuration file fields:
 | `recording.directory` | string | Recording directory; relative paths are resolved against the `Documents` folder |
 | `recording.bit_depth` | number | `16` (default, symmetric quantization) or `32` |
 | `heatmap.resolution` | number | Heat map interpolation resolution, default 256, range 64 to 1024 |
+| `algorithm.fs` | number | Algorithm sample rate, Hz, default 10000 |
+| `algorithm.wave_velocity` | number | Sound speed, m/s, default 346 |
+| `algorithm.lower_frequency` | number | Passband lower limit, Hz, default 500 |
+| `algorithm.upper_frequency` | number | Passband upper limit, Hz, default 3000 |
+| `algorithm.snapshot_window_size` | number | Covariance exponential averaging snapshot window, default 200 |
+| `algorithm.covariance_average_index` | number | Covariance adjacent-frequency averaging coefficient, default 0.8 |
+| `ui.language` | string | Interface language: `zh` (default) or `en` |
+| `ui.theme` | string | Interface theme: `dark` (default) or `light` |
 
 When loading the configuration, out-of-range values are clamped to the valid range. Deleting `client_config.json` in AppData and restarting regenerates the default configuration.
 

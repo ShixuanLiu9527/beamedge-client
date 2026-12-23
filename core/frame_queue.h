@@ -31,6 +31,7 @@ namespace beamedge
                     ++dropped_;
                 }
                 queue_.enqueue(value);
+                ++pushed_;
             }
 
             bool tryPop(T *value)
@@ -60,6 +61,24 @@ namespace beamedge
                 return count;
             }
 
+            /** Discard queued backlog and pop only the newest item. */
+            bool takeLatest(T *value)
+            {
+                if (value == nullptr)
+                    return false;
+                QMutexLocker locker(&mutex_);
+                if (queue_.isEmpty())
+                    return false;
+                while (queue_.size() > 1)
+                {
+                    queue_.dequeue();
+                    ++dropped_;
+                }
+                *value = queue_.dequeue();
+                ++taken_;
+                return true;
+            }
+
             int size() const
             {
                 QMutexLocker locker(&mutex_);
@@ -78,6 +97,13 @@ namespace beamedge
                 return taken_;
             }
 
+            /** Total number of items ever pushed, including dropped ones. */
+            quint64 pushed() const
+            {
+                QMutexLocker locker(&mutex_);
+                return pushed_;
+            }
+
             void clear()
             {
                 QMutexLocker locker(&mutex_);
@@ -92,6 +118,7 @@ namespace beamedge
             int capacity_;
             quint64 dropped_ = 0;
             quint64 taken_ = 0;
+            quint64 pushed_ = 0;
         };
     }
 }

@@ -510,13 +510,15 @@ namespace
 
 }
 
-beamedge::client::MainWindow::MainWindow(QWidget *parent)
+beamedge::client::MainWindow::MainWindow(const AppConfig &config,
+                                         bool configCreated,
+                                         const QString &configError,
+                                         QWidget *parent)
     : QMainWindow(parent)
 {
-    bool config_created = false;
-    QString config_error;
-    this->config_ = loadAppConfig(&config_created, &config_error);
-    this->syncServerScanDefaults_ = config_created;
+    this->config_ = config;
+    this->syncServerScanDefaults_ = configCreated;
+    this->algorithmValues_ = this->configAlgorithmValues();
     this->taskId_ = makeTaskId(QDateTime::currentSecsSinceEpoch());
 
     QSettings settings;
@@ -524,7 +526,7 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
     this->recentRecordings_ = settings.value(QStringLiteral("recent/recordings")).toStringList();
 
     this->beamQueue_ = std::make_shared<FrameQueue<BeamFrame>>(this->config_.beamQueueFrames);
-    this->scanQueue_ = std::make_shared<FrameQueue<ScanFrame>>(64);
+    this->scanQueue_ = std::make_shared<FrameQueue<ScanFrame>>(16);
     this->inferenceQueue_ = std::make_shared<FrameQueue<InferenceFrame>>(16);
     this->recorder_ = std::make_shared<RecordingWriter>();
     this->recorder_->setErrorCallback([this](const QString &error)
@@ -557,13 +559,15 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
     this->updateWaveformApplyFeedback();
     this->updateSaveStatusUi();
 
-    this->waveformBuffer_.configure(10000.0, this->config_.historySeconds);
+    this->waveformBuffer_.configure(this->algorithmValues_.samplingFrequency,
+                                    this->config_.historySeconds);
     this->waveformWidget_->setBuffer(&this->waveformBuffer_);
     this->waveformWidget_->setDefaultWindowSeconds(this->config_.defaultWindowSeconds);
     this->waveformWidget_->setViewWindowSeconds(this->config_.defaultWindowSeconds);
     this->windowSecondsSpin_->setValue(this->config_.defaultWindowSeconds);
 
     this->dataTimer_ = new QTimer(this);
+    this->dataTimer_->setTimerType(Qt::PreciseTimer);
     this->dataTimer_->setInterval(16);
     connect(this->dataTimer_, &QTimer::timeout, this, &MainWindow::onDataTimer);
     this->dataTimer_->start();
@@ -611,9 +615,9 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
     }
     this->logMessage(LOG("配置文件: %1%2")
                          .arg(appConfigFilePath(),
-                              config_created ? LOG("(已创建)") : QString()));
-    if (!config_error.isEmpty())
-        this->logMessage(LOG("配置读取: ") + config_error);
+                              configCreated ? LOG("(已创建)") : QString()));
+    if (!configError.isEmpty())
+        this->logMessage(LOG("配置读取: ") + configError);
     this->statusBar()->showMessage(I18N("就绪"));
     this->resize(1220, 820);
 
@@ -729,7 +733,8 @@ beamedge::client::MainWindow::~MainWindow()
 
 void beamedge::client::MainWindow::buildUi()
 {
-    this->setWindowTitle(QStringLiteral("BeamEdge Client"));
+    this->setWindowTitle(QStringLiteral("BeamEdge Client %1")
+                             .arg(QCoreApplication::applicationVersion()));
     this->setWindowIcon(makeAppIcon());
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("appRoot"));
@@ -1541,6 +1546,10 @@ void beamedge::client::MainWindow::buildUi()
     heat_toolbar->addWidget(this->threeDButton_);
     heat_toolbar->addWidget(this->inferenceToggleButton_);
     heat_toolbar->addStretch(1);
+    this->scanRateLabel_ = MakeHint(I18N("扫描帧率: -"));
+    this->scanRateLabel_->setToolTip(
+        I18N("最近一次统计窗口内实际收到的 SCAN_DATA 帧频率."));
+    heat_toolbar->addWidget(this->scanRateLabel_);
 
     this->scanPlaybackBar_ = new QWidget;
     auto *scan_playback_layout = new QHBoxLayout(this->scanPlaybackBar_);
@@ -2053,23 +2062,49 @@ void beamedge::client::MainWindow::setupNetwork()
 
 void beamedge::client::MainWindow::shutdownNetwork()
 {
-    if (this->client_ != nullptr && this->networkThread_ != nullptr && this->networkThread_->isRunning())
+    QThread *thread = this->networkThread_;
+    ControlClient *client = this->client_;
+    this->networkThread_ = nullptr;
+    this->client_ = nullptr;
+    if (thread == nullptr)
+        return;
+    thread->setParent(nullptr);
+    if (client != nullptr && thread->isRunning())
     {
-        QMetaObject::invokeMethod(this->client_, "doShutdown", Qt::BlockingQueuedConnection);
+        QMetaObject::invokeMethod(client,
+                                  [client]()
+                                  {
+                                      client->doShutdown();
+                                      if (QThread *current = QThread::currentThread())
+                                          current->quit();
+                                  },
+                                  Qt::QueuedConnection);
     }
-    if (this->networkThread_ != nullptr)
+    if (thread->isRunning())
     {
-        this->networkThread_->quit();
-        this->networkThread_->wait(3000);
-        delete this->networkThread_;
-        this->networkThread_ = nullptr;
-        this->client_ = nullptr;
+        if (!thread->wait(5000))
+        {
+            qWarning() << "[client] network thread did not stop in time; terminating";
+            thread->terminate();
+            thread->wait(1000);
+        }
     }
+    if (thread->isRunning())
+        return;
+    delete thread;
 }
 
 void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
 {
     this->closing_ = true;
+    if (this->dataTimer_ != nullptr)
+        this->dataTimer_->stop();
+    if (this->statusTimer_ != nullptr)
+        this->statusTimer_->stop();
+    if (this->recordPulseTimer_ != nullptr)
+        this->recordPulseTimer_->stop();
+    if (this->connectSpinnerTimer_ != nullptr)
+        this->connectSpinnerTimer_->stop();
     if (this->reconnectTimer_ != nullptr)
         this->reconnectTimer_->stop();
     if (this->playbackTimer_ != nullptr)
@@ -2541,6 +2576,8 @@ void beamedge::client::MainWindow::onBoardConnectClicked()
 
 void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QString &detail)
 {
+    if (this->closing_)
+        return;
     if (detail == QStringLiteral("连接中..."))
     {
         this->connecting_ = true;
@@ -2573,6 +2610,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     this->applyParametersPending_ = false;
     this->applyBeamformerPending_ = false;
     this->applyRedirectPending_ = false;
+    this->algorithmSyncAttempted_ = false;
     this->appliedAlgorithmValid_ = false;
     this->appliedBeamformerValid_ = false;
     this->appliedRedirectValid_ = false;
@@ -2640,6 +2678,8 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                                                    const QString &info,
                                                    const QJsonObject &params)
 {
+    if (this->closing_)
+        return;
     const QString detail = QStringLiteral("%1  cmd=%2  id=%3  error=%4  %5")
                                .arg(ok ? QStringLiteral("OK") : QStringLiteral("FAILED"))
                                .arg(cmd)
@@ -2676,6 +2716,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         if (cmd == QStringLiteral("change_algorithm_parameters"))
         {
             this->applyParametersPending_ = false;
+            this->algorithmSyncAttempted_ = true;
             this->logMessage(LOG("参数应用失败, 重新读取服务端参数"));
             this->sendCommand(QStringLiteral("read_algorithm_parameters"));
         }
@@ -2916,6 +2957,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         this->appliedAlgorithmValues_ = this->pendingAlgorithmValues_;
         this->appliedAlgorithmValid_ = true;
         this->applyParametersPending_ = false;
+        this->algorithmSyncAttempted_ = true;
         if (this->settingsPendingAlgorithmAcks_ > 0)
             --this->settingsPendingAlgorithmAcks_;
         this->updateApplyFeedback();
@@ -3006,6 +3048,8 @@ void beamedge::client::MainWindow::onProtocolError(const QString &detail)
 
 void beamedge::client::MainWindow::onDataTimer()
 {
+    if (this->closing_)
+        return;
     QVector<BeamFrame> frames;
     const int count = this->beamQueue_->drain(&frames, 128);
     if (count > 0)
@@ -3032,35 +3076,29 @@ void beamedge::client::MainWindow::onDataTimer()
         }
     }
 
-    QVector<ScanFrame> scans;
-    const int scan_count = this->scanQueue_->drain(&scans, 16);
-    if (scan_count > 0)
+    ScanFrame latest_scan;
+    if (this->scanQueue_->takeLatest(&latest_scan))
     {
-        for (const ScanFrame &scan : scans)
-        {
-            if (this->lastScanSequence_ >= 0 && scan.sequence > static_cast<quint32>(this->lastScanSequence_ + 1))
-                this->sequenceDropped_ += static_cast<quint64>(scan.sequence - this->lastScanSequence_ - 1);
-            this->lastScanSequence_ = scan.sequence;
-        }
-        this->latestScan_ = scans.back();
+        if (this->lastScanSequence_ >= 0 &&
+            latest_scan.sequence > static_cast<quint32>(this->lastScanSequence_ + 1))
+            this->sequenceDropped_ += static_cast<quint64>(latest_scan.sequence -
+                                                           static_cast<quint32>(this->lastScanSequence_ + 1));
+        this->lastScanSequence_ = latest_scan.sequence;
+        this->latestScan_ = latest_scan;
         this->hasScan_ = true;
         if (!this->scanPlaybackActive_)
             this->hemisphereWidget_->setScanFrame(this->latestScan_);
     }
 
-    QVector<InferenceFrame> inferences;
-    const int inference_count = this->inferenceQueue_->drain(&inferences, 4);
-    if (inference_count > 0)
+    InferenceFrame latest_inference;
+    if (this->inferenceQueue_->takeLatest(&latest_inference))
     {
-        for (const InferenceFrame &inference : inferences)
-        {
-            if (this->lastInferenceSequence_ >= 0 &&
-                inference.sequence > static_cast<quint64>(this->lastInferenceSequence_ + 1))
-                this->sequenceDropped_ += inference.sequence -
-                                         static_cast<quint64>(this->lastInferenceSequence_ + 1);
-            this->lastInferenceSequence_ = static_cast<qint64>(inference.sequence);
-            this->latestInference_ = inference;
-        }
+        if (this->lastInferenceSequence_ >= 0 &&
+            latest_inference.sequence > static_cast<quint64>(this->lastInferenceSequence_ + 1))
+            this->sequenceDropped_ += latest_inference.sequence -
+                                      static_cast<quint64>(this->lastInferenceSequence_ + 1);
+        this->lastInferenceSequence_ = static_cast<qint64>(latest_inference.sequence);
+        this->latestInference_ = latest_inference;
         this->hasInference_ = !this->latestInference_.values.isEmpty();
         if (this->hasInference_)
         {
@@ -3095,16 +3133,30 @@ void beamedge::client::MainWindow::onDataTimer()
             this->updateSpectrum();
         }
     }
-    this->updateStatusLabels();
 }
 
 void beamedge::client::MainWindow::onStatusTimer()
 {
+    if (this->closing_)
+        return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const qint64 elapsed = std::max<qint64>(1, now - this->statusWindowStartMs_);
     const double rate = this->framesSinceStatus_ * 1000.0 / elapsed;
     this->framesSinceStatus_ = 0;
     this->statusWindowStartMs_ = now;
+
+    const quint64 scan_frames = this->scanQueue_ != nullptr ? this->scanQueue_->pushed() : 0;
+    const quint64 scan_delta = scan_frames >= this->lastScanFrames_
+                                   ? scan_frames - this->lastScanFrames_
+                                   : 0;
+    this->lastScanFrames_ = scan_frames;
+    const double scan_rate = scan_delta * 1000.0 / elapsed;
+    if (this->scanRateLabel_ != nullptr)
+    {
+        this->scanRateLabel_->setText(
+            this->connected_ ? I18N("扫描帧率: %1 Hz").arg(scan_rate, 0, 'f', 1)
+                             : I18N("扫描帧率: -"));
+    }
 
     const quint64 rx = this->client_ != nullptr ? this->client_->receivedBytes() : 0;
     this->dataStatusLabel_->setText(
@@ -3156,14 +3208,17 @@ void beamedge::client::MainWindow::onApplyAlgorithmFromMain()
         return;
     }
     this->algorithmValues_ = values;
+    this->setConfigAlgorithmValues(values);
+    this->saveConfigWithErrorLog(LOG("算法参数"));
     if (!this->serverReady())
     {
-        this->logMessage(LOG("服务器身份未确认, 算法参数未下发"));
+        this->logMessage(LOG("服务器身份未确认, 算法参数已保存到本地配置"));
         this->updateApplyFeedback();
         return;
     }
     this->pendingAlgorithmValues_ = values;
     this->applyParametersPending_ = true;
+    this->algorithmSyncAttempted_ = true;
     this->updateApplyFeedback();
     this->sendCommand(QStringLiteral("change_algorithm_parameters"),
                       this->algorithmParameters(values));
@@ -4297,6 +4352,23 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
                 this->onMockClicked();
             });
     dialog.exec();
+    const AppConfig dialog_config = dialog.config();
+    if (dialog_config.language != this->config_.language ||
+        dialog_config.theme != this->config_.theme)
+    {
+        AppConfig updated = this->config_;
+        updated.language = dialog_config.language;
+        updated.theme = dialog_config.theme;
+        updated.hasUiSettings = true;
+        QString error;
+        if (!saveAppConfig(updated, &error))
+            this->logMessage(LOG("保存界面设置失败: ") + error);
+        else
+        {
+            this->config_ = updated;
+            this->logMessage(LOG("界面设置已保存: ") + appConfigFilePath());
+        }
+    }
     this->settingsDialog_ = nullptr;
 }
 
@@ -4309,7 +4381,33 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
     }
 
     const AppConfig previous = this->config_;
-    const AppConfig updated = dialog.config();
+    AppConfig updated = dialog.config();
+    const AlgorithmValues updated_algorithm = dialog.algorithmValues();
+    const AlgorithmValues current_algorithm = this->algorithmValues_;
+    const bool algorithm_changed =
+        !SameValue(updated_algorithm.samplingFrequency, current_algorithm.samplingFrequency) ||
+        !SameValue(updated_algorithm.waveVelocity, current_algorithm.waveVelocity) ||
+        !SameValue(updated_algorithm.lowerFrequency, current_algorithm.lowerFrequency) ||
+        !SameValue(updated_algorithm.upperFrequency, current_algorithm.upperFrequency) ||
+        !SameValue(updated_algorithm.snapshotWindow, current_algorithm.snapshotWindow) ||
+        !SameValue(updated_algorithm.covarianceAverage, current_algorithm.covarianceAverage);
+    if (algorithm_changed)
+    {
+        QString validation_error;
+        if (!this->validateAlgorithmValues(updated_algorithm, &validation_error))
+        {
+            this->logMessage(LOG("算法参数未应用: ") + validation_error);
+            dialog.setApplyFailure(I18N("算法参数无效: ") + validation_error);
+            return;
+        }
+        updated.algorithmSamplingFrequency = updated_algorithm.samplingFrequency;
+        updated.algorithmWaveVelocity = updated_algorithm.waveVelocity;
+        updated.algorithmLowerFrequency = updated_algorithm.lowerFrequency;
+        updated.algorithmUpperFrequency = updated_algorithm.upperFrequency;
+        updated.algorithmSnapshotWindow = updated_algorithm.snapshotWindow;
+        updated.algorithmCovarianceAverage = updated_algorithm.covarianceAverage;
+        updated.hasAlgorithmSettings = true;
+    }
     QString error;
     if (!saveAppConfig(updated, &error))
     {
@@ -4326,38 +4424,14 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
     this->settingsPendingAlgorithmAcks_ = 0;
     this->settingsPendingScanAcks_ = 0;
 
-    const AlgorithmValues updated_algorithm = dialog.algorithmValues();
-    const AlgorithmValues current_algorithm = this->algorithmValues_;
-    const bool algorithm_changed =
-        updated_algorithm.samplingFrequency != current_algorithm.samplingFrequency ||
-        updated_algorithm.waveVelocity != current_algorithm.waveVelocity ||
-        updated_algorithm.lowerFrequency != current_algorithm.lowerFrequency ||
-        updated_algorithm.upperFrequency != current_algorithm.upperFrequency ||
-        updated_algorithm.snapshotWindow != current_algorithm.snapshotWindow ||
-        updated_algorithm.covarianceAverage != current_algorithm.covarianceAverage;
     if (algorithm_changed)
     {
-        QString validation_error;
-        if (!this->validateAlgorithmValues(updated_algorithm, &validation_error))
-        {
-            this->settingsApplyActive_ = false;
-            this->logMessage(LOG("算法参数未应用: ") + validation_error);
-            dialog.setApplyFailure(I18N("算法参数无效: ") + validation_error);
-            return;
-        }
-        this->algorithmValues_ = updated_algorithm;
-        {
-            const QSignalBlocker blocker(this->fsSpin_);
-            if (updated_algorithm.samplingFrequency < this->fsSpin_->minimum())
-                this->fsSpin_->setMinimum(updated_algorithm.samplingFrequency);
-            if (updated_algorithm.samplingFrequency > this->fsSpin_->maximum())
-                this->fsSpin_->setMaximum(updated_algorithm.samplingFrequency);
-            this->fsSpin_->setValue(updated_algorithm.samplingFrequency);
-        }
+        this->applyAlgorithmValuesToUi(updated_algorithm, false);
         if (this->serverReady())
         {
             this->pendingAlgorithmValues_ = updated_algorithm;
             this->applyParametersPending_ = true;
+            this->algorithmSyncAttempted_ = true;
             this->updateApplyFeedback();
             this->sendCommand(QStringLiteral("change_algorithm_parameters"),
                               this->algorithmParameters(updated_algorithm));
@@ -4366,7 +4440,7 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
         }
         else
         {
-            this->logMessage(LOG("服务器身份未确认, 算法参数已保存, 连接后读取服务端参数"));
+            this->logMessage(LOG("服务器身份未确认, 算法参数已保存到本地配置"));
         }
     }
 
@@ -5352,6 +5426,9 @@ void beamedge::client::MainWindow::clearData()
         this->inferenceBarWidget_->setExpectedLength(0);
     }
     this->framesSinceStatus_ = 0;
+    this->lastScanFrames_ = this->scanQueue_ != nullptr ? this->scanQueue_->pushed() : 0;
+    if (this->scanRateLabel_ != nullptr)
+        this->scanRateLabel_->setText(I18N("扫描帧率: -"));
     this->statusWindowStartMs_ = QDateTime::currentMSecsSinceEpoch();
     this->waveformBuffer_.configure(this->algorithmValues_.samplingFrequency, this->config_.historySeconds);
     if (!this->playbackActive_)
@@ -5499,6 +5576,8 @@ void beamedge::client::MainWindow::updateThreeDView(bool enabled)
 
 void beamedge::client::MainWindow::retranslateDynamicUi()
 {
+    if (this->scanRateLabel_ != nullptr && !this->connected_)
+        this->scanRateLabel_->setText(I18N("扫描帧率: -"));
     if (!this->connected_)
     {
         this->updateConnectionStatus(I18N("未连接"));
@@ -5827,7 +5906,7 @@ QJsonObject beamedge::client::MainWindow::scanRecordingMetadata(int index) const
 {
     QJsonObject metadata;
     metadata["protocol_version"] = 1;
-    metadata["client_version"] = QStringLiteral("0.1.0");
+    metadata["client_version"] = QCoreApplication::applicationVersion();
     metadata["sample_format"] = QStringLiteral("int32_millidb");
     metadata["data_mode"] = QStringLiteral("spl_db");
     const QString server = QStringLiteral("%1:%2")
@@ -6018,7 +6097,7 @@ QJsonObject beamedge::client::MainWindow::recordingMetadata(int index) const
 {
     QJsonObject metadata;
     metadata["protocol_version"] = 1;
-    metadata["client_version"] = QStringLiteral("0.1.0");
+    metadata["client_version"] = QCoreApplication::applicationVersion();
     const int bits = this->config_.recordingBitDepth == 32 ? 32 : 16;
     metadata["sample_rate_millihz"] = static_cast<qint64>(std::llround(this->currentSampleRateHz() * 1000.0));
     metadata["bits_per_sample"] = bits;
@@ -6057,6 +6136,77 @@ QString beamedge::client::MainWindow::recordingDirectoryPath() const
 QString beamedge::client::MainWindow::numberString(double value) const
 {
     return QString::number(value, 'f', 6);
+}
+
+beamedge::client::AlgorithmValues beamedge::client::MainWindow::configAlgorithmValues() const
+{
+    AlgorithmValues values;
+    values.samplingFrequency = this->config_.algorithmSamplingFrequency;
+    values.waveVelocity = this->config_.algorithmWaveVelocity;
+    values.lowerFrequency = this->config_.algorithmLowerFrequency;
+    values.upperFrequency = this->config_.algorithmUpperFrequency;
+    values.snapshotWindow = this->config_.algorithmSnapshotWindow;
+    values.covarianceAverage = this->config_.algorithmCovarianceAverage;
+    return values;
+}
+
+void beamedge::client::MainWindow::setConfigAlgorithmValues(const AlgorithmValues &values)
+{
+    this->config_.algorithmSamplingFrequency = values.samplingFrequency;
+    this->config_.algorithmWaveVelocity = values.waveVelocity;
+    this->config_.algorithmLowerFrequency = values.lowerFrequency;
+    this->config_.algorithmUpperFrequency = values.upperFrequency;
+    this->config_.algorithmSnapshotWindow = values.snapshotWindow;
+    this->config_.algorithmCovarianceAverage = values.covarianceAverage;
+    this->config_.hasAlgorithmSettings = true;
+}
+
+bool beamedge::client::MainWindow::saveConfigWithErrorLog(const QString &context)
+{
+    QString error;
+    if (saveAppConfig(this->config_, &error))
+        return true;
+    this->logMessage(LOG("保存配置失败") + QStringLiteral("(") + context +
+                     QStringLiteral("): ") + error);
+    return false;
+}
+
+void beamedge::client::MainWindow::applyAlgorithmValuesToUi(const AlgorithmValues &values,
+                                                            bool updateSettingsDialog)
+{
+    const AlgorithmValues previous = this->algorithmValues_;
+    const bool changed =
+        !SameValue(previous.samplingFrequency, values.samplingFrequency) ||
+        !SameValue(previous.waveVelocity, values.waveVelocity) ||
+        !SameValue(previous.lowerFrequency, values.lowerFrequency) ||
+        !SameValue(previous.upperFrequency, values.upperFrequency) ||
+        !SameValue(previous.snapshotWindow, values.snapshotWindow) ||
+        !SameValue(previous.covarianceAverage, values.covarianceAverage);
+    const double old_rate = this->waveformBuffer_.sampleRateHz();
+    this->algorithmValues_ = values;
+    if (values.samplingFrequency > 0.0)
+    {
+        this->waveformBuffer_.configure(values.samplingFrequency, this->config_.historySeconds);
+        if (old_rate <= 0.0 || std::abs(old_rate - values.samplingFrequency) > 1e-6)
+        {
+            this->waveformWidget_->setViewWindowSeconds(this->windowSecondsSpin_->value());
+            this->waveformWidget_->resetView();
+            this->logMessage(LOG("波形缓存已按采样率 %1 Hz 重新初始化")
+                                 .arg(values.samplingFrequency, 0, 'f', 3));
+        }
+        if (this->fsSpin_ != nullptr)
+        {
+            const QSignalBlocker blocker(this->fsSpin_);
+            if (values.samplingFrequency < this->fsSpin_->minimum())
+                this->fsSpin_->setMinimum(values.samplingFrequency);
+            if (values.samplingFrequency > this->fsSpin_->maximum())
+                this->fsSpin_->setMaximum(values.samplingFrequency);
+            this->fsSpin_->setValue(values.samplingFrequency);
+        }
+    }
+    if (updateSettingsDialog && changed && this->settingsDialog_ != nullptr)
+        this->settingsDialog_->setAlgorithmValues(this->algorithmValues_);
+    this->updateApplyFeedback();
 }
 
 void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &params)
@@ -6114,36 +6264,80 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
     this->sensitivityValid_ = sensitivity_valid;
     this->opAmpGainValid_ = op_amp_gain_valid;
 
-    const double old_rate = this->waveformBuffer_.sampleRateHz();
-    if (fs > 0.0)
-        this->algorithmValues_.samplingFrequency = fs;
-    this->algorithmValues_.waveVelocity = velocity;
-    this->algorithmValues_.lowerFrequency = lower;
-    this->algorithmValues_.upperFrequency = upper;
-    this->algorithmValues_.snapshotWindow = snapshot;
-    this->algorithmValues_.covarianceAverage = covariance;
-    if (fs > 0.0)
+    AlgorithmValues server_values;
+    server_values.samplingFrequency = fs > 0.0 ? fs : this->algorithmValues_.samplingFrequency;
+    server_values.waveVelocity = velocity;
+    server_values.lowerFrequency = lower;
+    server_values.upperFrequency = upper;
+    server_values.snapshotWindow = snapshot;
+    server_values.covarianceAverage = covariance;
+
+    const auto values_differ = [](const AlgorithmValues &a, const AlgorithmValues &b)
     {
-        this->waveformBuffer_.configure(fs, this->config_.historySeconds);
-        if (old_rate <= 0.0 || std::abs(old_rate - fs) > 1e-6)
+        return !SameValue(a.samplingFrequency, b.samplingFrequency) ||
+               !SameValue(a.waveVelocity, b.waveVelocity) ||
+               !SameValue(a.lowerFrequency, b.lowerFrequency) ||
+               !SameValue(a.upperFrequency, b.upperFrequency) ||
+               !SameValue(a.snapshotWindow, b.snapshotWindow) ||
+               !SameValue(a.covarianceAverage, b.covarianceAverage);
+    };
+
+    const bool use_server_defaults =
+        this->syncServerScanDefaults_ || !this->config_.hasAlgorithmSettings;
+    if (use_server_defaults)
+    {
+        this->applyAlgorithmValuesToUi(server_values, true);
+        this->setConfigAlgorithmValues(server_values);
+        const bool saved = this->saveConfigWithErrorLog(LOG("服务端默认算法参数"));
+        this->logMessage(LOG("已从服务端读取默认算法参数%1: fs=%2 Hz, 声速=%3 m/s, "
+                             "通带=%4..%5 Hz, 快照窗口=%6, 协方差平均=%7")
+                             .arg(saved ? LOG("并保存") : LOG("(保存失败)"))
+                             .arg(server_values.samplingFrequency, 0, 'f', 1)
+                             .arg(server_values.waveVelocity, 0, 'f', 1)
+                             .arg(server_values.lowerFrequency, 0, 'f', 1)
+                             .arg(server_values.upperFrequency, 0, 'f', 1)
+                             .arg(server_values.snapshotWindow, 0, 'f', 1)
+                             .arg(server_values.covarianceAverage, 0, 'f', 2));
+    }
+    else
+    {
+        const AlgorithmValues saved_values = this->configAlgorithmValues();
+        QString validation_error;
+        if (!this->validateAlgorithmValues(saved_values, &validation_error))
         {
-            this->waveformWidget_->setViewWindowSeconds(this->windowSecondsSpin_->value());
-            this->waveformWidget_->resetView();
-            this->logMessage(LOG("波形缓存已按采样率 %1 Hz 重新初始化").arg(fs, 0, 'f', 3));
+            this->logMessage(LOG("本地保存的算法参数无效 (%1), 使用服务端参数")
+                                 .arg(validation_error));
+            this->applyAlgorithmValuesToUi(server_values, true);
+            this->setConfigAlgorithmValues(server_values);
+            this->saveConfigWithErrorLog(LOG("服务端算法参数"));
+        }
+        else if (!this->algorithmSyncAttempted_ && values_differ(saved_values, server_values) &&
+                 this->serverReady())
+        {
+            this->algorithmSyncAttempted_ = true;
+            this->applyAlgorithmValuesToUi(saved_values, true);
+            this->pendingAlgorithmValues_ = saved_values;
+            this->applyParametersPending_ = true;
+            this->updateApplyFeedback();
+            this->sendCommand(QStringLiteral("change_algorithm_parameters"),
+                              this->algorithmParameters(saved_values));
+            this->logMessage(LOG("本地保存的算法参数与服务端不同, 正在恢复到服务端"));
+        }
+        else
+        {
+            this->applyAlgorithmValuesToUi(server_values, true);
+            if (values_differ(this->configAlgorithmValues(), server_values))
+            {
+                this->setConfigAlgorithmValues(server_values);
+                const bool saved = this->saveConfigWithErrorLog(LOG("同步服务端算法参数"));
+                if (saved)
+                    this->logMessage(LOG("已同步服务端算法参数到本地配置"));
+            }
         }
     }
-    if (fs > 0.0)
-    {
-        const QSignalBlocker blocker(this->fsSpin_);
-        if (fs < this->fsSpin_->minimum())
-            this->fsSpin_->setMinimum(fs);
-        if (fs > this->fsSpin_->maximum())
-            this->fsSpin_->setMaximum(fs);
-        this->fsSpin_->setValue(fs);
-    }
+
     if (this->settingsDialog_ != nullptr)
     {
-        this->settingsDialog_->setAlgorithmValues(this->algorithmValues_);
         this->settingsDialog_->setCalibrationValues(this->sensitivityAt1kHzDb_,
                                                     this->sensitivityValid_,
                                                     this->opAmpGain_,

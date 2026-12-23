@@ -143,12 +143,13 @@ namespace beamedge
             };
 
             void workerLoop();
+            bool computeCancelled(quint64 generation) const;
             Result compute(const QVector<float> &samples, double sampleRateHz,
-                           const Settings &settings);
+                           const Settings &settings, quint64 generation);
             Result computeSpectrum(const std::vector<double> &samples, double sampleRateHz,
                                    const Settings &settings);
             Result computeStft(const std::vector<double> &samples, double sampleRateHz,
-                               const Settings &settings);
+                               const Settings &settings, quint64 generation);
             void destroyPlan();
             QRect plotRect() const;
             QRect plotRectForSize(const QSize &size) const;

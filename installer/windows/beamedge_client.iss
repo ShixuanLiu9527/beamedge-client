@@ -3,7 +3,7 @@
 #define AppExeName "beamedge_client.exe"
 
 #ifndef AppVersion
-  #define AppVersion "1.1.3"
+  #error AppVersion must be defined; build the installer with scripts/build_installer.sh (reads VERSION)
 #endif
 
 #ifndef StageDir

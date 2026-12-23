@@ -580,6 +580,24 @@ private slots:
         QCOMPARE(beamedge::client::nextScanRecordingIndex(dir.path(), QStringLiteral("1234")), 3);
     }
 
+    void frameQueueTakeLatest()
+    {
+        beamedge::client::FrameQueue<int> queue(8);
+        int value = 0;
+        QVERIFY(!queue.takeLatest(&value));
+        queue.push(1);
+        queue.push(2);
+        queue.push(3);
+        QCOMPARE(queue.size(), 3);
+        QVERIFY(queue.takeLatest(&value));
+        QCOMPARE(value, 3);
+        QCOMPARE(queue.size(), 0);
+        QCOMPARE(queue.taken(), quint64(1));
+        QCOMPARE(queue.dropped(), quint64(2));
+        QCOMPARE(queue.pushed(), quint64(3));
+        QVERIFY(!queue.takeLatest(&value));
+    }
+
     void configRoundTrip()
     {
         QTemporaryDir dir;
@@ -601,6 +619,16 @@ private slots:
         config.scanAlgorithm = QStringLiteral("cbf");
         config.scanTaper = QStringLiteral("none");
         config.scanWeighting = QStringLiteral("a");
+        config.algorithmSamplingFrequency = 60000.0;
+        config.algorithmWaveVelocity = 343.0;
+        config.algorithmLowerFrequency = 20.0;
+        config.algorithmUpperFrequency = 10000.0;
+        config.algorithmSnapshotWindow = 30.0;
+        config.algorithmCovarianceAverage = 0.5;
+        config.hasAlgorithmSettings = true;
+        config.language = QStringLiteral("en");
+        config.theme = QStringLiteral("light");
+        config.hasUiSettings = true;
 
         QString error;
         QVERIFY2(beamedge::client::saveAppConfigTo(config, path, &error), qPrintable(error));
@@ -634,10 +662,38 @@ private slots:
         QCOMPARE(loaded.scanAlgorithm, QStringLiteral("cbf"));
         QCOMPARE(loaded.scanTaper, QStringLiteral("none"));
         QCOMPARE(loaded.scanWeighting, QStringLiteral("A"));
+        QVERIFY(loaded.hasAlgorithmSettings);
+        QVERIFY(loaded.hasUiSettings);
+        QCOMPARE(loaded.algorithmSamplingFrequency, 60000.0);
+        QCOMPARE(loaded.algorithmWaveVelocity, 343.0);
+        QCOMPARE(loaded.algorithmLowerFrequency, 20.0);
+        QCOMPARE(loaded.algorithmUpperFrequency, 10000.0);
+        QCOMPARE(loaded.algorithmSnapshotWindow, 30.0);
+        QCOMPARE(loaded.algorithmCovarianceAverage, 0.5);
+        QCOMPARE(loaded.language, QStringLiteral("en"));
+        QCOMPARE(loaded.theme, QStringLiteral("light"));
         QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
         QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
         QCOMPARE(beamedge::client::AppConfig().scanTaper, QStringLiteral("chebyshev"));
         QCOMPARE(beamedge::client::AppConfig().scanWeighting, QStringLiteral("Z"));
+
+        const QString legacy_path = dir.filePath(QStringLiteral("legacy/client_config.json"));
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("legacy"))));
+        QFile legacy(legacy_path);
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        QVERIFY(legacy.write(QByteArrayLiteral(
+            "{\"config_version\":1,\"server\":{\"host\":\"10.0.0.5\",\"port\":9000}}")) > 0);
+        legacy.close();
+        bool legacy_created = true;
+        const beamedge::client::AppConfig legacy_config =
+            beamedge::client::loadAppConfigFrom(legacy_path, &legacy_created, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(!legacy_created);
+        QCOMPARE(legacy_config.host, QStringLiteral("10.0.0.5"));
+        QVERIFY(!legacy_config.hasAlgorithmSettings);
+        QVERIFY(!legacy_config.hasUiSettings);
+        QCOMPARE(legacy_config.language, QStringLiteral("zh"));
+        QCOMPARE(legacy_config.theme, QStringLiteral("dark"));
 
         const QString new_path = dir.filePath(QStringLiteral("new/sub/client_config.json"));
         bool created_new = false;
