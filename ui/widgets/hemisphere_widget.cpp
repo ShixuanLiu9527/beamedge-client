@@ -6,6 +6,7 @@
 #include <limits>
 #include <vector>
 #include <QFontMetrics>
+#include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -22,7 +23,7 @@ namespace
     constexpr int kGridCols = 360;
     constexpr int kGridStride = kGridCols + 1;
     constexpr int kInterpNeighbors = 16;
-    constexpr int kLocalTpsNeighbors = 24;
+    constexpr int kLocalTpsNeighbors = 16;
     constexpr int kLocalTpsMaxPoints = 2048;
     constexpr int kLocalTpsMinPoints = 8;
     constexpr int kViridisLutSize = 512;
@@ -381,6 +382,9 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
     }
 
     const int node_count = kGridRows * kGridCols;
+    const int start_row = std::max(
+        0, std::min(kGridRows - 1,
+                    static_cast<int>(std::floor(this->frame_.altMinDeg / kGridStepDeg))));
     if (point_count >= kLocalTpsMinPoints && point_count <= kLocalTpsMaxPoints)
     {
         /* Local spherical thin-plate spline interpolation: each display node is
@@ -395,9 +399,6 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
         std::vector<double> matrix(static_cast<size_t>(system_size) * system_size);
         std::vector<double> rhs(static_cast<size_t>(system_size));
         bool valid = true;
-        const int start_row = std::max(
-            0, std::min(kGridRows - 1,
-                        static_cast<int>(std::floor(this->frame_.altMinDeg / kGridStepDeg))));
         for (int row = start_row; row < kGridRows && valid; ++row)
         {
             const double alt_rad = static_cast<double>(row) * kGridStepDeg * PI / 180.0;
@@ -436,15 +437,16 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
                     const double xi = px[static_cast<size_t>(sample_i)];
                     const double yi = py[static_cast<size_t>(sample_i)];
                     const double zi = pz[static_cast<size_t>(sample_i)];
-                    for (int j = 0; j < neighbors; ++j)
+                    for (int j = 0; j <= i; ++j)
                     {
                         const int sample_j = best_index[j];
                         const double dx = xi - px[static_cast<size_t>(sample_j)];
                         const double dy = yi - py[static_cast<size_t>(sample_j)];
                         const double dz = zi - pz[static_cast<size_t>(sample_j)];
                         const double r2 = dx * dx + dy * dy + dz * dz;
-                        matrix[static_cast<size_t>(i) * system_size + j] =
-                            r2 > 1e-16 ? 0.5 * r2 * std::log(r2) : 0.0;
+                        const double phi = r2 > 1e-16 ? 0.5 * r2 * std::log(r2) : 0.0;
+                        matrix[static_cast<size_t>(i) * system_size + j] = phi;
+                        matrix[static_cast<size_t>(j) * system_size + i] = phi;
                     }
                     matrix[static_cast<size_t>(i) * system_size + i] += 1e-9;
                     matrix[static_cast<size_t>(i) * system_size + neighbors + 0] = 1.0;
@@ -514,7 +516,7 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
 
     std::array<double, kInterpNeighbors> best_dot{};
     std::array<int, kInterpNeighbors> best_index{};
-    for (int row = 0; row < kGridRows; ++row)
+    for (int row = start_row; row < kGridRows; ++row)
     {
         const double alt_rad = static_cast<double>(row) * kGridStepDeg * PI / 180.0;
         const double sin_alt = std::sin(alt_rad);
@@ -525,7 +527,6 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
             const double qx = cos_alt * std::sin(az_rad);
             const double qy = cos_alt * std::cos(az_rad);
             const double qz = sin_alt;
-
             best_dot.fill(-2.0);
             best_index.fill(-1);
             for (int i = 0; i < point_count; ++i)
@@ -545,7 +546,6 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
                 best_dot[position] = dot;
                 best_index[position] = i;
             }
-
             double weight_sum = 0.0;
             std::array<double, kInterpNeighbors> weights{};
             for (int j = 0; j < neighbors; ++j)
@@ -560,7 +560,6 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
                 weights[0] = 1.0;
                 weight_sum = 1.0;
             }
-
             const size_t base = static_cast<size_t>((row * kGridCols + col) * neighbors);
             for (int j = 0; j < neighbors; ++j)
             {
@@ -624,7 +623,10 @@ QVector<double> beamedge::client::HemisphereWidget::buildColorGrid()
     const int neighbors = this->interpNeighborCount_;
     const int *indices = this->interpIndices_.constData();
     const float *weights = this->interpWeights_.constData();
-    for (int row = 0; row < kGridRows; ++row)
+    const int start_row = std::max(
+        0, std::min(kGridRows - 1,
+                    static_cast<int>(std::floor(this->frame_.altMinDeg / kGridStepDeg))));
+    for (int row = start_row; row < kGridRows; ++row)
     {
         const int row_base = row * kGridCols;
         for (int col = 0; col < kGridCols; ++col)
@@ -641,7 +643,7 @@ QVector<double> beamedge::client::HemisphereWidget::buildColorGrid()
     double max_value = std::numeric_limits<double>::lowest();
     int max_row = -1;
     int max_col = 0;
-    for (int row = 0; row < kGridRows; ++row)
+    for (int row = start_row; row < kGridRows; ++row)
     {
         if (static_cast<double>(row) * kGridStepDeg < this->frame_.altMinDeg - 1e-9)
             continue;
@@ -747,6 +749,107 @@ void beamedge::client::HemisphereWidget::buildImagePlan(int resolution, double a
     }
 }
 
+void beamedge::client::HemisphereWidget::ensureStaticLayers()
+{
+    const double dpr = std::max(1.0, this->devicePixelRatioF());
+    const double alt_min = this->hasFrame_ ? this->frame_.altMinDeg : 0.0;
+    const QRect circle = this->circleRect();
+    if (!this->overlayLayer_.isNull() &&
+        this->layerWidth_ == this->width() &&
+        this->layerHeight_ == this->height() &&
+        std::abs(this->layerDpr_ - dpr) < 1e-9 &&
+        std::abs(this->layerAltMin_ - alt_min) < 1e-9)
+        return;
+
+    this->layerWidth_ = this->width();
+    this->layerHeight_ = this->height();
+    this->layerDpr_ = dpr;
+    this->layerAltMin_ = alt_min;
+
+    const QSize pixel_size(std::max(1, static_cast<int>(std::lround(circle.width() * dpr))),
+                           std::max(1, static_cast<int>(std::lround(circle.height() * dpr))));
+    this->overlayLayer_ = QPixmap(pixel_size);
+    this->overlayLayer_.fill(Qt::transparent);
+    {
+        QPainter overlay(&this->overlayLayer_);
+        overlay.setRenderHint(QPainter::Antialiasing, true);
+        overlay.scale(dpr, dpr);
+        overlay.translate(-circle.left(), -circle.top());
+        overlay.setPen(QPen(kAxis, 1.2));
+        overlay.setBrush(Qt::NoBrush);
+        overlay.drawEllipse(circle);
+        overlay.setPen(QPen(kGrid, 1));
+        for (int alt = 30; alt < 90; alt += 30)
+        {
+            const double radius = circle.width() / 2.0 * (1.0 - alt / 90.0);
+            const QRectF ring(circle.center().x() - radius, circle.center().y() - radius,
+                              radius * 2.0, radius * 2.0);
+            overlay.drawEllipse(ring);
+        }
+        overlay.drawLine(circle.center().x(), circle.top(), circle.center().x(), circle.bottom());
+        overlay.drawLine(circle.left(), circle.center().y(), circle.right(), circle.center().y());
+
+        const double alt_min_radius = circle.width() / 2.0 * (1.0 - alt_min / 90.0);
+        if (alt_min > 0.01 && alt_min_radius > 1.0)
+        {
+            overlay.setPen(QPen(kWarning, 1, Qt::DashLine));
+            overlay.setBrush(Qt::NoBrush);
+            overlay.drawEllipse(QRectF(circle.center().x() - alt_min_radius,
+                                       circle.center().y() - alt_min_radius,
+                                       alt_min_radius * 2.0,
+                                       alt_min_radius * 2.0));
+        }
+
+        overlay.setPen(kAxis);
+        overlay.drawText(QRect(circle.center().x() - 20, circle.top() + 2, 40, 20), Qt::AlignCenter, "N");
+        overlay.drawText(QRect(circle.right() - 22, circle.center().y() - 10, 20, 20), Qt::AlignCenter, "E");
+        overlay.drawText(QRect(circle.center().x() - 20, circle.bottom() - 22, 40, 20), Qt::AlignCenter, "S");
+        overlay.drawText(QRect(circle.left() + 2, circle.center().y() - 10, 20, 20), Qt::AlignCenter, "W");
+
+        /* XYZ reference in the 2D top view: X right, Y up, Z out of the screen. */
+        const QPointF origin = circle.center();
+        const double axis_length = circle.width() * 0.22;
+        const auto draw2DAxis = [&](const QPointF &tip, const QColor &color, const QString &label)
+        {
+            overlay.setPen(QPen(color, 1.6));
+            overlay.setBrush(Qt::NoBrush);
+            overlay.drawLine(origin, tip);
+            QPointF direction = tip - origin;
+            const double length = std::hypot(direction.x(), direction.y());
+            if (length > 1.0)
+            {
+                direction /= length;
+                const QPointF normal(-direction.y(), direction.x());
+                QPolygonF arrow;
+                arrow << tip << (tip - direction * 7.0 + normal * 3.5)
+                      << (tip - direction * 7.0 - normal * 3.5);
+                overlay.setPen(Qt::NoPen);
+                overlay.setBrush(color);
+                overlay.drawPolygon(arrow);
+            }
+            overlay.setPen(color);
+            overlay.setBrush(Qt::NoBrush);
+            overlay.drawText(QRectF(tip.x() + 4, tip.y() - 9, 20, 18),
+                             Qt::AlignLeft | Qt::AlignVCenter, label);
+        };
+        const QColor axis_x(255, 120, 110);
+        const QColor axis_y(120, 220, 150);
+        const QColor axis_z(110, 165, 255);
+        draw2DAxis(origin + QPointF(axis_length, 0.0), axis_x, QStringLiteral("X"));
+        draw2DAxis(origin + QPointF(0.0, -axis_length), axis_y, QStringLiteral("Y"));
+        overlay.setPen(QPen(axis_z, 1.6));
+        overlay.setBrush(Qt::NoBrush);
+        overlay.drawEllipse(origin, 6.0, 6.0);
+        overlay.setBrush(axis_z);
+        overlay.setPen(Qt::NoPen);
+        overlay.drawEllipse(origin, 2.0, 2.0);
+        overlay.setPen(axis_z);
+        overlay.drawText(QRectF(origin.x() - 22, origin.y() - 22, 18, 18),
+                         Qt::AlignCenter, QStringLiteral("Z"));
+    }
+    this->overlayLayer_.setDevicePixelRatio(dpr);
+}
+
 void beamedge::client::HemisphereWidget::rebuildImage()
 {
     if (!this->hasFrame_ || this->mismatch_ || this->grid_.isEmpty())
@@ -768,12 +871,23 @@ void beamedge::client::HemisphereWidget::rebuildImage()
     const double dpr = std::max(1.0, this->devicePixelRatioF());
     const int resolution = std::max(64, std::min(1024, static_cast<int>(
         std::lround(static_cast<double>(this->resolution_) * dpr))));
+    bool plan_changed = false;
     if (!this->imagePlanValid_ || this->imagePlanResolution_ != resolution ||
         std::abs(this->imagePlanAltMinDeg_ - this->frame_.altMinDeg) > 1e-9)
+    {
         this->buildImagePlan(resolution, this->frame_.altMinDeg);
+        plan_changed = true;
+    }
 
-    this->image_ = QImage(resolution, resolution, QImage::Format_ARGB32_Premultiplied);
-    this->image_.fill(Qt::transparent);
+    if (this->image_.size() != QSize(resolution, resolution))
+    {
+        this->image_ = QImage(resolution, resolution, QImage::Format_ARGB32_Premultiplied);
+        this->image_.fill(Qt::transparent);
+    }
+    else if (plan_changed)
+    {
+        this->image_.fill(Qt::transparent);
+    }
     QRgb *pixels = reinterpret_cast<QRgb *>(this->image_.bits());
     const auto &lut = ViridisLut();
     const double *color_grid = this->colorGrid_.constData();
@@ -965,12 +1079,13 @@ QString beamedge::client::HemisphereWidget::hoverText() const
 void beamedge::client::HemisphereWidget::drawColorBar(QPainter &painter)
 {
     const QRectF bar = this->colorBarRect();
-    for (int y = 0; y < static_cast<int>(bar.height()); y++)
-    {
-        const double t = 1.0 - static_cast<double>(y) / std::max(1.0, bar.height() - 1.0);
-        painter.setPen(this->colorFor(t));
-        painter.drawLine(QPointF(bar.left(), bar.top() + y), QPointF(bar.right(), bar.top() + y));
-    }
+    QLinearGradient gradient(bar.topLeft(), bar.bottomLeft());
+    gradient.setColorAt(0.00, this->colorFor(1.00));
+    gradient.setColorAt(0.25, this->colorFor(0.75));
+    gradient.setColorAt(0.50, this->colorFor(0.50));
+    gradient.setColorAt(0.75, this->colorFor(0.25));
+    gradient.setColorAt(1.00, this->colorFor(0.00));
+    painter.fillRect(bar, gradient);
     painter.setPen(QPen(kAxis, 1));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(bar);
@@ -1162,7 +1277,12 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
         this->buildSurfacePlan(view, center, scale, this->viewYawDeg_, this->viewPitchDeg_,
                                surface_width, surface_height);
 
-    this->surfaceImage_.fill(Qt::transparent);
+    if (this->surfaceImage_.size() != QSize(surface_width, surface_height))
+    {
+        this->surfaceImage_ = QImage(surface_width, surface_height,
+                                     QImage::Format_ARGB32_Premultiplied);
+        this->surfaceImage_.fill(Qt::transparent);
+    }
     QRgb *surface_pixels = reinterpret_cast<QRgb *>(this->surfaceImage_.bits());
     const auto &lut = ViridisLut();
     const double *color_grid = this->colorGrid_.constData();
@@ -1378,38 +1498,38 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
     Q_UNUSED(event);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    QPainterPath background_path;
-    background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
-    painter.fillPath(background_path, kBackground);
 
-    if (this->threeD_)
+    if (this->threeD_ || !this->hasFrame_)
     {
-        this->paint3D(painter);
+        QPainterPath background_path;
+        background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
+        painter.fillPath(background_path, kBackground);
+        if (this->threeD_)
+            this->paint3D(painter);
+        else
+            drawEmptyState(painter, this->rect(), I18N("等待空间扫描数据..."), kAxis);
         return;
     }
 
     const QRect circle = this->circleRect();
-    if (!this->hasFrame_)
     {
-        drawEmptyState(painter, this->rect(), I18N("等待空间扫描数据..."), kAxis);
-        return;
+        QPainterPath background_path;
+        background_path.addRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
+        painter.fillPath(background_path, kBackground);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(kCircle);
+        painter.drawEllipse(circle);
     }
-
-    painter.setPen(QPen(kAxis, 1.2));
-    painter.setBrush(kCircle);
-    painter.drawEllipse(circle);
+    this->ensureStaticLayers();
 
     if (this->imageDirty_ || this->image_.isNull())
         this->rebuildImage();
     if (!this->image_.isNull())
     {
-        painter.save();
-        QPainterPath clip;
-        clip.addEllipse(circle);
-        painter.setClipPath(clip);
         painter.drawImage(circle, this->image_);
-        painter.restore();
     }
+
+    painter.drawPixmap(circle.topLeft(), this->overlayLayer_);
 
     if (this->mismatch_)
     {
@@ -1417,34 +1537,6 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
         painter.drawText(QRect(circle.left(), circle.bottom() + 10, circle.width(), 22), Qt::AlignCenter,
                          I18N("扫描网格与数据点数不一致,已停止绘制"));
     }
-
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(kGrid, 1));
-    for (int alt = 30; alt < 90; alt += 30)
-    {
-        const double radius = circle.width() / 2.0 * (1.0 - alt / 90.0);
-        const QRectF ring(circle.center().x() - radius, circle.center().y() - radius, radius * 2.0, radius * 2.0);
-        painter.drawEllipse(ring);
-    }
-    painter.drawLine(circle.center().x(), circle.top(), circle.center().x(), circle.bottom());
-    painter.drawLine(circle.left(), circle.center().y(), circle.right(), circle.center().y());
-
-    const double alt_min_radius = circle.width() / 2.0 * (1.0 - this->frame_.altMinDeg / 90.0);
-    if (this->frame_.altMinDeg > 0.01 && alt_min_radius > 1.0)
-    {
-        painter.setPen(QPen(kWarning, 1, Qt::DashLine));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawEllipse(QRectF(circle.center().x() - alt_min_radius,
-                                   circle.center().y() - alt_min_radius,
-                                   alt_min_radius * 2.0,
-                                   alt_min_radius * 2.0));
-    }
-
-    painter.setPen(kAxis);
-    painter.drawText(QRect(circle.center().x() - 20, circle.top() + 2, 40, 20), Qt::AlignCenter, "N");
-    painter.drawText(QRect(circle.right() - 22, circle.center().y() - 10, 20, 20), Qt::AlignCenter, "E");
-    painter.drawText(QRect(circle.center().x() - 20, circle.bottom() - 22, 40, 20), Qt::AlignCenter, "S");
-    painter.drawText(QRect(circle.left() + 2, circle.center().y() - 10, 20, 20), Qt::AlignCenter, "W");
 
     if (this->hasBeam_)
     {
@@ -1477,49 +1569,6 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
             painter.setPen(QPen(Qt::white, 1));
             painter.drawEllipse(hover, 4, 4);
         }
-    }
-
-    /* XYZ reference in the 2D top view: X right, Y up, Z out of the screen. */
-    {
-        const QPointF origin = circle.center();
-        const double axis_length = circle.width() * 0.22;
-        const auto draw2DAxis = [&](const QPointF &tip, const QColor &color, const QString &label)
-        {
-            painter.setPen(QPen(color, 1.6));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawLine(origin, tip);
-            QPointF direction = tip - origin;
-            const double length = std::hypot(direction.x(), direction.y());
-            if (length > 1.0)
-            {
-                direction /= length;
-                const QPointF normal(-direction.y(), direction.x());
-                QPolygonF arrow;
-                arrow << tip << (tip - direction * 7.0 + normal * 3.5)
-                      << (tip - direction * 7.0 - normal * 3.5);
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(color);
-                painter.drawPolygon(arrow);
-            }
-            painter.setPen(color);
-            painter.setBrush(Qt::NoBrush);
-            painter.drawText(QRectF(tip.x() + 4, tip.y() - 9, 20, 18),
-                             Qt::AlignLeft | Qt::AlignVCenter, label);
-        };
-        const QColor axis_x(255, 120, 110);
-        const QColor axis_y(120, 220, 150);
-        const QColor axis_z(110, 165, 255);
-        draw2DAxis(origin + QPointF(axis_length, 0.0), axis_x, QStringLiteral("X"));
-        draw2DAxis(origin + QPointF(0.0, -axis_length), axis_y, QStringLiteral("Y"));
-        painter.setPen(QPen(axis_z, 1.6));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawEllipse(origin, 6.0, 6.0);
-        painter.setBrush(axis_z);
-        painter.setPen(Qt::NoPen);
-        painter.drawEllipse(origin, 2.0, 2.0);
-        painter.setPen(axis_z);
-        painter.drawText(QRectF(origin.x() - 22, origin.y() - 22, 18, 18),
-                         Qt::AlignCenter, QStringLiteral("Z"));
     }
 
     this->drawColorBar(painter);

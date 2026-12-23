@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QPixmap>
 #include <QPoint>
 #include <QPointF>
 #include <QRect>
@@ -77,6 +78,7 @@ namespace beamedge
             };
 
             QRect circleRect() const;
+            void ensureStaticLayers();
             void rebuildImage();
             QVector<double> buildColorGrid();
             void rebuildInterpolationPlan();
@@ -107,6 +109,11 @@ namespace beamedge
             ScanFrame frame_;
             QVector<GridPoint> grid_;
             QImage image_;
+            QPixmap overlayLayer_;
+            int layerWidth_ = 0;
+            int layerHeight_ = 0;
+            double layerDpr_ = 0.0;
+            double layerAltMin_ = -1.0;
             QVector<double> colorGrid_;
             QVector<int> interpIndices_;
             QVector<float> interpWeights_;

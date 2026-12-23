@@ -304,20 +304,10 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                     I18N("来自服务端阵列配置的 1 kHz 麦克风灵敏度, dB re 1 V/Pa RMS (只读)."));
     SetFieldToolTip(scan_form, this->opAmpGainEdit_,
                     I18N("来自服务端阵列配置的麦克风到 ADC 电压增益, V/V (只读)."));
-    const auto update_scan_taper_visibility = [this]()
-    {
-        const bool cbf = this->scanAlgorithmCombo_ != nullptr &&
-                         this->scanAlgorithmCombo_->currentData().toString() ==
-                             QStringLiteral("cbf");
-        if (this->scanTaperLabelWidget_ != nullptr)
-            this->scanTaperLabelWidget_->setVisible(cbf);
-        if (this->scanTaperCombo_ != nullptr)
-            this->scanTaperCombo_->setVisible(cbf);
-    };
     connect(this->scanAlgorithmCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, [update_scan_taper_visibility](int)
-            { update_scan_taper_visibility(); });
-    update_scan_taper_visibility();
+            this, [this](int)
+            { this->updateScanTaperVisibility(); });
+    this->updateScanTaperVisibility();
     auto *scan_note = MakeHint(
         I18N("默认 CBF / Chebyshev / Z 计权 / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
     scan_form->addRow(scan_note);
@@ -492,6 +482,17 @@ void beamedge::client::SettingsDialog::setAlgorithmStatus(const QString &text)
         this->algorithmStatusLabel_->setText(text);
 }
 
+void beamedge::client::SettingsDialog::updateScanTaperVisibility()
+{
+    const bool cbf = this->scanAlgorithmCombo_ != nullptr &&
+                     this->scanAlgorithmCombo_->currentData().toString() ==
+                         QStringLiteral("cbf");
+    if (this->scanTaperLabelWidget_ != nullptr)
+        this->scanTaperLabelWidget_->setVisible(cbf);
+    if (this->scanTaperCombo_ != nullptr)
+        this->scanTaperCombo_->setVisible(cbf);
+}
+
 void beamedge::client::SettingsDialog::setScanWeighting(const QString &weighting)
 {
     if (this->scanWeightingCombo_ == nullptr)
@@ -502,6 +503,48 @@ void beamedge::client::SettingsDialog::setScanWeighting(const QString &weighting
         return;
     const QSignalBlocker blocker(this->scanWeightingCombo_);
     this->scanWeightingCombo_->setCurrentIndex(index);
+}
+
+void beamedge::client::SettingsDialog::setScanSettings(int pointsHalf,
+                                                       double altMinDeg,
+                                                       const QString &algorithm,
+                                                       const QString &taper,
+                                                       const QString &weighting)
+{
+    if (this->scanPointsSpin_ != nullptr)
+    {
+        const QSignalBlocker blocker(this->scanPointsSpin_);
+        this->scanPointsSpin_->setValue(std::max(1, std::min(10000, pointsHalf)));
+    }
+    if (this->scanAltMinSpin_ != nullptr)
+    {
+        if (altMinDeg < this->scanAltMinSpin_->minimum())
+            this->scanAltMinSpin_->setMinimum(altMinDeg);
+        if (altMinDeg > this->scanAltMinSpin_->maximum())
+            this->scanAltMinSpin_->setMaximum(altMinDeg);
+        const QSignalBlocker blocker(this->scanAltMinSpin_);
+        this->scanAltMinSpin_->setValue(altMinDeg);
+    }
+    if (this->scanAlgorithmCombo_ != nullptr)
+    {
+        const int index = this->scanAlgorithmCombo_->findData(algorithm);
+        if (index >= 0)
+        {
+            const QSignalBlocker blocker(this->scanAlgorithmCombo_);
+            this->scanAlgorithmCombo_->setCurrentIndex(index);
+        }
+    }
+    if (this->scanTaperCombo_ != nullptr)
+    {
+        const int index = this->scanTaperCombo_->findData(taper);
+        if (index >= 0)
+        {
+            const QSignalBlocker blocker(this->scanTaperCombo_);
+            this->scanTaperCombo_->setCurrentIndex(index);
+        }
+    }
+    this->setScanWeighting(weighting);
+    this->updateScanTaperVisibility();
 }
 
 void beamedge::client::SettingsDialog::setCalibrationValues(double sensitivityDb,

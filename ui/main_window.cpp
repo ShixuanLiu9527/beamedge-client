@@ -516,6 +516,7 @@ beamedge::client::MainWindow::MainWindow(QWidget *parent)
     bool config_created = false;
     QString config_error;
     this->config_ = loadAppConfig(&config_created, &config_error);
+    this->syncServerScanDefaults_ = config_created;
     this->taskId_ = makeTaskId(QDateTime::currentSecsSinceEpoch());
 
     QSettings settings;
@@ -2775,17 +2776,95 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                 combo->setSubmenuCurrent(this->noBfChannel_);
             this->updateNoBfChannelDisplay();
         }
-        const QString weighting =
-            params.value(QStringLiteral("scan_weighting")).toString().trimmed().toUpper();
-        if ((weighting == QStringLiteral("Z") ||
-             weighting == QStringLiteral("A") ||
-             weighting == QStringLiteral("B")) &&
-            weighting != this->config_.scanWeighting)
+        if (this->syncServerScanDefaults_)
         {
-            this->config_.scanWeighting = weighting;
+            const auto read_int = [&params](const QString &key, int *target) -> bool
+            {
+                const QJsonValue value = params.value(key);
+                bool ok = false;
+                int parsed = 0;
+                if (value.isDouble())
+                {
+                    parsed = static_cast<int>(std::llround(value.toDouble()));
+                    ok = true;
+                }
+                else if (value.isString())
+                {
+                    parsed = value.toString().toInt(&ok);
+                }
+                if (ok)
+                    *target = parsed;
+                return ok;
+            };
+            const auto read_double_value = [&params](const QString &key, double *target) -> bool
+            {
+                const QJsonValue value = params.value(key);
+                bool ok = false;
+                double parsed = 0.0;
+                if (value.isDouble())
+                {
+                    parsed = value.toDouble();
+                    ok = true;
+                }
+                else if (value.isString())
+                {
+                    parsed = value.toString().toDouble(&ok);
+                }
+                if (ok && std::isfinite(parsed))
+                {
+                    *target = parsed;
+                    return true;
+                }
+                return false;
+            };
+            int points = this->config_.scanPointsHalf;
+            double alt_min = this->config_.scanAltMinDeg;
+            double sidelobe = this->scanTaperSidelobeDb_;
+            if (read_int(QStringLiteral("scan_points"), &points) && points > 0)
+                this->config_.scanPointsHalf = std::max(1, std::min(points, 10000));
+            if (read_double_value(QStringLiteral("scan_alt_min"), &alt_min) && alt_min > 0.0)
+                this->config_.scanAltMinDeg = std::max(1.0, std::min(alt_min, 90.0));
+            const QString algorithm = params.value(QStringLiteral("scan_algorithm")).toString();
+            if (algorithm == QStringLiteral("cbf") || algorithm == QStringLiteral("mvdr_dl"))
+                this->config_.scanAlgorithm = algorithm;
+            const QString taper = params.value(QStringLiteral("scan_taper")).toString();
+            if (taper == QStringLiteral("chebyshev") || taper == QStringLiteral("none"))
+                this->config_.scanTaper = taper;
+            if (read_double_value(QStringLiteral("scan_taper_sidelobe_level_db"), &sidelobe) &&
+                sidelobe > 0.0)
+                this->scanTaperSidelobeDb_ = sidelobe;
+            const QString weighting =
+                params.value(QStringLiteral("scan_weighting")).toString().trimmed().toUpper();
+            if (weighting == QStringLiteral("Z") ||
+                weighting == QStringLiteral("A") ||
+                weighting == QStringLiteral("B"))
+                this->config_.scanWeighting = weighting;
+            this->syncServerScanDefaults_ = false;
+            QString save_error;
+            if (saveAppConfig(this->config_, &save_error))
+            {
+                this->logMessage(LOG("已从服务端读取默认扫描参数并保存: 点数=%1, 最低俯仰=%2°, 算法=%3, 加权=%4, 计权=%5")
+                                     .arg(this->config_.scanPointsHalf)
+                                     .arg(this->config_.scanAltMinDeg, 0, 'f', 1)
+                                     .arg(this->config_.scanAlgorithm, this->config_.scanTaper,
+                                          this->config_.scanWeighting));
+            }
+            else
+            {
+                this->logMessage(LOG("已从服务端读取默认扫描参数: 点数=%1, 最低俯仰=%2°, 算法=%3, 加权=%4, 计权=%5; 保存失败: %6")
+                                     .arg(this->config_.scanPointsHalf)
+                                     .arg(this->config_.scanAltMinDeg, 0, 'f', 1)
+                                     .arg(this->config_.scanAlgorithm, this->config_.scanTaper,
+                                          this->config_.scanWeighting, save_error));
+            }
             if (this->settingsDialog_ != nullptr)
-                this->settingsDialog_->setScanWeighting(weighting);
-            this->logMessage(LOG("服务端扫描频率计权已同步为 %1").arg(weighting));
+            {
+                this->settingsDialog_->setScanSettings(this->config_.scanPointsHalf,
+                                                       this->config_.scanAltMinDeg,
+                                                       this->config_.scanAlgorithm,
+                                                       this->config_.scanTaper,
+                                                       this->config_.scanWeighting);
+            }
         }
         this->updateScanControlsUi();
         this->updateApplyFeedback();
@@ -2881,6 +2960,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->config_.scanTaper = taper;
             this->logMessage(LOG("服务端扫描加权已同步为 %1").arg(taper));
         }
+        const QJsonValue sidelobe_value = params.value(QStringLiteral("sidelobe_level_db"));
+        bool sidelobe_ok = false;
+        const double sidelobe = sidelobe_value.isString()
+                                    ? sidelobe_value.toString().toDouble(&sidelobe_ok)
+                                    : (sidelobe_value.isDouble() ? (sidelobe_ok = true, sidelobe_value.toDouble()) : 0.0);
+        if (sidelobe_ok && sidelobe > 0.0)
+            this->scanTaperSidelobeDb_ = sidelobe;
     }
     else if (cmd == QStringLiteral("enable_scan"))
     {
@@ -3141,13 +3227,15 @@ void beamedge::client::MainWindow::onApplyRedirect()
 
 void beamedge::client::MainWindow::sendChangeScanTaperCommand(const QString &reason)
 {
+    const double sidelobe_db =
+        this->scanTaperSidelobeDb_ > 0.0 ? this->scanTaperSidelobeDb_
+                                         : defaultScanTaperSidelobeDb();
     QJsonObject params;
     params["taper"] = this->config_.scanTaper;
-    params["sidelobe_level_db"] =
-        QString::number(defaultScanTaperSidelobeDb(), 'f', 1);
+    params["sidelobe_level_db"] = QString::number(sidelobe_db, 'f', 1);
     this->logMessage(LOG("设置扫描加权(%1): 加权=%2, 旁瓣=%3 dB")
                          .arg(reason, this->config_.scanTaper)
-                         .arg(defaultScanTaperSidelobeDb(), 0, 'f', 1));
+                         .arg(sidelobe_db, 0, 'f', 1));
     this->sendCommand(QStringLiteral("change_scan_taper"), params);
 }
 
@@ -4166,6 +4254,11 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
     SettingsDialog dialog(initial, dialog_algorithm, this->serverLimits_, this);
     dialog.setCalibrationValues(this->sensitivityAt1kHzDb_, this->sensitivityValid_,
                                 this->opAmpGain_, this->opAmpGainValid_);
+    dialog.setScanSettings(this->config_.scanPointsHalf,
+                           this->config_.scanAltMinDeg,
+                           this->config_.scanAlgorithm,
+                           this->config_.scanTaper,
+                           this->config_.scanWeighting);
     dialog.setServerReady(this->serverReady());
     dialog.setCurrentTab(tab_index);
     this->settingsDialog_ = &dialog;

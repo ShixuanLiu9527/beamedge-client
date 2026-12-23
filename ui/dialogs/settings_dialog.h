@@ -49,6 +49,11 @@ namespace beamedge
             void setAlgorithmValues(const AlgorithmValues &values);
             void setAlgorithmStatus(const QString &text);
             void setScanWeighting(const QString &weighting);
+            void setScanSettings(int pointsHalf,
+                                 double altMinDeg,
+                                 const QString &algorithm,
+                                 const QString &taper,
+                                 const QString &weighting);
             void setCalibrationValues(double sensitivityDb,
                                       bool sensitivityValid,
                                       double gain,
@@ -69,6 +74,7 @@ namespace beamedge
 
         private:
             void setApplyButtonText(const QString &text);
+            void updateScanTaperVisibility();
             AppConfig config_;
             AlgorithmValues algorithmValues_;
             ServerLimits serverLimits_;
