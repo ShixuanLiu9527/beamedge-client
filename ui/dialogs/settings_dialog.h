@@ -48,6 +48,16 @@ namespace beamedge
             void accept() override;
             void setAlgorithmValues(const AlgorithmValues &values);
             void setAlgorithmStatus(const QString &text);
+            void setScanWeighting(const QString &weighting);
+            void setScanSettings(int pointsHalf,
+                                 double altMinDeg,
+                                 const QString &algorithm,
+                                 const QString &taper,
+                                 const QString &weighting);
+            void setCalibrationValues(double sensitivityDb,
+                                      bool sensitivityValid,
+                                      double gain,
+                                      bool gainValid);
             void setApplyPending();
             void setApplySuccess();
             void setApplyFailure(const QString &message);
@@ -64,6 +74,7 @@ namespace beamedge
 
         private:
             void setApplyButtonText(const QString &text);
+            void updateScanTaperVisibility();
             AppConfig config_;
             AlgorithmValues algorithmValues_;
             ServerLimits serverLimits_;
@@ -80,6 +91,9 @@ namespace beamedge
             QComboBox *scanAlgorithmCombo_ = nullptr;
             QComboBox *scanTaperCombo_ = nullptr;
             QWidget *scanTaperLabelWidget_ = nullptr;
+            QComboBox *scanWeightingCombo_ = nullptr;
+            QLineEdit *sensitivityEdit_ = nullptr;
+            QLineEdit *opAmpGainEdit_ = nullptr;
             QDoubleSpinBox *samplingFrequencySpin_ = nullptr;
             QDoubleSpinBox *waveVelocitySpin_ = nullptr;
             QDoubleSpinBox *lowerFrequencySpin_ = nullptr;

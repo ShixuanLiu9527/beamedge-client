@@ -1,6 +1,6 @@
 # BeamEdge 扫描录制文件 `.escn`
 
-空间扫描**功率数据**的自描述二进制录制文件. 所有整数均为 little-endian. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md).
+空间扫描 **dB SPL 数据**的自描述二进制录制文件. 所有整数均为 little-endian. 可直接使用的 Python 和 MATLAB 读取示例见 [read_recordings_cn.md](read_recordings_cn.md).
 
 ## 文件命名
 
@@ -18,11 +18,11 @@ uint32 header_json_bytes
 header_json                UTF-8 JSON
 ```
 
-`header_json` 通常包含 `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg` 和 `scan_algorithm`.
+`header_json` 通常包含 `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `data_mode: "spl_db"`, `scan_weighting`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg`, `scan_algorithm`; 如服务端提供, 还包含校准值 `sensitivity_at_1khz_db` 和 `op_amp_gain`.
 
 ## 扫描记录 (可重复)
 
-固定 56 字节记录头, 随后是 `data_points` 个 `int32` 毫 dB 功率值:
+固定 56 字节记录头, 随后是 `data_points` 个 `int32` 毫 dB SPL 值:
 
 | 偏移 | 大小 | 字段 |
 | ---: | ---: | :--- |
@@ -33,15 +33,15 @@ header_json                UTF-8 JSON
 | 8 | 4 | `data_points` |
 | 12 | 4 | `sample_rate_millihz` |
 | 16 | 4 | `alt_min_mdeg` (有符号) |
-| 20 | 4 | `min_power_mdb` (有符号) |
-| 24 | 4 | `max_power_mdb` (有符号) |
+| 20 | 4 | `min_power_mdb` (有符号, dB SPL) |
+| 24 | 4 | `max_power_mdb` (有符号, dB SPL) |
 | 28 | 4 | `data_format = 1` (`int32_millidb`) |
 | 32 | 8 | `sequence` |
 | 40 | 8 | `timestamp_ns` |
 | 48 | 8 | `arrival_ms` |
-| 56 | N | `int32` 功率采样, 单位毫 dB |
+| 56 | N | `int32` SPL 采样, 单位毫 dB SPL |
 
-网格的 `alt`/`az` 位置由 `points_half` 和 `alt_min_deg` 使用与服务端相同的斐波那契网格重建. 文件只保存功率; 线性显示值由 `10^(dB/10)` 实时换算, 不写入文件, 也不写入 CSV.
+网格的 `alt`/`az` 位置由 `points_half` 和 `alt_min_deg` 使用与服务端相同的斐波那契网格重建. 文件只保存 dB SPL; 声压显示值按 `p = 20e-6 * 10^(spl_dB/20)` Pa 实时换算, 不写入文件, 也不写入 CSV. 记录头字段名 `min_power_mdb`/`max_power_mdb` 和 `int32_millidb` 采样格式为兼容保留; 通过 `data_mode: "spl_db"` 标识 SPL 单位 (旧录制为 `power_db`).
 
 ## 文件尾
 
@@ -60,14 +60,14 @@ uint64 end_timestamp_ns
 扫描 CSV 导出**当前显示帧**, 固定为三列:
 
 ```text
-alt,az,power_db
+alt,az,spl_db
 ```
 
-`alt`/`az` 单位为度, `power_db` 为服务端功率值 (`10*log10(功率)`). 线性模式只影响显示; `.escn` 和 CSV 始终保存 dB 功率.
+`alt`/`az` 单位为度, `spl_db` 为服务端的带限 dB SPL 值. 声压模式只影响显示; `.escn` 和 CSV 始终保存 dB SPL.
 
 ## 回放
 
 - 使用 `空间扫描` 分组中的 `回放...`, 或命令行 `--scan-playback file.escn`.
 - 扫描回放条显示文件名, 播放/暂停, 帧序号, 相对时间和帧滑块.
 - 扫描回放期间实时扫描仍会接收和录制, 但不会覆盖当前回放画面.
-- 可随时在 `功率 (dB)` 和 `线性 (a.u.)` 显示模式之间切换.
+- 可随时在 `SPL` 和 `声压` 显示模式之间切换.

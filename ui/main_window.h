@@ -211,6 +211,12 @@ namespace beamedge
             AlgorithmValues algorithmValues_;
             AlgorithmValues pendingAlgorithmValues_;
             AlgorithmValues appliedAlgorithmValues_;
+            double sensitivityAt1kHzDb_ = 0.0;
+            double opAmpGain_ = 1.0;
+            bool sensitivityValid_ = false;
+            bool opAmpGainValid_ = false;
+            bool syncServerScanDefaults_ = false;
+            double scanTaperSidelobeDb_ = 30.0;
             bool applyParametersPending_ = false;
             bool appliedAlgorithmValid_ = false;
             bool applyBeamformerPending_ = false;

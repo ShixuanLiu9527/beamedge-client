@@ -30,14 +30,14 @@ bool beamedge::client::exportScanFrameToCsv(const ScanFrame &frame,
 
     QByteArray block;
     block.reserve(64 * 1024);
-    block += "alt,az,power_db\n";
+    block += "alt,az,spl_db\n";
     for (int i = 0; i < grid.size(); ++i)
     {
         block += QByteArray::number(grid[i].alt, 'f', 6);
         block += ',';
         block += QByteArray::number(grid[i].az, 'f', 6);
         block += ',';
-        block += QByteArray::number(frame.powerDbAt(i), 'f', 3);
+        block += QByteArray::number(frame.splDbAt(i), 'f', 3);
         block += '\n';
     }
 

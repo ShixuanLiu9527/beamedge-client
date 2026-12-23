@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QPixmap>
 #include <QPoint>
 #include <QPointF>
 #include <QRect>
@@ -22,8 +23,8 @@ namespace beamedge
         public:
             enum class DisplayMode
             {
-                PowerDb,
-                Linear
+                Spl,
+                SoundPressure
             };
 
             explicit HemisphereWidget(QWidget *parent = nullptr);
@@ -77,6 +78,7 @@ namespace beamedge
             };
 
             QRect circleRect() const;
+            void ensureStaticLayers();
             void rebuildImage();
             QVector<double> buildColorGrid();
             void rebuildInterpolationPlan();
@@ -90,7 +92,7 @@ namespace beamedge
                                   int imageHeight);
             void paint3D(QPainter &painter);
             void drawColorBar(QPainter &painter);
-            void drawTitle(QPainter &painter);
+            void drawInfoBox(QPainter &painter);
             QColor colorFor(double normalized) const;
             bool pointToWidget(const GridPoint &point, QPointF *target) const;
             QRectF colorBarRect() const;
@@ -107,6 +109,11 @@ namespace beamedge
             ScanFrame frame_;
             QVector<GridPoint> grid_;
             QImage image_;
+            QPixmap overlayLayer_;
+            int layerWidth_ = 0;
+            int layerHeight_ = 0;
+            double layerDpr_ = 0.0;
+            double layerAltMin_ = -1.0;
             QVector<double> colorGrid_;
             QVector<int> interpIndices_;
             QVector<float> interpWeights_;
@@ -136,7 +143,7 @@ namespace beamedge
             bool mismatch_ = false;
             int resolution_ = 256;
             bool imageDirty_ = true;
-            DisplayMode mode_ = DisplayMode::PowerDb;
+            DisplayMode mode_ = DisplayMode::Spl;
 
             bool hasBeam_ = true;
             double beamAltDeg_ = 90.0;

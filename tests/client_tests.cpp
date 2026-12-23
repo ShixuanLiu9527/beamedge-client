@@ -600,6 +600,7 @@ private slots:
         config.scanAltMinDeg = 5.5;
         config.scanAlgorithm = QStringLiteral("cbf");
         config.scanTaper = QStringLiteral("none");
+        config.scanWeighting = QStringLiteral("a");
 
         QString error;
         QVERIFY2(beamedge::client::saveAppConfigTo(config, path, &error), qPrintable(error));
@@ -632,9 +633,11 @@ private slots:
         QCOMPARE(loaded.scanAltMinDeg, 5.5);
         QCOMPARE(loaded.scanAlgorithm, QStringLiteral("cbf"));
         QCOMPARE(loaded.scanTaper, QStringLiteral("none"));
+        QCOMPARE(loaded.scanWeighting, QStringLiteral("A"));
         QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
         QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
         QCOMPARE(beamedge::client::AppConfig().scanTaper, QStringLiteral("chebyshev"));
+        QCOMPARE(beamedge::client::AppConfig().scanWeighting, QStringLiteral("Z"));
 
         const QString new_path = dir.filePath(QStringLiteral("new/sub/client_config.json"));
         bool created_new = false;
@@ -676,10 +679,11 @@ private slots:
         frame.values[grid.size() - 1] = 65535;
         frame.arrivalMs = 1700000000000LL;
 
-        QCOMPARE(frame.powerDbAt(0), -30.0);
-        QVERIFY(std::abs(frame.powerDbAt(grid.size() - 1) - 12.0) < 1e-9);
-        QVERIFY(std::abs(frame.linearPowerAt(0) - std::pow(10.0, -3.0)) < 1e-12);
-        QVERIFY(std::abs(frame.linearPowerAt(grid.size() - 1) - std::pow(10.0, 1.2)) < 1e-9);
+        QCOMPARE(frame.splDbAt(0), -30.0);
+        QVERIFY(std::abs(frame.splDbAt(grid.size() - 1) - 12.0) < 1e-9);
+        QVERIFY(std::abs(frame.soundPressurePaAt(0) - 20e-6 * std::pow(10.0, -1.5)) < 1e-15);
+        QVERIFY(std::abs(frame.soundPressurePaAt(grid.size() - 1) -
+                         20e-6 * std::pow(10.0, 0.6)) < 1e-9);
 
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -713,7 +717,7 @@ private slots:
         QCOMPARE(read_frame.altMinDeg, alt_min);
         QCOMPARE(read_frame.minPowerDb, -30.0);
         QCOMPARE(read_frame.maxPowerDb, 12.0);
-        QVERIFY(std::abs(read_frame.powerDbAt(grid.size() - 1) - 12.0) < 0.002);
+        QVERIFY(std::abs(read_frame.splDbAt(grid.size() - 1) - 12.0) < 0.002);
         QVERIFY(reader.next(&read_frame, &error) == beamedge::client::ScanReader::Result::Frame);
         const beamedge::client::ScanFrame saved_frame = read_frame;
         QVERIFY(reader.next(&read_frame, &error) == beamedge::client::ScanReader::Result::End);
@@ -734,7 +738,7 @@ private slots:
             if (line.isEmpty())
                 continue;
             if (data_rows == 0)
-                QCOMPARE(line, QByteArray("alt,az,power_db"));
+                QCOMPARE(line, QByteArray("alt,az,spl_db"));
             QCOMPARE(static_cast<int>(line.count(',')), 2);
             ++data_rows;
         }

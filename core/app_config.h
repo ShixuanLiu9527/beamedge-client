@@ -13,6 +13,7 @@ namespace beamedge
         inline quint16 defaultServerPort() { return 8080; }
         inline QString defaultScanTaper() { return QStringLiteral("chebyshev"); }
         inline double defaultScanTaperSidelobeDb() { return 30.0; }
+        inline QString defaultScanWeighting() { return QStringLiteral("Z"); }
 
         struct AppConfig
         {
@@ -36,6 +37,7 @@ namespace beamedge
             double scanAltMinDeg = 15.0;
             QString scanAlgorithm = QStringLiteral("cbf");
             QString scanTaper = defaultScanTaper();
+            QString scanWeighting = defaultScanWeighting();
         };
 
         /** Basic host validation for user-supplied addresses. */
