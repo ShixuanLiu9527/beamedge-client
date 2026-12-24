@@ -297,6 +297,132 @@ void beamedge::client::HemisphereWidget::setThreeDEnabled(bool enabled)
     this->update();
 }
 
+void beamedge::client::HemisphereWidget::setShowRawData(bool enabled)
+{
+    if (this->showRawData_ == enabled)
+        return;
+    this->showRawData_ = enabled;
+    this->update();
+}
+
+void beamedge::client::HemisphereWidget::drawRawData(QPainter &painter, const QRect &circle) const
+{
+    if (!this->showRawData_ || !this->hasFrame_ || this->mismatch_ ||
+        this->grid_.isEmpty() || this->grid_.size() != this->frame_.values.size() ||
+        circle.width() <= 0)
+        return;
+
+    const double radius = circle.width() / 2.0;
+    const double cx = circle.center().x();
+    const double cy = circle.center().y();
+    const int count = std::min(this->grid_.size(), this->frame_.values.size());
+    const bool draw_labels = count <= 2048;
+
+    painter.save();
+    painter.setClipRect(circle);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    struct RawPoint
+    {
+        QPointF position;
+        QString text;
+    };
+    QVector<RawPoint> points;
+    points.reserve(count);
+    for (int i = 0; i < count; ++i)
+    {
+        const GridPoint &point = this->grid_[i];
+        const double r = 1.0 - point.alt / 90.0;
+        const double az = point.az * PI / 180.0;
+        RawPoint raw;
+        raw.position = QPointF(cx + r * std::sin(az) * radius,
+                               cy - r * std::cos(az) * radius);
+        if (draw_labels)
+        {
+            const double value = this->mode_ == DisplayMode::SoundPressure
+                                     ? this->frame_.soundPressurePaAt(i)
+                                     : this->frame_.splDbAt(i);
+            raw.text = this->formatValue(value);
+        }
+        points.push_back(raw);
+    }
+
+    if (draw_labels)
+    {
+        QFont font = this->font();
+        font.setPointSizeF(std::max(6.5, font.pointSizeF() - 3.0));
+        painter.setFont(font);
+        const QFontMetricsF metrics(font);
+        const qreal text_height = metrics.ascent() + metrics.descent();
+        const qreal pad_x = 2.0;
+        const qreal pad_y = 1.0;
+
+        QVector<int> order;
+        order.reserve(count);
+        for (int i = 0; i < count; ++i)
+            order.push_back(i);
+        std::sort(order.begin(), order.end(), [this](int a, int b)
+                  { return this->grid_[a].alt > this->grid_[b].alt; });
+
+        const QRectF limits = QRectF(circle).adjusted(1.0, 1.0, -1.0, -1.0);
+        QVector<QRectF> placed;
+        placed.reserve(count);
+        const auto try_place = [&](const QRectF &candidate, QRectF *out) -> bool
+        {
+            if (candidate.left() < limits.left() || candidate.top() < limits.top() ||
+                candidate.right() > limits.right() || candidate.bottom() > limits.bottom())
+                return false;
+            const QRectF padded = candidate.adjusted(-1.0, -1.0, 1.0, 1.0);
+            for (const QRectF &other : placed)
+            {
+                if (padded.intersects(other))
+                    return false;
+            }
+            *out = candidate;
+            return true;
+        };
+
+        for (const int index : order)
+        {
+            const RawPoint &raw = points[index];
+            const qreal width = metrics.horizontalAdvance(raw.text) + 2.0 * pad_x;
+            const qreal height = text_height + 2.0 * pad_y;
+            const QPointF anchor = raw.position;
+            const std::array<QRectF, 4> candidates = {{
+                QRectF(anchor.x() + 4.0, anchor.y() - height / 2.0, width, height),
+                QRectF(anchor.x() - 4.0 - width, anchor.y() - height / 2.0, width, height),
+                QRectF(anchor.x() - width / 2.0, anchor.y() - 4.0 - height, width, height),
+                QRectF(anchor.x() - width / 2.0, anchor.y() + 4.0, width, height),
+            }};
+            QRectF chosen;
+            bool found = false;
+            for (const QRectF &candidate : candidates)
+            {
+                if (try_place(candidate, &chosen))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                continue;
+            placed.push_back(chosen);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(20, 20, 20, 175));
+            painter.drawRoundedRect(chosen, 2.0, 2.0);
+            painter.setPen(QColor(245, 245, 245));
+            painter.drawText(chosen.adjusted(pad_x, pad_y, -pad_x, -pad_y),
+                             Qt::AlignCenter, raw.text);
+        }
+    }
+
+    painter.setPen(QPen(QColor(20, 20, 20, 220), 1.0));
+    painter.setBrush(QColor(245, 245, 245));
+    for (const RawPoint &raw : points)
+        painter.drawEllipse(raw.position, 2.2, 2.2);
+    painter.restore();
+}
+
 void beamedge::client::HemisphereWidget::updateColorScale()
 {
     if (this->scaleLocked_)
@@ -1631,6 +1757,7 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
     }
 
     painter.drawPixmap(circle.topLeft(), this->overlayLayer_);
+    this->drawRawData(painter, circle);
 
     if (this->mismatch_)
     {

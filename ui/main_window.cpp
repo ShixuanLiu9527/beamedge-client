@@ -1538,12 +1538,17 @@ void beamedge::client::MainWindow::buildUi()
     this->threeDButton_->setCheckable(true);
     this->threeDButton_->setToolTip(
         I18N("三维半球显示开关; 开启后左键拖动旋转, 右键拖动平移, 滚轮缩放."));
+    this->rawDataButton_ = MakeButton(I18N("原始数据"));
+    this->rawDataButton_->setCheckable(true);
+    this->rawDataButton_->setToolTip(
+        I18N("显示/隐藏扫描原始采样点及其数值 (二维圆形界面)."));
     this->inferenceToggleButton_ = MakeButton(I18N("推理"));
     this->inferenceToggleButton_->setCheckable(true);
     this->inferenceToggleButton_->setToolTip(I18N("显示/隐藏右侧推理结果."));
     heat_toolbar->addWidget(mode_label);
     heat_toolbar->addWidget(this->scanModeCombo_);
     heat_toolbar->addWidget(this->threeDButton_);
+    heat_toolbar->addWidget(this->rawDataButton_);
     heat_toolbar->addWidget(this->inferenceToggleButton_);
     heat_toolbar->addStretch(1);
     this->scanRateLabel_ = MakeHint(I18N("扫描帧率: -"));
@@ -1583,6 +1588,11 @@ void beamedge::client::MainWindow::buildUi()
     this->inferenceBarWidget_ = new InferenceBarWidget;
     this->scanHintLabel_ = MakeHint(I18N(
         "鼠标悬停查看 alt/az/SPL 或声压; 双击可将位置填入波束指向. 推理结果可通过工具栏的“推理”开关显示."));
+    const bool scan_raw_data =
+        QSettings().value(QStringLiteral("scan/rawData"), false).toBool();
+    this->rawDataButton_->setChecked(scan_raw_data);
+    SetButtonAccent(this->rawDataButton_, scan_raw_data);
+    this->hemisphereWidget_->setShowRawData(scan_raw_data);
     this->threeDButton_->setChecked(
         QSettings().value(QStringLiteral("scan/threeD"), false).toBool());
     this->updateThreeDView(this->threeDButton_->isChecked());
@@ -1729,6 +1739,13 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->scanModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onScanModeChanged);
     connect(this->threeDButton_, &QPushButton::toggled, this, &MainWindow::updateThreeDView);
+    connect(this->rawDataButton_, &QPushButton::toggled, this, [this](bool enabled)
+            {
+                SetButtonAccent(this->rawDataButton_, enabled);
+                if (this->hemisphereWidget_ != nullptr)
+                    this->hemisphereWidget_->setShowRawData(enabled);
+                QSettings().setValue(QStringLiteral("scan/rawData"), enabled);
+            });
     connect(this->inferenceToggleButton_, &QPushButton::toggled, this, [this](bool enabled)
             {
                 SetButtonAccent(this->inferenceToggleButton_, enabled);

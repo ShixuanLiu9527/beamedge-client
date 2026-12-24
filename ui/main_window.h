@@ -455,6 +455,7 @@ namespace beamedge
             QLabel *playbackTimeLabel_ = nullptr;
             QComboBox *scanModeCombo_ = nullptr;
             QPushButton *threeDButton_ = nullptr;
+            QPushButton *rawDataButton_ = nullptr;
             QPushButton *inferenceToggleButton_ = nullptr;
             QWidget *inferenceCard_ = nullptr;
             QLabel *scanHintLabel_ = nullptr;
