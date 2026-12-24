@@ -140,8 +140,8 @@ namespace
             QPainter painter(this);
             painter.setRenderHint(QPainter::Antialiasing, true);
             const bool dark = beamedge::client::darkTheme();
-            painter.setPen(QPen(dark ? QColor(52, 65, 78) : QColor(216, 225, 236), 1));
-            painter.setBrush(dark ? QColor(37, 47, 58) : QColor(255, 255, 255));
+            painter.setPen(QPen(dark ? QColor(70, 70, 70) : QColor(212, 212, 212), 1));
+            painter.setBrush(dark ? QColor(45, 45, 45) : QColor(255, 255, 255));
             painter.drawRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5),
                                     6.0, 6.0);
             QMenu::paintEvent(event);
@@ -151,10 +151,10 @@ namespace
         void applyThemeStyle()
         {
             const bool dark = beamedge::client::darkTheme();
-            const QString text = dark ? QStringLiteral("#c9d5df") : QStringLiteral("#334155");
-            const QString text_sel = dark ? QStringLiteral("#e0edf8") : QStringLiteral("#2f5f95");
-            const QString selected = dark ? QStringLiteral("#34414d") : QStringLiteral("#e9eff6");
-            const QString separator = dark ? QStringLiteral("#34414e") : QStringLiteral("#e2e8f0");
+            const QString text = dark ? QStringLiteral("#d8d8d8") : QStringLiteral("#333333");
+            const QString text_sel = dark ? QStringLiteral("#ffffff") : QStringLiteral("#1f1f1f");
+            const QString selected = dark ? QStringLiteral("#3c3c3c") : QStringLiteral("#ebebeb");
+            const QString separator = dark ? QStringLiteral("#3c3c3c") : QStringLiteral("#e0e0e0");
             this->setStyleSheet(QStringLiteral(
                 "QMenu { background: transparent; border: none; padding: 6px; }"
                 "QMenu::item { color: %1; background: transparent; border-radius: 4px;"
@@ -169,7 +169,7 @@ namespace
             palette.setColor(QPalette::Text, QColor(text));
             palette.setColor(QPalette::WindowText, QColor(text));
             palette.setColor(QPalette::Disabled, QPalette::Text,
-                             dark ? QColor(120, 132, 144) : QColor(148, 163, 184));
+                             dark ? QColor(125, 125, 125) : QColor(150, 150, 150));
             this->setPalette(palette);
         }
     };
@@ -460,7 +460,7 @@ namespace
                1e-6 * std::max(1.0, std::max(std::abs(a), std::abs(b)));
     }
 
-    const QColor kIconIdle(79, 113, 148);
+    const QColor kIconIdle(120, 120, 120);
     const QColor kIconOnAccent(255, 255, 255);
     const QColor kIconRecording(226, 66, 66);
     constexpr double kPi = 3.14159265358979323846;
@@ -649,8 +649,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                     box.setWindowTitle(title);
                     box.setText(message);
                     const QColor info_color = beamedge::client::darkTheme()
-                                                  ? QColor(147, 180, 212)
-                                                  : QColor(63, 111, 168);
+                                                  ? QColor(185, 185, 185)
+                                                  : QColor(85, 85, 85);
                     box.setIconPixmap(beamedge::client::makeSvgIcon(
                                           QStringLiteral(":/icons/action/info.svg"),
                                           info_color, 18)
@@ -685,8 +685,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                 this->logMessage(LOG("检查更新: 发现新版本 %1").arg(version));
                 QMessageBox box(this);
                 const QColor info_color = beamedge::client::darkTheme()
-                                              ? QColor(147, 180, 212)
-                                              : QColor(63, 111, 168);
+                                              ? QColor(185, 185, 185)
+                                              : QColor(85, 85, 85);
                 box.setIconPixmap(beamedge::client::makeSvgIcon(
                                       QStringLiteral(":/icons/action/info.svg"),
                                       info_color, 18)
@@ -5506,8 +5506,8 @@ void beamedge::client::MainWindow::updateRecordPulse()
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const double period_ms = 1500.0;
-    const QColor base = beamedge::client::darkTheme() ? QColor(87, 123, 158)
-                                                   : QColor(63, 111, 168);
+    const QColor base = beamedge::client::darkTheme() ? QColor(150, 150, 150)
+                                                   : QColor(70, 70, 70);
     const QColor highlight(196, 62, 62);
     const auto apply = [&](QPushButton *button, bool active, qint64 start_ms)
     {

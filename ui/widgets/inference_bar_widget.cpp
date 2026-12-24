@@ -10,11 +10,11 @@
 
 namespace
 {
-    const QColor kBackground(16, 24, 32);
-    const QColor kPlotBackground(12, 20, 28);
-    const QColor kGrid(42, 58, 74);
-    const QColor kAxis(170, 190, 210);
-    const QColor kText(225, 235, 245);
+    const QColor kBackground(26, 26, 26);
+    const QColor kPlotBackground(20, 20, 20);
+    const QColor kGrid(62, 62, 62);
+    const QColor kAxis(190, 190, 190);
+    const QColor kText(235, 235, 235);
     const QColor kBar(60, 210, 140);
     const QColor kMaxBar(255, 185, 60);
     constexpr int kRowHeight = 24;

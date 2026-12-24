@@ -102,7 +102,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
 {
     this->setWindowTitle(I18N("设置"));
     this->setWindowIcon(beamedge::client::makeSvgIcon(
-        QStringLiteral(":/icons/action/gear.svg"), QColor(63, 111, 168), 24));
+        QStringLiteral(":/icons/action/gear.svg"), QColor(85, 85, 85), 24));
     this->setObjectName(QStringLiteral("settingsDialog"));
     this->setMinimumWidth(520);
 

@@ -94,12 +94,12 @@ namespace
         }
         return true;
     }
-    const QColor kBackground(16, 24, 32);
-    const QColor kCircle(10, 18, 26);
-    const QColor kGrid(76, 96, 116);
-    const QColor kAxis(190, 205, 220);
+    const QColor kBackground(26, 26, 26);
+    const QColor kCircle(20, 20, 20);
+    const QColor kGrid(92, 92, 92);
+    const QColor kAxis(200, 200, 200);
     const QColor kWarning(255, 180, 60);
-    const QColor kBeam(80, 210, 255);
+    const QColor kBeam(240, 240, 240);
     const QColor kMax(255, 90, 90);
 
     QColor Viridis(double t)
@@ -994,7 +994,7 @@ void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
         constexpr double rim_radius = 1.0;
         constexpr double plate_radius = 1.12;
         plate_painter.setPen(Qt::NoPen);
-        plate_painter.setBrush(QColor(22, 31, 41, 210));
+        plate_painter.setBrush(QColor(32, 32, 32, 210));
         for (int az = 0; az < 360; az += 4)
         {
             QPolygonF quad;
@@ -1005,7 +1005,7 @@ void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
             plate_painter.drawPolygon(quad);
         }
         plate_painter.setBrush(Qt::NoBrush);
-        plate_painter.setPen(QPen(QColor(92, 122, 148, 130), 1));
+        plate_painter.setPen(QPen(QColor(105, 105, 105, 130), 1));
         for (int az = 0; az < 360; az += 30)
             plate_painter.drawLine(project_ground(az, rim_radius),
                                    project_ground(az, plate_radius));
@@ -1127,7 +1127,7 @@ void beamedge::client::HemisphereWidget::rebuild3DStaticLayers(const QRect &view
     painter.setClipRect(view);
 
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(QColor(160, 185, 205, 90), 1));
+    painter.setPen(QPen(QColor(170, 170, 170, 90), 1));
     const auto drawRing = [&](double alt_deg)
     {
         if (alt_deg < alt_begin - 0.5)
@@ -1169,13 +1169,13 @@ void beamedge::client::HemisphereWidget::rebuild3DStaticLayers(const QRect &view
         QPolygonF boundary;
         for (int az = 0; az <= 360; az += 4)
             boundary << project(data_min, az, nullptr);
-        painter.setPen(QPen(QColor(210, 190, 120, 150), 1.0, Qt::DashLine));
+        painter.setPen(QPen(QColor(200, 185, 130, 150), 1.0, Qt::DashLine));
         painter.drawPolyline(boundary);
     }
     QPolygonF rim;
     for (int az = 0; az <= 360; az += 4)
         rim << project(alt_begin, az, nullptr);
-    painter.setPen(QPen(QColor(150, 178, 200, 210), 1.4));
+    painter.setPen(QPen(QColor(180, 180, 180, 210), 1.4));
     painter.drawPolyline(rim);
 
     /* Device reference: a flat square box centred on the origin, base on XOY. */
@@ -1210,23 +1210,23 @@ void beamedge::client::HemisphereWidget::rebuild3DStaticLayers(const QRect &view
             faces.push_back(face);
         };
         addFace({{-half, -half, 0.0}, {half, -half, 0.0}, {half, half, 0.0}, {-half, half, 0.0}},
-                QColor(20, 44, 58));
+                QColor(42, 42, 42));
         addFace({{-half, -half, 0.0}, {half, -half, 0.0}, {half, -half, height}, {-half, -half, height}},
-                QColor(34, 68, 86));
+                QColor(68, 68, 68));
         addFace({{half, half, 0.0}, {-half, half, 0.0}, {-half, half, height}, {half, half, height}},
-                QColor(30, 58, 74));
+                QColor(58, 58, 58));
         addFace({{half, -half, 0.0}, {half, half, 0.0}, {half, half, height}, {half, -half, height}},
-                QColor(27, 54, 68));
+                QColor(52, 52, 52));
         addFace({{-half, half, 0.0}, {-half, -half, 0.0}, {-half, -half, height}, {-half, half, height}},
-                QColor(40, 80, 98));
+                QColor(78, 78, 78));
         addFace({{-half, -half, height}, {half, -half, height}, {half, half, height}, {-half, half, height}},
-                QColor(52, 100, 122));
+                QColor(100, 100, 100));
         std::sort(faces.begin(), faces.end(), [](const BoxFace &a, const BoxFace &b)
                   { return a.depth < b.depth; });
         painter.setRenderHint(QPainter::Antialiasing, true);
         for (const BoxFace &face : faces)
         {
-            painter.setPen(QPen(QColor(130, 160, 180, 170), 1.0));
+            painter.setPen(QPen(QColor(160, 160, 160, 170), 1.0));
             painter.setBrush(face.color);
             painter.drawPath(RoundedPolygon(face.polygon, 4.0));
         }
@@ -1259,7 +1259,7 @@ void beamedge::client::HemisphereWidget::rebuild3DStaticLayers(const QRect &view
         };
         drawAxis(0.5, 0.0, 0.0, QColor(255, 120, 110), QStringLiteral("X"));
         drawAxis(0.0, 0.5, 0.0, QColor(120, 220, 150), QStringLiteral("Y"));
-        drawAxis(0.0, 0.0, 0.5, QColor(110, 165, 255), QStringLiteral("Z"));
+        drawAxis(0.0, 0.0, 0.5, QColor(220, 220, 220), QStringLiteral("Z"));
         const QPointF origin = projectXYZ(0.0, 0.0, 0.0, nullptr);
         painter.setPen(QPen(QColor(255, 200, 120), 2));
         painter.setBrush(QColor(255, 200, 120));
@@ -1427,8 +1427,8 @@ void beamedge::client::HemisphereWidget::drawInfoBox(QPainter &painter)
     const QRectF box(16.0, 10.0, box_width, box_height);
     QPainterPath box_path;
     box_path.addRoundedRect(box, 7.0, 7.0);
-    painter.fillPath(box_path, QColor(24, 34, 45, 235));
-    painter.setPen(QPen(QColor(76, 96, 116, 180), 1.0));
+    painter.fillPath(box_path, QColor(32, 32, 32, 235));
+    painter.setPen(QPen(QColor(105, 105, 105, 180), 1.0));
     painter.setBrush(Qt::NoBrush);
     painter.drawPath(box_path);
 
@@ -1437,9 +1437,9 @@ void beamedge::client::HemisphereWidget::drawInfoBox(QPainter &painter)
     {
         const qreal text_y =
             row_top + row_height / 2.0 + (metrics.ascent() - metrics.descent()) / 2.0;
-        painter.setPen(QColor(142, 160, 178));
+        painter.setPen(QColor(165, 165, 165));
         painter.drawText(QPointF(box.left() + padding_x, text_y), field.label);
-        painter.setPen(QColor(220, 230, 240));
+        painter.setPen(QColor(235, 235, 235));
         const qreal value_x = box.right() - padding_x - metrics.horizontalAdvance(field.value);
         painter.drawText(QPointF(value_x, text_y), field.value);
         row_top += row_height + row_gap;
@@ -1573,18 +1573,23 @@ void beamedge::client::HemisphereWidget::paint3D(QPainter &painter)
         const QPointF point = project(alt_deg, az_deg, &depth);
         if (depth < -0.05)
             return;
-        painter.setPen(QPen(color, 2));
-        if (cross)
+        const auto draw_shape = [&](const QColor &pen_color, qreal width)
         {
-            painter.drawLine(point + QPointF(-7, -7), point + QPointF(7, 7));
-            painter.drawLine(point + QPointF(-7, 7), point + QPointF(7, -7));
-        }
-        else
-        {
-            painter.drawEllipse(point, 6, 6);
-            painter.drawLine(point + QPointF(-9, 0), point + QPointF(9, 0));
-            painter.drawLine(point + QPointF(0, -9), point + QPointF(0, 9));
-        }
+            painter.setPen(QPen(pen_color, width));
+            if (cross)
+            {
+                painter.drawLine(point + QPointF(-7, -7), point + QPointF(7, 7));
+                painter.drawLine(point + QPointF(-7, 7), point + QPointF(7, -7));
+            }
+            else
+            {
+                painter.drawEllipse(point, 6, 6);
+                painter.drawLine(point + QPointF(-9, 0), point + QPointF(9, 0));
+                painter.drawLine(point + QPointF(0, -9), point + QPointF(0, 9));
+            }
+        };
+        draw_shape(QColor(20, 20, 20, 150), 4);
+        draw_shape(color, 2);
     };
     if (this->hasBeam_)
         drawMarker(this->beamAltDeg_, this->beamAzDeg_, kBeam, false);
@@ -1639,10 +1644,15 @@ void beamedge::client::HemisphereWidget::paintEvent(QPaintEvent *event)
         QPointF beam;
         if (this->pointToWidget(GridPoint{this->beamAltDeg_, this->beamAzDeg_}, &beam))
         {
-            painter.setPen(QPen(kBeam, 2));
-            painter.drawLine(QPointF(beam.x() - 8, beam.y()), QPointF(beam.x() + 8, beam.y()));
-            painter.drawLine(QPointF(beam.x(), beam.y() - 8), QPointF(beam.x(), beam.y() + 8));
-            painter.drawEllipse(beam, 6, 6);
+            const auto draw_shape = [&](const QColor &pen_color, qreal width)
+            {
+                painter.setPen(QPen(pen_color, width));
+                painter.drawLine(QPointF(beam.x() - 8, beam.y()), QPointF(beam.x() + 8, beam.y()));
+                painter.drawLine(QPointF(beam.x(), beam.y() - 8), QPointF(beam.x(), beam.y() + 8));
+                painter.drawEllipse(beam, 6, 6);
+            };
+            draw_shape(QColor(20, 20, 20, 150), 4);
+            draw_shape(kBeam, 2);
         }
     }
 
@@ -1684,7 +1694,7 @@ void beamedge::client::HemisphereWidget::drawOverlay(QPainter &painter) const
     QPainterPath label_path;
     label_path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, QColor(0, 0, 0, 160));
-    painter.setPen(QPen(QColor(120, 200, 255), 1));
+    painter.setPen(QPen(QColor(220, 220, 220), 1));
     painter.drawPath(label_path);
     painter.drawText(rect.adjusted(9, 0, -9, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
 }

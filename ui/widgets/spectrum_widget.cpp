@@ -16,14 +16,14 @@
 
 namespace
 {
-    const QColor kBackground(16, 24, 32);
-    const QColor kPlotBackground(12, 20, 28);
-    const QColor kGrid(42, 58, 74);
-    const QColor kAxis(170, 190, 210);
-    const QColor kText(225, 235, 245);
-    const QColor kCurve(70, 210, 180);
+    const QColor kBackground(26, 26, 26);
+    const QColor kPlotBackground(20, 20, 20);
+    const QColor kGrid(62, 62, 62);
+    const QColor kAxis(190, 190, 190);
+    const QColor kText(235, 235, 235);
+    const QColor kCurve(225, 225, 225);
     const QColor kStftA(255, 159, 67);
-    const QColor kStftB(179, 136, 255);
+    const QColor kStftB(200, 200, 200);
     constexpr double kPi = 3.14159265358979323846;
     constexpr int kMaxStftFrames = 2000;
 
@@ -769,7 +769,7 @@ void beamedge::client::SpectrumWidget::drawStftMeasureCursors(QPainter &painter,
             painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0));
             painter.drawRoundedRect(label_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3);
         }
-        painter.setPen(QColor(16, 24, 32));
+        painter.setPen(QColor(26, 26, 26));
         painter.setFont(this->font());
         painter.drawText(label_rect, Qt::AlignCenter, label);
         painter.setBrush(Qt::NoBrush);
@@ -827,7 +827,7 @@ void beamedge::client::SpectrumWidget::drawSpectrumMeasureCursors(
             painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0));
             painter.drawRoundedRect(label_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3);
         }
-        painter.setPen(QColor(16, 24, 32));
+        painter.setPen(QColor(26, 26, 26));
         painter.setFont(this->font());
         painter.drawText(label_rect, Qt::AlignCenter, label);
         painter.setBrush(Qt::NoBrush);
@@ -872,7 +872,7 @@ void beamedge::client::SpectrumWidget::drawSpectrumMeasureCursors(
         x = std::max(plot.left() + 4, plot.right() - width - 4);
     const QRectF box(x, plot.top() + 8, width, height);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(10, 16, 22, 215));
+    painter.setBrush(QColor(20, 20, 20, 215));
     painter.drawRoundedRect(box, 4, 4);
     painter.setPen(QPen(color_a, 1));
     painter.drawRoundedRect(box, 4, 4);
@@ -928,7 +928,7 @@ void beamedge::client::SpectrumWidget::drawStftHover(QPainter &painter, const QR
         y = this->stftHoverPos_.y() + 8;
     const QRectF box(x, y, width, height);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(10, 16, 22, 225));
+    painter.setBrush(QColor(20, 20, 20, 225));
     painter.drawRoundedRect(box, 4, 4);
     painter.setPen(QPen(QColor(230, 230, 230, 120), 1));
     painter.drawRoundedRect(box, 4, 4);
@@ -1567,7 +1567,7 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
         const QRectF label(text_x, plot.top() + 8, text_width, text_height);
         QPainterPath label_background;
         label_background.addRoundedRect(label, 4, 4);
-        painter.fillPath(label_background, QColor(10, 16, 22, 210));
+        painter.fillPath(label_background, QColor(20, 20, 20, 210));
         painter.setPen(QPen(QColor(255, 190, 80, 180), 1));
         painter.drawPath(label_background);
         painter.setPen(kText);

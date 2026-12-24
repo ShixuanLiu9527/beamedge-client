@@ -54,7 +54,7 @@ Note: when `--connect` is passed on the command line without `--host`, the mock 
 The left side is the operation area. From top to bottom:
 
 - `Connect`: connect board, disconnect, and connection status. Local Mock is in Settings -> `Developer`.
-- `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and a blue `Apply` button.
+- `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
 - `Beam control`: beamforming algorithm, apply algorithm, start/stop/reset, pointing angles, apply pointing, BF recording and playback.
 - `Spatial scan`: a scan toggle, scan recording, and scan playback.
 
@@ -128,7 +128,7 @@ The sampling rate `fs` is on the main screen, in the `Algorithm parameters` card
 
 All floating-point input fields use 0.1 precision and a 0.1 step. Values are sent to the server with 6 decimal places.
 
-The `Other algorithm parameters` button next to `Apply` opens Settings directly on the `Algorithm & scan` tab. The blue `Apply` button on the main screen sends `fs` together with the other algorithm values currently held by the client. The blue `Apply` button at the bottom of the Settings dialog saves all settings and sends the complete algorithm set when any value changed; it shows `Applying...` and then `✓` after the server confirms, and the dialog stays open so the result is visible. The server restarts the beamformer after a successful algorithm apply. If scan settings changed while scanning is enabled, the client automatically restarts the scan with the new parameters. Scan algorithm, points and minimum elevation are on the same Settings tab; see Section 10.
+The `Other algorithm parameters` button next to `Apply` opens Settings directly on the `Algorithm & scan` tab. The `Apply` button on the main screen sends `fs` together with the other algorithm values currently held by the client. The `Apply` button at the bottom of the Settings dialog saves all settings and sends the complete algorithm set when any value changed; it shows `Applying...` and then `✓` after the server confirms, and the dialog stays open so the result is visible. The server restarts the beamformer after a successful algorithm apply. If scan settings changed while scanning is enabled, the client automatically restarts the scan with the new parameters. Scan algorithm, points and minimum elevation are on the same Settings tab; see Section 10.
 
 Parameter delivery is shown directly on the buttons: after a click the button temporarily reads `Applying...`, and once the server confirms success a `✓` is appended to its text. Editing the corresponding parameter (`fs`, beamforming algorithm or pointing angle) removes the check again until the next successful apply. A rejected or timed-out request leaves no check; the error is written to the log and status bar.
 
@@ -193,7 +193,7 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 Operations:
 
-- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
+- `Spatial scan` toggle: a single highlighted button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
 - Once enabled, the server pushes scan frames up to 60 Hz and the client draws the heat map on the `Spatial scan` tab; `Scan rate` at the right of the toolbar shows the actual `SCAN_DATA` frame rate received in the latest statistics window (Hz).
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
 
@@ -213,7 +213,7 @@ Heat map notes:
 ### 6.1 Scan Recording, Playback and CSV
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
-- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. While recording, the button becomes a blue `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
 - `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
@@ -286,7 +286,7 @@ A server connection is required before recording. When not connected, clicking `
 ### 8.1 Recording Directory
 
 - The directory is configured in Settings -> `Client` -> `Recording`, not on the main screen.
-- Enter the path directly or click `Choose directory...`, then click the blue `Apply` button to save it to `client_config.json`.
+- Enter the path directly or click `Choose directory...`, then click the `Apply` button to save it to `client_config.json`.
 - Subsequent BF/scan recordings and the BF/scan playback file dialogs use this directory. You can change it in Settings at any time.
 - Relative paths are resolved against the current user's `Documents` folder.
 - The default value in the configuration template is `recordings`, usually resolved to `Documents/recordings`. If the configuration has no recording directory, the client falls back to `Documents/BeamEdge/recordings`.
@@ -301,7 +301,7 @@ A server connection is required before recording. When not connected, clicking `
 ### 8.3 Starting and Stopping
 
 1. Confirm that the recording directory in Settings is correct.
-2. Click `Start recording` under `Apply pointing` in the `Beam control` group. The button becomes a blue `Stop recording`.
+2. Click `Start recording` under `Apply pointing` in the `Beam control` group. The button becomes a highlighted `Stop recording`.
 3. Recording progress and any writer errors are written to the `Log` card in the `System status` tab.
 4. After clicking `Stop recording`, the client finalizes the file in the background. The button shows `Saving...`, while the status bar and the `Background saving` row in the `System status` tab show written/pending frames; the live display stays responsive. When finished, the saved path is written to the log and status bar, with no modal dialog.
 
@@ -419,7 +419,7 @@ Inference tensors are pushed separately and are not written to `.ebf`; the infer
 
 ## 10. Software Settings
 
-Open the `Software settings` dialog via the top-bar `Settings` button or the `Ctrl+,` shortcut. The blue `Apply` button saves the settings without closing the dialog and shows `✓` when the server confirms; `Close` discards unapplied edits. The dialog has four tabs:
+Open the `Software settings` dialog via the top-bar `Settings` button or the `Ctrl+,` shortcut. The `Apply` button saves the settings without closing the dialog and shows `✓` when the server confirms; `Close` discards unapplied edits. The dialog has four tabs:
 
 - `Client`: server address and timeouts, waveform, and recording.
 - `Algorithm & scan`: algorithm parameters and scan parameters.
