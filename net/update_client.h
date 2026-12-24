@@ -18,9 +18,11 @@ namespace beamedge
     namespace client
     {
         /**
-         * Client for the BeamEdge server update protocol on TCP port 8081.
+         * Client for the BeamEdge server package upload protocol on the
+         * standalone updater port (default 8081).
          *
-         * The control connection must first complete `update_prepare`; this
+         * `update_prepare` must first be sent to the same updater port as a
+         * separate CONTROL_REQUEST connection (see UpdaterControlClient); this
          * class then performs UPDATE_HELLO, chunk upload with acknowledgements,
          * UPDATE_FINISH and waits for UPDATE_RESULT.
          */

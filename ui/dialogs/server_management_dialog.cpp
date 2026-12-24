@@ -27,10 +27,12 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "core/app_config.h"
 #include "core/file_hash.h"
 #include "core/server_release_client.h"
 #include "net/control_client.h"
 #include "net/update_client.h"
+#include "net/updater_control_client.h"
 #include "ui/i18n.h"
 #include "ui/widgets/panel_card.h"
 
@@ -158,6 +160,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     ControlClient *client,
     const QString &host,
     quint16 controlPort,
+    quint16 updatePort,
     const QString &updateToken,
     const ServerLimits &limits,
     const QString &serverVersion,
@@ -166,6 +169,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
       client_(client),
       host_(host),
       controlPort_(controlPort),
+      updatePort_(updatePort == 0 ? defaultUpdatePort() : updatePort),
       updateToken_(updateToken),
       persistedToken_(updateToken),
       limits_(limits),
@@ -425,6 +429,10 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     connect(this->updateClient_, &UpdateClient::finished, this, &ServerManagementDialog::onUpdateFinished);
     connect(this->updateClient_, &UpdateClient::logMessage, this, &ServerManagementDialog::appendLog);
 
+    this->updaterClient_ = new UpdaterControlClient(this);
+    connect(this->updaterClient_, &UpdaterControlClient::finished,
+            this, &ServerManagementDialog::onUpdaterControlFinished);
+
     if (this->client_ != nullptr)
     {
         connect(this->client_, &ControlClient::commandFinished,
@@ -437,8 +445,9 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     QTimer::singleShot(0, this, [this]()
                        {
                            this->fetchServerReleases();
-                           if (this->client_ != nullptr && this->client_->isConnected())
-                               this->sendCommand(QStringLiteral("update_status"));
+                           if (!this->host_.isEmpty() && this->updatePort_ != 0)
+                               this->sendUpdaterCommand(QStringLiteral("update_status"),
+                                                        QJsonObject(), 2000);
                        });
 }
 
@@ -459,6 +468,11 @@ beamedge::client::ServerManagementDialog::~ServerManagementDialog()
     {
         this->updateClient_->disconnect(this);
         this->updateClient_->cancel();
+    }
+    if (this->updaterClient_ != nullptr)
+    {
+        this->updaterClient_->disconnect(this);
+        this->updaterClient_->cancel();
     }
     if (this->modelFile_.isOpen())
         this->modelFile_.close();
@@ -483,6 +497,28 @@ void beamedge::client::ServerManagementDialog::sendCommand(const QString &cmd, c
     if (this->client_ == nullptr)
         return;
     this->client_->sendCommand(cmd, params);
+}
+
+void beamedge::client::ServerManagementDialog::sendUpdaterCommand(const QString &cmd,
+                                                                  const QJsonObject &params,
+                                                                  int timeoutMs)
+{
+    PendingUpdaterCommand command;
+    command.cmd = cmd;
+    command.params = params;
+    command.timeoutMs = timeoutMs;
+    this->updaterQueue_.enqueue(command);
+    this->sendNextUpdaterCommand();
+}
+
+void beamedge::client::ServerManagementDialog::sendNextUpdaterCommand()
+{
+    if (this->updaterBusy_ || this->updaterQueue_.isEmpty() || this->updaterClient_ == nullptr)
+        return;
+    const PendingUpdaterCommand command = this->updaterQueue_.dequeue();
+    this->updaterBusy_ = true;
+    this->updaterClient_->request(this->host_, this->updatePort_, command.cmd,
+                                  command.params, command.timeoutMs);
 }
 
 void beamedge::client::ServerManagementDialog::updateServerStatusLabel()
@@ -520,7 +556,7 @@ void beamedge::client::ServerManagementDialog::updateControls()
         this->downloadButton_->setEnabled(!server_busy && !this->modelBusy_ &&
                                           !fetching_versions && selected != nullptr);
     if (this->installUpdateButton_ != nullptr)
-        this->installUpdateButton_->setEnabled(connected && !server_busy && !this->modelBusy_ &&
+        this->installUpdateButton_->setEnabled(!server_busy && !this->modelBusy_ &&
                                                package_ready);
     if (this->forceUpdateCheck_ != nullptr)
         this->forceUpdateCheck_->setEnabled(!any_busy);
@@ -532,7 +568,8 @@ void beamedge::client::ServerManagementDialog::updateControls()
             this->serverStage_ == ServerStage::Uploading ||
             (this->serverStage_ == ServerStage::Idle &&
              (this->lastUpdateState_ == QStringLiteral("prepared") ||
-              this->lastUpdateState_ == QStringLiteral("receiving")));
+              this->lastUpdateState_ == QStringLiteral("receiving") ||
+              this->lastUpdateState_ == QStringLiteral("verifying")));
         this->cancelUpdateButton_->setEnabled(can_cancel);
     }
     if (this->startModelButton_ != nullptr)
@@ -570,8 +607,8 @@ void beamedge::client::ServerManagementDialog::onConnectionChanged(bool connecte
                 connected ? I18N("正在查询升级状态...")
                           : I18N("等待服务器重启..."));
         }
-        if (connected && this->client_ != nullptr)
-            this->sendCommand(QStringLiteral("update_status"));
+        if (connected)
+            this->sendUpdaterCommand(QStringLiteral("update_status"), QJsonObject(), 2000);
     }
     this->appendLog(connected ? QStringLiteral("Control connection restored")
                               : QStringLiteral("Control connection lost: ") + detail);
@@ -843,9 +880,9 @@ void beamedge::client::ServerManagementDialog::onInstallUpdate()
 {
     if (this->serverStage_ != ServerStage::Idle)
         return;
-    if (this->client_ == nullptr || !this->client_->isConnected())
+    if (this->host_.isEmpty() || this->updatePort_ == 0)
     {
-        this->updateStatusLabel_->setText(I18N("未连接服务器"));
+        this->updateStatusLabel_->setText(I18N("升级服务地址无效"));
         return;
     }
     if (this->tokenText().isEmpty())
@@ -885,10 +922,10 @@ void beamedge::client::ServerManagementDialog::onInstallUpdate()
 
 void beamedge::client::ServerManagementDialog::beginServerUpdate()
 {
-    if (this->client_ == nullptr || !this->client_->isConnected())
+    if (this->host_.isEmpty() || this->updatePort_ == 0)
     {
         this->serverStage_ = ServerStage::Idle;
-        this->updateStatusLabel_->setText(I18N("未连接服务器"));
+        this->updateStatusLabel_->setText(I18N("升级服务地址无效"));
         this->updateControls();
         return;
     }
@@ -914,14 +951,15 @@ void beamedge::client::ServerManagementDialog::beginServerUpdate()
     this->updateProgress_->setValue(0);
     this->updateStatusLabel_->setText(I18N("正在准备升级..."));
     const bool force = this->forceUpdateCheck_ != nullptr && this->forceUpdateCheck_->isChecked();
-    this->appendLog(force ? QStringLiteral("Sending update_prepare (force)")
-                          : QStringLiteral("Sending update_prepare"));
+    this->appendLog((force ? QStringLiteral("Sending update_prepare (force) to updater port ")
+                           : QStringLiteral("Sending update_prepare to updater port ")) +
+                    QString::number(this->updatePort_));
     this->updateControls();
     QJsonObject params;
     params["token"] = token;
     if (force)
         params["force"] = QStringLiteral("1");
-    this->sendCommand(QStringLiteral("update_prepare"), params);
+    this->sendUpdaterCommand(QStringLiteral("update_prepare"), params, 5000);
 }
 
 void beamedge::client::ServerManagementDialog::setUpdateProgress(qint64 sent, qint64 total)
@@ -937,7 +975,8 @@ void beamedge::client::ServerManagementDialog::setUpdateProgress(qint64 sent, qi
 
 void beamedge::client::ServerManagementDialog::startServerUpload(const QJsonObject &params)
 {
-    const int port = static_cast<int>(ReadJsonInteger(params.value(QStringLiteral("update_port")), 8081));
+    const int port = static_cast<int>(ReadJsonInteger(
+        params.value(QStringLiteral("update_port")), this->updatePort_));
     if (port <= 0 || port > 65535)
     {
         this->finishServerUpdate(false, I18N("服务器返回的升级端口无效"));
@@ -988,7 +1027,7 @@ void beamedge::client::ServerManagementDialog::onUpdateFinished(bool ok,
         this->appendLog(QStringLiteral("Upload finished, server state=%1 %2").arg(state, info));
         this->updateControls();
         this->pollTimer_->start();
-        this->sendCommand(QStringLiteral("update_status"));
+        this->sendUpdaterCommand(QStringLiteral("update_status"), QJsonObject(), 2000);
         return;
     }
 
@@ -1000,7 +1039,7 @@ void beamedge::client::ServerManagementDialog::onUpdateFinished(bool ok,
         this->updateControls();
         QJsonObject params;
         params["token"] = this->activeToken_;
-        this->sendCommand(QStringLiteral("update_cancel"), params);
+        this->sendUpdaterCommand(QStringLiteral("update_cancel"), params, 5000);
         return;
     }
 
@@ -1012,7 +1051,7 @@ void beamedge::client::ServerManagementDialog::onUpdateFinished(bool ok,
     this->updateControls();
     QJsonObject params;
     params["token"] = this->activeToken_;
-    this->sendCommand(QStringLiteral("update_cancel"), params);
+    this->sendUpdaterCommand(QStringLiteral("update_cancel"), params, 5000);
 }
 
 void beamedge::client::ServerManagementDialog::finishServerUpdate(bool ok, const QString &message)
@@ -1037,8 +1076,6 @@ void beamedge::client::ServerManagementDialog::onCancelServerUpdate()
         this->releaseClient_->cancelDownload();
         return;
     }
-    if (this->client_ == nullptr || !this->client_->isConnected())
-        return;
     if (this->serverStage_ == ServerStage::Uploading)
     {
         this->updateStatusLabel_->setText(I18N("正在取消升级..."));
@@ -1047,7 +1084,8 @@ void beamedge::client::ServerManagementDialog::onCancelServerUpdate()
     }
     if (this->serverStage_ == ServerStage::Idle &&
         (this->lastUpdateState_ == QStringLiteral("prepared") ||
-         this->lastUpdateState_ == QStringLiteral("receiving")))
+         this->lastUpdateState_ == QStringLiteral("receiving") ||
+         this->lastUpdateState_ == QStringLiteral("verifying")))
     {
         const QString token = this->tokenText();
         if (token.isEmpty())
@@ -1063,7 +1101,7 @@ void beamedge::client::ServerManagementDialog::onCancelServerUpdate()
         QJsonObject params;
         params["token"] = token;
         this->appendLog(QStringLiteral("Sending update_cancel"));
-        this->sendCommand(QStringLiteral("update_cancel"), params);
+        this->sendUpdaterCommand(QStringLiteral("update_cancel"), params, 5000);
     }
 }
 
@@ -1074,8 +1112,9 @@ void beamedge::client::ServerManagementDialog::onUpdatePollTimer()
         this->pollTimer_->stop();
         return;
     }
-    if (this->client_ != nullptr && this->client_->isConnected())
-        this->sendCommand(QStringLiteral("update_status"));
+    if (this->updaterBusy_ || !this->updaterQueue_.isEmpty())
+        return;
+    this->sendUpdaterCommand(QStringLiteral("update_status"), QJsonObject(), 2000);
 }
 
 void beamedge::client::ServerManagementDialog::onBrowseModel()
@@ -1269,6 +1308,134 @@ void beamedge::client::ServerManagementDialog::onApplyFirConfig()
     this->sendCommand(QStringLiteral("set_fir_config"), params);
 }
 
+void beamedge::client::ServerManagementDialog::onUpdaterControlFinished(bool ok,
+                                                                        int error,
+                                                                        const QString &cmd,
+                                                                        const QString &info,
+                                                                        const QJsonObject &params)
+{
+    this->updaterBusy_ = false;
+    const QString detail = ok ? info : (error < 0 ? info : ControlErrorText(error, info));
+
+    if (cmd == QStringLiteral("update_prepare"))
+    {
+        if (this->serverStage_ == ServerStage::Preparing)
+        {
+            if (!ok)
+            {
+                this->finishServerUpdate(false, I18N("准备升级失败: ") + detail);
+            }
+            else
+            {
+                this->lastUpdateState_ = QStringLiteral("prepared");
+                this->startServerUpload(params);
+            }
+        }
+    }
+    else if (cmd == QStringLiteral("update_cancel"))
+    {
+        if (this->serverStage_ == ServerStage::Cancelling)
+        {
+            this->serverStage_ = ServerStage::Idle;
+            if (ok)
+            {
+                this->lastUpdateState_ = QStringLiteral("idle");
+                if (!this->serverErrorMessage_.isEmpty())
+                {
+                    this->updateStatusLabel_->setText(I18N("升级失败: ") + this->serverErrorMessage_);
+                    this->serverErrorMessage_.clear();
+                }
+                else
+                {
+                    this->updateStatusLabel_->setText(I18N("已取消"));
+                }
+            }
+            else
+            {
+                this->updateStatusLabel_->setText(I18N("取消失败: ") + detail);
+            }
+            this->updateControls();
+        }
+    }
+    else if (cmd == QStringLiteral("update_status"))
+    {
+        if (!ok)
+        {
+            if (!this->updaterStatusReceived_ && this->serverStage_ == ServerStage::Idle)
+            {
+                this->updateStatusLabel_->setText(
+                    I18N("无法连接升级服务 (端口 %1): %2")
+                        .arg(this->updatePort_)
+                        .arg(detail));
+            }
+        }
+        else
+        {
+            this->updaterStatusReceived_ = true;
+            const QString state = params.value(QStringLiteral("state")).toString();
+            const QString from = params.value(QStringLiteral("from_version")).toString();
+            const QString to = params.value(QStringLiteral("to_version")).toString();
+            const QString message = params.value(QStringLiteral("message")).toString();
+            const QString current = params.value(QStringLiteral("current_version")).toString();
+            if (!current.isEmpty())
+                this->serverVersion_ = current;
+            if (!state.isEmpty())
+                this->lastUpdateState_ = state;
+            this->appendLog(QStringLiteral("update_status: state=%1 from=%2 to=%3 current=%4 %5")
+                                .arg(state, from, to, current, message));
+
+            if (this->serverStage_ == ServerStage::Applying)
+            {
+                if (state == QStringLiteral("success"))
+                {
+                    this->finishServerUpdate(
+                        true,
+                        I18N("升级成功，当前版本 %1").arg(current.isEmpty() ? to : current));
+                }
+                else if (state == QStringLiteral("failed") ||
+                         state == QStringLiteral("rolled_back"))
+                {
+                    this->finishServerUpdate(
+                        false,
+                        I18N("升级%1: %2")
+                            .arg(state == QStringLiteral("rolled_back") ? I18N("已回滚") : I18N("失败"),
+                                 message.isEmpty() ? state : message));
+                }
+                else if (state == QStringLiteral("idle"))
+                {
+                    this->finishServerUpdate(true, I18N("服务器已重启"));
+                }
+                else
+                {
+                    this->updateStatusLabel_->setText(I18N("正在重启服务器..."));
+                    this->updateControls();
+                }
+            }
+            else if (state == QStringLiteral("applying"))
+            {
+                this->serverStage_ = ServerStage::Applying;
+                this->updateStatusLabel_->setText(I18N("正在重启服务器..."));
+                this->updateControls();
+                if (!this->pollTimer_->isActive())
+                    this->pollTimer_->start();
+            }
+            else if (state == QStringLiteral("prepared") ||
+                     state == QStringLiteral("receiving") ||
+                     state == QStringLiteral("verifying"))
+            {
+                this->updateStatusLabel_->setText(I18N("服务器正在升级中"));
+                this->updateControls();
+            }
+            else
+            {
+                this->updateControls();
+            }
+        }
+    }
+
+    this->sendNextUpdaterCommand();
+}
+
 void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 requestId,
                                                                  const QString &cmd,
                                                                  bool ok,
@@ -1278,96 +1445,6 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
 {
     Q_UNUSED(requestId);
     const QString detail = ok ? info : ControlErrorText(error, info);
-
-    if (cmd == QStringLiteral("update_prepare"))
-    {
-        if (this->serverStage_ != ServerStage::Preparing)
-            return;
-        if (!ok)
-        {
-            this->finishServerUpdate(false, I18N("准备升级失败: ") + ControlErrorText(error, info));
-            return;
-        }
-        this->startServerUpload(params);
-        return;
-    }
-
-    if (cmd == QStringLiteral("update_cancel"))
-    {
-        if (this->serverStage_ != ServerStage::Cancelling)
-            return;
-        this->serverStage_ = ServerStage::Idle;
-        if (ok)
-        {
-            this->lastUpdateState_ = QStringLiteral("idle");
-            if (!this->serverErrorMessage_.isEmpty())
-            {
-                this->updateStatusLabel_->setText(I18N("升级失败: ") + this->serverErrorMessage_);
-                this->serverErrorMessage_.clear();
-            }
-            else
-            {
-                this->updateStatusLabel_->setText(I18N("已取消"));
-            }
-        }
-        else
-        {
-            this->updateStatusLabel_->setText(
-                I18N("取消失败: ") + ControlErrorText(error, info));
-        }
-        this->updateControls();
-        return;
-    }
-
-    if (cmd == QStringLiteral("update_status"))
-    {
-        if (!ok)
-            return;
-        const QString state = params.value(QStringLiteral("state")).toString();
-        const QString from = params.value(QStringLiteral("from_version")).toString();
-        const QString to = params.value(QStringLiteral("to_version")).toString();
-        const QString message = params.value(QStringLiteral("message")).toString();
-        const QString current = params.value(QStringLiteral("current_version")).toString();
-        if (!current.isEmpty())
-            this->serverVersion_ = current;
-        if (!state.isEmpty())
-            this->lastUpdateState_ = state;
-        this->appendLog(QStringLiteral("update_status: state=%1 from=%2 to=%3 current=%4 %5")
-                            .arg(state, from, to, current, message));
-
-        if (this->serverStage_ == ServerStage::Applying)
-        {
-            if (state == QStringLiteral("success"))
-            {
-                this->finishServerUpdate(
-                    true,
-                    I18N("升级成功，当前版本 %1").arg(current.isEmpty() ? to : current));
-                return;
-            }
-            if (state == QStringLiteral("failed") || state == QStringLiteral("rolled_back"))
-            {
-                this->finishServerUpdate(
-                    false,
-                    I18N("升级%1: %2")
-                        .arg(state == QStringLiteral("rolled_back") ? I18N("已回滚") : I18N("失败"),
-                             message.isEmpty() ? state : message));
-                return;
-            }
-            if (state == QStringLiteral("idle"))
-            {
-                this->finishServerUpdate(true, I18N("服务器已重启"));
-                return;
-            }
-            this->updateStatusLabel_->setText(I18N("正在重启服务器..."));
-        }
-        else if (state == QStringLiteral("prepared") || state == QStringLiteral("receiving") ||
-                 state == QStringLiteral("verifying") || state == QStringLiteral("applying"))
-        {
-            this->updateStatusLabel_->setText(I18N("服务器正在升级中"));
-        }
-        this->updateControls();
-        return;
-    }
 
     if (cmd == QStringLiteral("model_update_begin"))
     {

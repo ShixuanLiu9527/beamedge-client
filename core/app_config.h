@@ -11,6 +11,7 @@ namespace beamedge
         /** Direct-link DHCP mode: the board keeps this address and serves DHCP. */
         inline QString defaultServerHost() { return QStringLiteral("192.168.50.10"); }
         inline quint16 defaultServerPort() { return 8080; }
+        inline quint16 defaultUpdatePort() { return 8081; }
         inline QString defaultScanTaper() { return QStringLiteral("chebyshev"); }
         inline double defaultScanTaperSidelobeDb() { return 30.0; }
         inline QString defaultScanWeighting() { return QStringLiteral("Z"); }
@@ -19,6 +20,7 @@ namespace beamedge
         {
             QString host = defaultServerHost();
             quint16 port = defaultServerPort();
+            quint16 updatePort = defaultUpdatePort();
             QString updateToken = QStringLiteral("beamedge-update");
             int connectTimeoutMs = 3000;
             int commandTimeoutMs = 5000;

@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QHostAddress>
@@ -23,6 +24,7 @@
 #include "core/waveform_buffer.h"
 #include "net/control_client.h"
 #include "net/update_client.h"
+#include "net/updater_control_client.h"
 #include "record/recording_naming.h"
 #include "record/scan_csv.h"
 #include "record/scan_format.h"
@@ -318,6 +320,120 @@ private slots:
         server.close();
     }
 
+    void updaterControlClientProtocol()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        QList<QPair<QString, QJsonObject>> received_requests;
+        QObject::connect(&server, &QTcpServer::newConnection, [&]()
+                         {
+                             QTcpSocket *peer = server.nextPendingConnection();
+                             QVERIFY(peer != nullptr);
+                             auto buffer = std::make_shared<QByteArray>();
+                             QObject::connect(peer, &QTcpSocket::readyRead, [&, peer, buffer]()
+                                              {
+                                                  buffer->append(peer->readAll());
+                                                  while (buffer->size() >= 40)
+                                                  {
+                                                      beamedge::client::FrameHeader header;
+                                                      QString error;
+                                                      if (!beamedge::client::decodeFrameHeader(buffer->left(40), &header, &error))
+                                                          return;
+                                                      const int total = 40 + static_cast<int>(header.payloadBytes);
+                                                      if (buffer->size() < total)
+                                                          return;
+                                                      const QByteArray payload = buffer->mid(40, static_cast<int>(header.payloadBytes));
+                                                      buffer->remove(0, total);
+                                                      if (header.type != beamedge::client::MessageType::ControlRequest)
+                                                          continue;
+                                                      const QJsonObject request =
+                                                          QJsonDocument::fromJson(payload).object();
+                                                      const QString cmd = request.value(QStringLiteral("cmd")).toString();
+                                                      const QJsonObject params =
+                                                          request.value(QStringLiteral("params")).toObject();
+                                                      received_requests.append({cmd, params});
+                                                      QJsonObject response_params;
+                                                      int error_code = 0;
+                                                      bool ok = true;
+                                                      QString info;
+                                                      if (cmd == QStringLiteral("update_status"))
+                                                      {
+                                                          response_params["state"] = QStringLiteral("prepared");
+                                                          response_params["from_version"] = QStringLiteral("1.2.2");
+                                                          response_params["to_version"] = QStringLiteral("1.3.0");
+                                                          response_params["message"] = QStringLiteral("ready");
+                                                          response_params["current_version"] = QStringLiteral("1.2.2");
+                                                      }
+                                                      else if (cmd == QStringLiteral("update_prepare"))
+                                                      {
+                                                          response_params["update_port"] = QStringLiteral("18083");
+                                                          response_params["current_version"] = QStringLiteral("1.2.2");
+                                                          response_params["max_chunk_bytes"] = QStringLiteral("1048576");
+                                                      }
+                                                      else if (cmd == QStringLiteral("update_cancel"))
+                                                      {
+                                                          ok = false;
+                                                          error_code = 7;
+                                                          info = QStringLiteral("unauthorized");
+                                                      }
+                                                      QJsonObject response;
+                                                      response["ok"] = ok;
+                                                      response["cmd"] = cmd;
+                                                      response["error"] = error_code;
+                                                      response["info"] = info;
+                                                      response["params"] = response_params;
+                                                      peer->write(MakeFrame(
+                                                          beamedge::client::MessageType::ControlResponse,
+                                                          header.requestId, 0, 0,
+                                                          QJsonDocument(response).toJson(QJsonDocument::Compact)));
+                                                  }
+                                              });
+                         });
+
+        beamedge::client::UpdaterControlClient updater_client;
+        QSignalSpy finished(&updater_client, &beamedge::client::UpdaterControlClient::finished);
+
+        updater_client.request(QStringLiteral("127.0.0.1"), server.serverPort(),
+                               QStringLiteral("update_status"), QJsonObject(), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        QList<QVariant> args = finished.takeFirst();
+        QVERIFY(args.at(0).toBool());
+        QCOMPARE(args.at(1).toInt(), 0);
+        QCOMPARE(args.at(2).toString(), QStringLiteral("update_status"));
+        QCOMPARE(args.at(4).toJsonObject().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("prepared"));
+
+        QJsonObject prepare_params;
+        prepare_params["token"] = QStringLiteral("beamedge-update");
+        prepare_params["force"] = QStringLiteral("1");
+        updater_client.request(QStringLiteral("127.0.0.1"), server.serverPort(),
+                               QStringLiteral("update_prepare"), prepare_params, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        args = finished.takeFirst();
+        QVERIFY(args.at(0).toBool());
+        QCOMPARE(args.at(2).toString(), QStringLiteral("update_prepare"));
+        QCOMPARE(args.at(4).toJsonObject().value(QStringLiteral("update_port")).toString(),
+                 QStringLiteral("18083"));
+        QCOMPARE(received_requests.size(), 2);
+        QCOMPARE(received_requests.at(1).first, QStringLiteral("update_prepare"));
+        QCOMPARE(received_requests.at(1).second.value(QStringLiteral("token")).toString(),
+                 QStringLiteral("beamedge-update"));
+        QCOMPARE(received_requests.at(1).second.value(QStringLiteral("force")).toString(),
+                 QStringLiteral("1"));
+
+        QJsonObject cancel_params;
+        cancel_params["token"] = QStringLiteral("wrong");
+        updater_client.request(QStringLiteral("127.0.0.1"), server.serverPort(),
+                               QStringLiteral("update_cancel"), cancel_params, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        args = finished.takeFirst();
+        QVERIFY(!args.at(0).toBool());
+        QCOMPARE(args.at(1).toInt(), 7);
+        QCOMPARE(args.at(2).toString(), QStringLiteral("update_cancel"));
+        QCOMPARE(args.at(3).toString(), QStringLiteral("unauthorized"));
+        server.close();
+    }
+
     void bfAndScanFrames()
     {
         const QVector<qint32> samples = {0x00010000, -65536, 0, 131072};
@@ -607,6 +723,7 @@ private slots:
         beamedge::client::AppConfig config;
         config.host = QStringLiteral("10.1.2.3");
         config.port = 12345;
+        config.updatePort = 18081;
         config.connectTimeoutMs = 1500;
         config.commandTimeoutMs = 6000;
         config.historySeconds = 120;
@@ -650,6 +767,8 @@ private slots:
         QVERIFY(!created);
         QCOMPARE(loaded.host, config.host);
         QCOMPARE(loaded.port, quint16(12345));
+        QCOMPARE(loaded.updatePort, quint16(18081));
+        QCOMPARE(beamedge::client::AppConfig().updatePort, beamedge::client::defaultUpdatePort());
         QCOMPARE(loaded.connectTimeoutMs, 1500);
         QCOMPARE(loaded.commandTimeoutMs, 6000);
         QCOMPARE(loaded.historySeconds, 120);

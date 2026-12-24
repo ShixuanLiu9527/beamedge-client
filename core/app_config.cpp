@@ -98,6 +98,7 @@ namespace
         const QJsonObject server = root.value(QStringLiteral("server")).toObject();
         config.host = ReadString(server, QStringLiteral("host"), config.host);
         config.port = ReadPort(server, QStringLiteral("port"), config.port);
+        config.updatePort = ReadPort(server, QStringLiteral("update_port"), config.updatePort);
         config.updateToken = ReadString(server, QStringLiteral("update_token"), config.updateToken);
         config.connectTimeoutMs = ReadInt(server, QStringLiteral("connect_timeout_ms"), config.connectTimeoutMs);
         config.commandTimeoutMs = ReadInt(server, QStringLiteral("command_timeout_ms"), config.commandTimeoutMs);
@@ -164,6 +165,8 @@ namespace
             config.host = beamedge::client::defaultServerHost();
         if (config.port == 0)
             config.port = beamedge::client::defaultServerPort();
+        if (config.updatePort == 0)
+            config.updatePort = beamedge::client::defaultUpdatePort();
         config.updateToken = config.updateToken.trimmed();
         config.connectTimeoutMs = qBound(500, config.connectTimeoutMs, 30000);
         config.commandTimeoutMs = qBound(500, config.commandTimeoutMs, 30000);
@@ -231,6 +234,7 @@ namespace
         QJsonObject server;
         server["host"] = config.host;
         server["port"] = static_cast<int>(config.port);
+        server["update_port"] = static_cast<int>(config.updatePort);
         server["update_token"] = config.updateToken;
         server["connect_timeout_ms"] = config.connectTimeoutMs;
         server["command_timeout_ms"] = config.commandTimeoutMs;

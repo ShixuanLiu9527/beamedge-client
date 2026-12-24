@@ -2499,16 +2499,14 @@ void beamedge::client::MainWindow::onCheckForUpdates()
 
 void beamedge::client::MainWindow::onOpenServerManagement()
 {
-    if (!this->serverReady() || this->client_ == nullptr)
-    {
-        this->statusBar()->showMessage(I18N("请先连接服务器并确认身份"), 4000);
+    if (this->client_ == nullptr)
         return;
-    }
     const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
     const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
     ServerManagementDialog dialog(this->client_,
                                   host,
                                   port,
+                                  this->config_.updatePort,
                                   this->config_.updateToken,
                                   this->serverLimits_,
                                   this->serverVersion_,
@@ -3014,13 +3012,6 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     {
         if (this->settingsPendingScanAcks_ > 0)
             --this->settingsPendingScanAcks_;
-    }
-    else if (cmd == QStringLiteral("update_prepare"))
-    {
-        // The server stops signal processing before a package upload.
-        this->deviceRunning_ = false;
-        this->dataStalled_ = false;
-        this->updateStatusLabels();
     }
 
     if (this->settingsApplyActive_)

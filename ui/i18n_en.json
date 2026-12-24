@@ -764,5 +764,9 @@
   "服务器身份未确认, 算法参数已保存到本地配置": "Server identity not confirmed; algorithm parameters saved to the local configuration",
   "扫描帧率: -": "Scan rate: -",
   "扫描帧率: %1 Hz": "Scan rate: %1 Hz",
-  "最近一次统计窗口内实际收到的 SCAN_DATA 帧频率.": "Actual SCAN_DATA frame rate received in the latest statistics window."
+  "最近一次统计窗口内实际收到的 SCAN_DATA 帧频率.": "Actual SCAN_DATA frame rate received in the latest statistics window.",
+  "升级端口": "Update port",
+  "独立升级服务端口, 默认 8081. 需与板端 configs/server_config.json 的 update-port 一致.": "Standalone updater port, default 8081. Must match update-port in the board's configs/server_config.json.",
+  "无法连接升级服务 (端口 %1): %2": "Cannot connect to updater service (port %1): %2",
+  "升级服务地址无效": "Invalid updater service address"
 }

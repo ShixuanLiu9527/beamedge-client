@@ -430,6 +430,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | :--- | :--- | :--- | ---: | ---: | :--- |
 | Client | Server | Board address | `192.168.50.10` | Valid host/IP | After `Apply`, used by `Connect board` |
 | Client | Server | Board port | 8080 | 1 to 65535 | After `Apply`, used by `Connect board` |
+| Client | Server | Update port | 8081 | 1 to 65535 | After `Apply`, used by server updates |
 | Client | Server | Connection timeout | 3000 ms | 500 to 30000 ms | Next connection |
 | Client | Server | Command timeout | 5000 ms | 500 to 30000 ms | Next startup |
 | Client | Waveform | History length | 60 s | 5 to 300 s | After `Apply` |
@@ -467,6 +468,7 @@ Configuration file fields:
 | `config_version` | number | Currently 1 |
 | `server.host` | string | Board address used by the Connect board button |
 | `server.port` | number | Board port used by the Connect board button |
+| `server.update_port` | number | Standalone updater port, default 8081, must match the board `update-port` |
 | `server.connect_timeout_ms` | number | Connection timeout, milliseconds |
 | `server.command_timeout_ms` | number | Command timeout, milliseconds |
 | `server.auto_reconnect` | bool | Reconnect automatically after an unexpected disconnect, default `true` |
@@ -533,9 +535,9 @@ To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release 
 
 ### 11.2 Device management
 
-`Tools -> Device management...` opens the maintenance dialog after the server identity is confirmed:
+`Tools -> Device management...` opens the maintenance dialog. Server updates are handled by the standalone updater service and do not depend on the control connection, so the dialog can also be opened to perform a recovery update when the server is disconnected or unhealthy; model updates and device configuration require the control connection (port 8080).
 
-- **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` on port 8080, upload resumable chunks to the update port returned by the server (default 8081) with upload progress, wait for verification and restart the server. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Server binary, version metadata, updater/runtime files and the package `array_config.json` format/info are updated; see [Update Flow](update_flow.md). Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated).
+- **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` to the standalone updater port (default 8081, configurable in Settings -> `Client` -> `Server` -> `Update port`), and upload resumable chunks to that updater port with upload progress. The beamformer keeps running during upload; the apply step stops and restarts both the server and updater services, and the dialog polls `update_status` on the updater port until success or rollback. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Server binary, version metadata, updater program/runtime files and the package `array_config.json` format/info are updated; see [Update Flow](update_flow.md). Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated). The standalone updater and this port protocol require BeamEdge Server v1.3.0 or later.
 - **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
 - **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
 
