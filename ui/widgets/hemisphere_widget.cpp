@@ -326,8 +326,8 @@ void beamedge::client::HemisphereWidget::drawRawData(QPainter &painter, const QR
     painter.save();
     painter.setClipRect(circle);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(QPen(QColor(20, 20, 20, 220), 1.0));
-    painter.setBrush(QColor(245, 245, 245));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(255, 64, 176));
     for (int i = 0; i < count; ++i)
     {
         const GridPoint &point = this->grid_[i];
