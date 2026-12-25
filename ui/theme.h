@@ -9,6 +9,7 @@ namespace beamedge
     {
         QString appStyleSheet(bool dark);
         bool darkTheme();
+        void applyUiFont();
     }
 }
 

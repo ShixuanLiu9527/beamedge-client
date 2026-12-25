@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
-#include <QFont>
 #include <QIcon>
 #include <QPixmap>
 #include <QSettings>
@@ -49,18 +48,7 @@ int main(int argc, char *argv[])
     }
     beamedge::client::I18n::initialize(startup_config.language);
     QApplication::setStyle(QStringLiteral("Fusion"));
-    QFont app_font;
-    app_font.setFamilies({QStringLiteral("Microsoft YaHei UI"),
-                          QStringLiteral("Microsoft YaHei"),
-                          QStringLiteral("Noto Sans CJK SC"),
-                          QStringLiteral("Noto Sans SC"),
-                          QStringLiteral("Noto Sans"),
-                          QStringLiteral("Segoe UI")});
-    app_font.setPointSize(10);
-    app_font.setStyleHint(QFont::SansSerif);
-    app_font.setHintingPreference(QFont::PreferFullHinting);
-    app_font.setStyleStrategy(QFont::PreferAntialias);
-    QApplication::setFont(app_font);
+    beamedge::client::applyUiFont();
     app.setWindowIcon(beamedge::client::makeAppIcon());
 
     QCommandLineParser parser;
@@ -95,6 +83,7 @@ int main(int argc, char *argv[])
     if (language != QStringLiteral("zh") && language != QStringLiteral("en"))
         language = startup_config.language;
     beamedge::client::I18n::initialize(language);
+    beamedge::client::applyUiFont();
     QString theme = parser.isSet(theme_option)
                         ? parser.value(theme_option).trimmed().toLower()
                         : startup_config.theme;

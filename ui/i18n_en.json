@@ -778,5 +778,6 @@
   "请求服务器重启": "Requesting server restart",
   "服务器重启请求失败: ": "Server restart request failed: ",
   "重启服务器失败: %1": "Failed to restart server: %1",
-  "服务器正在重启, 等待重新连接...": "Server is restarting; waiting to reconnect..."
+  "服务器正在重启, 等待重新连接...": "Server is restarting; waiting to reconnect...",
+  "正在连接服务器...": "Connecting to the server..."
 }
