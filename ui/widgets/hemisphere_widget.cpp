@@ -26,6 +26,7 @@ namespace
     constexpr int kLocalTpsNeighbors = 16;
     constexpr int kLocalTpsMaxPoints = 2048;
     constexpr int kLocalTpsMinPoints = 8;
+    constexpr int kRawInterpNeighbors = 3;
     constexpr int kViridisLutSize = 512;
     constexpr double kInterpSigmaFactor = 0.55;
     constexpr double kPressureReferencePa = 20e-6;
@@ -302,6 +303,11 @@ void beamedge::client::HemisphereWidget::setShowRawData(bool enabled)
     if (this->showRawData_ == enabled)
         return;
     this->showRawData_ = enabled;
+    this->interpolationDirty_ = true;
+    this->imagePlanValid_ = false;
+    this->surfacePlanValid_ = false;
+    this->imageDirty_ = true;
+    this->hoverValid_ = false;
     this->update();
 }
 
@@ -423,6 +429,72 @@ void beamedge::client::HemisphereWidget::rebuildInterpolationPlan()
     const int start_row = std::max(
         0, std::min(kGridRows - 1,
                     static_cast<int>(std::floor(this->frame_.altMinDeg / kGridStepDeg))));
+    if (this->showRawData_)
+    {
+        /* Raw data mode: light inverse-distance interpolation from the nearest
+         * samples, evaluated over the full circle (including below alt_min) so
+         * the raw sampling grid remains visible. */
+        const int neighbors = std::min(point_count, kRawInterpNeighbors);
+        QVector<int> indices(static_cast<qsizetype>(node_count) * neighbors);
+        QVector<float> weights(static_cast<qsizetype>(node_count) * neighbors);
+        std::array<double, kRawInterpNeighbors> best_dot{};
+        std::array<int, kRawInterpNeighbors> best_index{};
+        for (int row = 0; row < kGridRows; ++row)
+        {
+            const double alt_rad = static_cast<double>(row) * kGridStepDeg * PI / 180.0;
+            const double sin_alt = std::sin(alt_rad);
+            const double cos_alt = std::cos(alt_rad);
+            for (int col = 0; col < kGridCols; ++col)
+            {
+                const double az_rad = static_cast<double>(col) * kGridStepDeg * PI / 180.0;
+                const double qx = cos_alt * std::sin(az_rad);
+                const double qy = cos_alt * std::cos(az_rad);
+                const double qz = sin_alt;
+                best_dot.fill(-2.0);
+                best_index.fill(-1);
+                for (int i = 0; i < point_count; ++i)
+                {
+                    const double dot = qx * px[static_cast<size_t>(i)] +
+                                       qy * py[static_cast<size_t>(i)] +
+                                       qz * pz[static_cast<size_t>(i)];
+                    if (dot <= best_dot[neighbors - 1])
+                        continue;
+                    int position = neighbors - 1;
+                    while (position > 0 && dot > best_dot[position - 1])
+                    {
+                        best_dot[position] = best_dot[position - 1];
+                        best_index[position] = best_index[position - 1];
+                        --position;
+                    }
+                    best_dot[position] = dot;
+                    best_index[position] = i;
+                }
+                double weight_sum = 0.0;
+                std::array<double, kRawInterpNeighbors> local{};
+                for (int j = 0; j < neighbors; ++j)
+                {
+                    const double d2 = std::max(1e-12, 2.0 * (1.0 - best_dot[j]));
+                    local[static_cast<size_t>(j)] = 1.0 / d2;
+                    weight_sum += local[static_cast<size_t>(j)];
+                }
+                if (!(weight_sum > 0.0))
+                {
+                    local[0] = 1.0;
+                    weight_sum = 1.0;
+                }
+                const qsizetype base = static_cast<qsizetype>(row * kGridCols + col) * neighbors;
+                for (int j = 0; j < neighbors; ++j)
+                {
+                    indices[base + j] = best_index[j];
+                    weights[base + j] = static_cast<float>(local[static_cast<size_t>(j)] / weight_sum);
+                }
+            }
+        }
+        this->interpIndices_ = std::move(indices);
+        this->interpWeights_ = std::move(weights);
+        this->interpNeighborCount_ = neighbors;
+        return;
+    }
     if (point_count >= kLocalTpsMinPoints && point_count <= kLocalTpsMaxPoints)
     {
         /* Local spherical thin-plate spline interpolation: each display node is
@@ -661,10 +733,11 @@ QVector<double> beamedge::client::HemisphereWidget::buildColorGrid()
     const int neighbors = this->interpNeighborCount_;
     const int *indices = this->interpIndices_.constData();
     const float *weights = this->interpWeights_.constData();
-    const int start_row = std::max(
+    const int data_start_row = std::max(
         0, std::min(kGridRows - 1,
                     static_cast<int>(std::floor(this->frame_.altMinDeg / kGridStepDeg))));
-    for (int row = start_row; row < kGridRows; ++row)
+    const int grid_start_row = this->showRawData_ ? 0 : data_start_row;
+    for (int row = grid_start_row; row < kGridRows; ++row)
     {
         const int row_base = row * kGridCols;
         for (int col = 0; col < kGridCols; ++col)
@@ -681,7 +754,7 @@ QVector<double> beamedge::client::HemisphereWidget::buildColorGrid()
     double max_value = std::numeric_limits<double>::lowest();
     int max_row = -1;
     int max_col = 0;
-    for (int row = start_row; row < kGridRows; ++row)
+    for (int row = data_start_row; row < kGridRows; ++row)
     {
         if (static_cast<double>(row) * kGridStepDeg < this->frame_.altMinDeg - 1e-9)
             continue;
@@ -905,7 +978,7 @@ void beamedge::client::HemisphereWidget::ensureStaticLayers()
         };
         const QColor axis_x(255, 120, 110);
         const QColor axis_y(120, 220, 150);
-        const QColor axis_z(110, 165, 255);
+        const QColor axis_z(220, 220, 220);
         draw2DAxis(origin + QPointF(axis_length, 0.0), axis_x, QStringLiteral("X"));
         draw2DAxis(origin + QPointF(0.0, -axis_length), axis_y, QStringLiteral("Y"));
         overlay.setPen(QPen(axis_z, 1.6));
@@ -943,11 +1016,12 @@ void beamedge::client::HemisphereWidget::rebuildImage()
     const double image_dpr = std::min(dpr, 1.5);
     const int resolution = std::max(64, std::min(1024, static_cast<int>(
         std::lround(static_cast<double>(this->resolution_) * image_dpr))));
+    const double plan_alt_min = this->showRawData_ ? 0.0 : this->frame_.altMinDeg;
     bool plan_changed = false;
     if (!this->imagePlanValid_ || this->imagePlanResolution_ != resolution ||
-        std::abs(this->imagePlanAltMinDeg_ - this->frame_.altMinDeg) > 1e-9)
+        std::abs(this->imagePlanAltMinDeg_ - plan_alt_min) > 1e-9)
     {
-        this->buildImagePlan(resolution, this->frame_.altMinDeg);
+        this->buildImagePlan(resolution, plan_alt_min);
         plan_changed = true;
     }
 
@@ -1099,7 +1173,7 @@ void beamedge::client::HemisphereWidget::buildSurfacePlan(const QRect &view,
             pixel.fx = static_cast<float>(fx);
             pixel.fy = static_cast<float>(fy);
             pixel.shade = static_cast<float>(shade);
-            pixel.hasData = alt >= this->frame_.altMinDeg;
+            pixel.hasData = this->showRawData_ || alt >= this->frame_.altMinDeg;
             this->surfacePixels_.push_back(pixel);
         }
     }
@@ -1807,7 +1881,7 @@ void beamedge::client::HemisphereWidget::mouseMoveEvent(QMouseEvent *event)
         const double dy = (this->cursorPos_.y() - circle.center().y()) / radius;
         const double r = std::hypot(dx, dy);
         const double alt = 90.0 * (1.0 - std::min(1.0, r));
-        if (r <= 1.0 && alt >= this->frame_.altMinDeg)
+        if (r <= 1.0 && (this->showRawData_ || alt >= this->frame_.altMinDeg))
         {
             this->hoverAltDeg_ = alt;
             this->hoverAzDeg_ = std::atan2(dx, -dy) * 180.0 / PI;

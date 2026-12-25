@@ -1541,7 +1541,7 @@ void beamedge::client::MainWindow::buildUi()
     this->rawDataButton_ = MakeButton(I18N("原始数据"));
     this->rawDataButton_->setCheckable(true);
     this->rawDataButton_->setToolTip(
-        I18N("显示/隐藏扫描原始采样点 (二维圆形界面)."));
+        I18N("显示/隐藏原始采样点; 开启时使用浅插值显示网格并覆盖整个圆."));
     this->inferenceToggleButton_ = MakeButton(I18N("推理"));
     this->inferenceToggleButton_->setCheckable(true);
     this->inferenceToggleButton_->setToolTip(I18N("显示/隐藏右侧推理结果."));
