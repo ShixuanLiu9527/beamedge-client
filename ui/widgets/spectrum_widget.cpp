@@ -21,7 +21,7 @@ namespace
     const QColor kGrid(62, 62, 62);
     const QColor kAxis(190, 190, 190);
     const QColor kText(235, 235, 235);
-    const QColor kCurve(225, 225, 225);
+    const QColor kCurve(80, 180, 255);
     const QColor kStftA(255, 159, 67);
     const QColor kStftB(200, 200, 200);
     constexpr double kPi = 3.14159265358979323846;
