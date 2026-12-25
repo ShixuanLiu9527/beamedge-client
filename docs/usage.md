@@ -53,7 +53,7 @@ Note: when `--connect` is passed on the command line without `--host`, the mock 
 
 The left side is the operation area. From top to bottom:
 
-- `Connection & restart`: connect board, disconnect, restart server, and connection status. Local Mock is in Settings -> `Developer`.
+- `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
 - `Beam control`: beamforming algorithm, apply algorithm, start/stop/reset, pointing angles, apply pointing, BF recording and playback.
 - `Spatial scan`: a scan toggle, scan recording, and scan playback.
@@ -104,8 +104,8 @@ Operations:
 1. Confirm that the Windows Ethernet adapter uses automatic DHCP. You can use `ipconfig /all` to check whether the DHCP server is `192.168.50.10`.
 2. Start the client. The board address and port are stored in `client_config.json` and edited through Settings; the default is `192.168.50.10:8080`.
 3. Click `Connect board` to connect. For a board-less test, open Settings -> `Developer` and click `Local Mock`.
-4. After the TCP connection is established, the client sends `ack` first to confirm the server identity. Until the server replies successfully, all parameter controls and actions remain disabled, and no other command is sent. Once the identity is confirmed, the connected button shows a `✓` and the client sends `read_algorithm_parameters` and `get_status` to fill the algorithm and running state.
-5. Click `Disconnect` to disconnect actively. If recording is in progress when disconnecting, the client stops recording and keeps the data already written.
+4. After the TCP connection is established, the client sends `ack` first to confirm the server identity. Until the server replies successfully, all parameter controls and actions remain disabled, and no other command is sent. Once the identity is confirmed, the client sends `read_algorithm_parameters` and `get_status` to fill the algorithm and running state.
+5. After connecting, the same button changes to `Disconnect`; click it again to disconnect actively. If recording is in progress when disconnecting, the client stops recording and keeps the data already written.
 6. Click `Restart server` to send `restart_server`. The server replies with `state=restarting` and restarts the `beamedge-server` process; the current connection closes and the client reconnects automatically. Use this button after changing the array configuration, FIR length or model upload to apply the changes without power-cycling the board.
 
 If the board IP has been changed, or the address was modified with `setup_all.sh --ip`, update the board address/port in Settings. The port is determined by the board's `configs/server_config.json` and defaults to `8080`.

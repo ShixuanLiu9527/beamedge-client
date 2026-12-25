@@ -778,25 +778,21 @@ void beamedge::client::MainWindow::buildUi()
     this->boardButton_ = MakeButton(I18N("连接板卡"));
     this->boardButton_->setProperty("accent", true);
     SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
-    this->disconnectButton_ = MakeButton(I18N("断开"));
-    SetButtonIcon(this->disconnectButton_, QStringLiteral("disconnect"), kIconIdle);
     this->restartServerButton_ = MakeButton(I18N("重启服务器"));
     SetButtonIcon(this->restartServerButton_, QStringLiteral("reset"), kIconIdle);
     connection_buttons->setContentsMargins(0, 0, 0, 0);
     connection_buttons->setSpacing(8);
     connection_buttons->addWidget(this->boardButton_);
-    connection_buttons->addWidget(this->disconnectButton_);
     connection_buttons->addWidget(this->restartServerButton_);
     connection_form->addRow(connection_buttons);
     this->connectionLabel_ = new QLabel(I18N("未连接"));
     this->serverInfoLabel_ = new QLabel;
     this->serverInfoLabel_->setWordWrap(true);
-    this->disconnectButton_->setEnabled(false);
     this->restartServerButton_->setEnabled(false);
     this->boardButton_->setToolTip(
-        I18N("使用设置中保存的板卡地址/端口连接; "
-                       "地址和端口保存在 client_config.json."));
-    this->disconnectButton_->setToolTip(I18N("断开当前服务器连接."));
+        I18N("连接板卡 %1:%2 (可在设置中修改)")
+            .arg(this->config_.host)
+            .arg(this->config_.port));
     this->restartServerButton_->setToolTip(
         I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连."));
     left_layout->addWidget(connection_panel);
@@ -1725,8 +1721,7 @@ void beamedge::client::MainWindow::buildUi()
     central_layout->addWidget(splitter, 1);
     this->setCentralWidget(central);
 
-    connect(this->boardButton_, &QPushButton::clicked, this, &MainWindow::onBoardConnectClicked);
-    connect(this->disconnectButton_, &QPushButton::clicked, this, &MainWindow::onDisconnectClicked);
+    connect(this->boardButton_, &QPushButton::clicked, this, &MainWindow::onConnectionButtonClicked);
     connect(this->restartServerButton_, &QPushButton::clicked, this, &MainWindow::onRestartServer);
     connect(this->moreAlgorithmButton_, &QPushButton::clicked, this, [this]()
             { this->showSettings(1); });
@@ -2201,6 +2196,16 @@ void beamedge::client::MainWindow::setTabIndex(int index)
 {
     if (index >= 0 && index < this->tabs_->count())
         this->tabs_->setCurrentIndex(index);
+}
+
+void beamedge::client::MainWindow::onConnectionButtonClicked()
+{
+    if (this->connected_)
+    {
+        this->onDisconnectClicked();
+        return;
+    }
+    this->onBoardConnectClicked();
 }
 
 void beamedge::client::MainWindow::onDisconnectClicked()
@@ -2732,7 +2737,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->updateConnectionStatus(I18N("连接失败"));
             this->serverInfoLabel_->clear();
             this->connectSpinnerTimer_->stop();
-            SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
+            this->updateConnectionButtons();
             this->statusBar()->showMessage(
                 I18N("服务器身份确认失败: %1").arg(info), 6000);
             this->logMessage(LOG("服务器身份确认失败: ") + info);
@@ -4572,10 +4577,7 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
     const AppConfig previous = this->config_;
     this->config_ = config;
 
-    this->boardButton_->setToolTip(
-        I18N("连接板卡 %1:%2 (可在设置中修改)")
-            .arg(this->config_.host)
-            .arg(this->config_.port));
+    this->updateConnectionButtons();
 
     this->waveformWidget_->setDefaultWindowSeconds(this->config_.defaultWindowSeconds);
     if (this->hemisphereWidget_ != nullptr)
@@ -5351,8 +5353,6 @@ void beamedge::client::MainWindow::setConnectingUi(bool connecting)
 {
     if (!connecting)
         return;
-    this->boardButton_->setEnabled(false);
-    this->disconnectButton_->setEnabled(false);
     if (this->restartServerButton_ != nullptr)
         this->restartServerButton_->setEnabled(false);
     this->updateConnectionStatus(I18N("连接中..."));
@@ -5366,14 +5366,35 @@ bool beamedge::client::MainWindow::serverReady() const
 
 void beamedge::client::MainWindow::updateConnectionButtons()
 {
-    const QString board_text = I18N("连接板卡");
-    QString board_label = board_text;
-    if (this->connecting_ && this->connectSource_ == board_text)
-        board_label = I18N("连接板卡 ...");
-    else if (this->connected_ && this->identityConfirmed_ &&
-             this->connectSource_ == board_text)
-        board_label = I18N("连接板卡 ✓");
-    this->boardButton_->setText(board_label);
+    if (this->boardButton_ != nullptr)
+    {
+        const bool spinning = this->connectSpinnerTimer_ != nullptr &&
+                              this->connectSpinnerTimer_->isActive();
+        if (this->connecting_)
+        {
+            this->boardButton_->setText(I18N("连接板卡 ..."));
+            this->boardButton_->setToolTip(I18N("正在连接服务器..."));
+            if (!spinning)
+                SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
+        }
+        else if (this->connected_)
+        {
+            this->boardButton_->setText(I18N("断开"));
+            this->boardButton_->setToolTip(I18N("断开当前服务器连接."));
+            SetButtonIcon(this->boardButton_, QStringLiteral("disconnect"), kIconOnAccent);
+        }
+        else
+        {
+            this->boardButton_->setText(I18N("连接板卡"));
+            this->boardButton_->setToolTip(
+                I18N("连接板卡 %1:%2 (可在设置中修改)")
+                    .arg(this->config_.host)
+                    .arg(this->config_.port));
+            if (!spinning)
+                SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
+        }
+        this->boardButton_->setEnabled(!this->connecting_);
+    }
     if (this->restartServerButton_ != nullptr)
     {
         this->restartServerButton_->setText(
@@ -5389,8 +5410,7 @@ void beamedge::client::MainWindow::updateConnectionButtons()
 
 void beamedge::client::MainWindow::setConnectedUi(bool connected)
 {
-    this->boardButton_->setEnabled(!connected);
-    this->disconnectButton_->setEnabled(connected);
+    Q_UNUSED(connected);
     this->updateConnectionButtons();
     const bool controls = this->serverReady();
     this->fsSpin_->setEnabled(controls);
@@ -5438,8 +5458,7 @@ void beamedge::client::MainWindow::updateConnectSpinnerState()
     if (this->connectSpinnerTimer_ == nullptr)
         return;
     const bool spinning = this->connecting_ ||
-                          (this->reconnectTimer_ != nullptr && this->reconnectTimer_->isActive()) ||
-                          (this->connected_ && !this->identityConfirmed_);
+                          (this->reconnectTimer_ != nullptr && this->reconnectTimer_->isActive());
     if (spinning)
     {
         if (!this->connectSpinnerTimer_->isActive())
@@ -5451,7 +5470,9 @@ void beamedge::client::MainWindow::updateConnectSpinnerState()
         return;
     }
     this->connectSpinnerTimer_->stop();
-    SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
+    SetButtonIcon(this->boardButton_,
+                  this->connected_ ? QStringLiteral("disconnect") : QStringLiteral("link"),
+                  kIconOnAccent);
 }
 
 void beamedge::client::MainWindow::clearData()

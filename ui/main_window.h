@@ -66,6 +66,7 @@ namespace beamedge
 
         private slots:
             void onDisconnectClicked();
+            void onConnectionButtonClicked();
             void onRestartServer();
             void onMockClicked();
             void onBoardConnectClicked();
@@ -350,7 +351,6 @@ namespace beamedge
             QTimer *playbackTimer_ = nullptr;
             QTimer *scanPlaybackTimer_ = nullptr;
 
-            QPushButton *disconnectButton_ = nullptr;
             QPushButton *restartServerButton_ = nullptr;
             bool restartServerPending_ = false;
             QPushButton *boardButton_ = nullptr;
