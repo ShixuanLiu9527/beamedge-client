@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QJsonObject>
 #include <QList>
+#include <QQueue>
 #include <QString>
 
 #include "core/parameter_limits.h"
@@ -26,12 +27,14 @@ namespace beamedge
     {
         class ControlClient;
         class UpdateClient;
+        class UpdaterControlClient;
 
         /**
          * Maintenance dialog for BeamEdge server operations:
-         *  - server update downloaded from GitHub releases and uploaded over 8081
-         *  - RKNN model upload over TCP 8080
-         *  - array and FIR configuration read/write
+         *  - server update downloaded from GitHub releases and handled by the
+         *    standalone updater service on the update port (default 8081)
+         *  - RKNN model upload over the control port (default 8080)
+         *  - array and FIR configuration read/write on the control port
          */
         class ServerManagementDialog : public QDialog
         {
@@ -41,6 +44,7 @@ namespace beamedge
             ServerManagementDialog(ControlClient *client,
                                    const QString &host,
                                    quint16 controlPort,
+                                   quint16 updatePort,
                                    const QString &updateToken,
                                    const ServerLimits &limits,
                                    const QString &serverVersion,
@@ -58,6 +62,11 @@ namespace beamedge
                                    int error,
                                    const QString &info,
                                    const QJsonObject &params);
+            void onUpdaterControlFinished(bool ok,
+                                          int error,
+                                          const QString &cmd,
+                                          const QString &info,
+                                          const QJsonObject &params);
             void onConnectionChanged(bool connected, const QString &detail);
             void onReleasesReady(bool ok,
                                  const QList<ServerReleaseInfo> &releases,
@@ -96,10 +105,21 @@ namespace beamedge
                 Applying
             };
 
+            struct PendingUpdaterCommand
+            {
+                QString cmd;
+                QJsonObject params;
+                int timeoutMs = 5000;
+            };
+
             void appendLog(const QString &text);
             void updateControls();
             void updateServerStatusLabel();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
+            void sendUpdaterCommand(const QString &cmd,
+                                    const QJsonObject &params = QJsonObject(),
+                                    int timeoutMs = 5000);
+            void sendNextUpdaterCommand();
             QString tokenText() const;
             void fetchServerReleases();
             const ServerReleaseInfo *selectedRelease() const;
@@ -114,11 +134,16 @@ namespace beamedge
 
             ControlClient *client_ = nullptr;
             UpdateClient *updateClient_ = nullptr;
+            UpdaterControlClient *updaterClient_ = nullptr;
             ServerReleaseClient *releaseClient_ = nullptr;
             QTimer *pollTimer_ = nullptr;
             QTimer *modelTimer_ = nullptr;
             QString host_;
             quint16 controlPort_ = 8080;
+            quint16 updatePort_ = 8081;
+            QQueue<PendingUpdaterCommand> updaterQueue_;
+            bool updaterBusy_ = false;
+            bool updaterStatusReceived_ = false;
             QString updateToken_;
             QString persistedToken_;
             ServerLimits limits_;

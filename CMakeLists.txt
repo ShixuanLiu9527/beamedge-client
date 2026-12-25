@@ -34,6 +34,8 @@ add_library(beamedge_client_core STATIC
     core/server_release_client.h
     core/server_release_client.cpp
     net/control_client.cpp
+    net/updater_control_client.h
+    net/updater_control_client.cpp
     net/update_client.h
     net/update_client.cpp
     core/file_hash.h

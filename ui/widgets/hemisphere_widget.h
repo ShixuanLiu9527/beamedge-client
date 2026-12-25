@@ -38,6 +38,8 @@ namespace beamedge
             void setResolution(int resolution);
             void setThreeDEnabled(bool enabled);
             bool threeDEnabled() const { return this->threeD_; }
+            void setShowRawData(bool enabled);
+            bool showRawData() const { return this->showRawData_; }
 
         signals:
             void beamDirectionPicked(double altDeg, double azDeg);
@@ -97,6 +99,7 @@ namespace beamedge
                                        double yawDeg,
                                        double pitchDeg);
             void paint3D(QPainter &painter);
+            void drawRawData(QPainter &painter, const QRect &circle) const;
             void drawColorBar(QPainter &painter);
             void drawInfoBox(QPainter &painter);
             QColor colorFor(double normalized) const;
@@ -172,6 +175,7 @@ namespace beamedge
             double hoverAzDeg_ = 0.0;
 
             bool threeD_ = false;
+            bool showRawData_ = false;
             double viewYawDeg_ = -20.0;
             double viewPitchDeg_ = 40.0;
             double viewZoom_ = 1.0;

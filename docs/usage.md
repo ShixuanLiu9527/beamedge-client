@@ -53,8 +53,8 @@ Note: when `--connect` is passed on the command line without `--host`, the mock 
 
 The left side is the operation area. From top to bottom:
 
-- `Connect`: connect board, disconnect, and connection status. Local Mock is in Settings -> `Developer`.
-- `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and a blue `Apply` button.
+- `Connection & restart`: connect board, disconnect, restart server, and connection status. Local Mock is in Settings -> `Developer`.
+- `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
 - `Beam control`: beamforming algorithm, apply algorithm, start/stop/reset, pointing angles, apply pointing, BF recording and playback.
 - `Spatial scan`: a scan toggle, scan recording, and scan playback.
 
@@ -106,6 +106,7 @@ Operations:
 3. Click `Connect board` to connect. For a board-less test, open Settings -> `Developer` and click `Local Mock`.
 4. After the TCP connection is established, the client sends `ack` first to confirm the server identity. Until the server replies successfully, all parameter controls and actions remain disabled, and no other command is sent. Once the identity is confirmed, the connected button shows a `✓` and the client sends `read_algorithm_parameters` and `get_status` to fill the algorithm and running state.
 5. Click `Disconnect` to disconnect actively. If recording is in progress when disconnecting, the client stops recording and keeps the data already written.
+6. Click `Restart server` to send `restart_server`. The server replies with `state=restarting` and restarts the `beamedge-server` process; the current connection closes and the client reconnects automatically. Use this button after changing the array configuration, FIR length or model upload to apply the changes without power-cycling the board.
 
 If the board IP has been changed, or the address was modified with `setup_all.sh --ip`, update the board address/port in Settings. The port is determined by the board's `configs/server_config.json` and defaults to `8080`.
 
@@ -128,7 +129,7 @@ The sampling rate `fs` is on the main screen, in the `Algorithm parameters` card
 
 All floating-point input fields use 0.1 precision and a 0.1 step. Values are sent to the server with 6 decimal places.
 
-The `Other algorithm parameters` button next to `Apply` opens Settings directly on the `Algorithm & scan` tab. The blue `Apply` button on the main screen sends `fs` together with the other algorithm values currently held by the client. The blue `Apply` button at the bottom of the Settings dialog saves all settings and sends the complete algorithm set when any value changed; it shows `Applying...` and then `✓` after the server confirms, and the dialog stays open so the result is visible. The server restarts the beamformer after a successful algorithm apply. If scan settings changed while scanning is enabled, the client automatically restarts the scan with the new parameters. Scan algorithm, points and minimum elevation are on the same Settings tab; see Section 10.
+The `Other algorithm parameters` button next to `Apply` opens Settings directly on the `Algorithm & scan` tab. The `Apply` button on the main screen sends `fs` together with the other algorithm values currently held by the client. The `Apply` button at the bottom of the Settings dialog saves all settings and sends the complete algorithm set when any value changed; it shows `Applying...` and then `✓` after the server confirms, and the dialog stays open so the result is visible. The server restarts the beamformer after a successful algorithm apply. If scan settings changed while scanning is enabled, the client automatically restarts the scan with the new parameters. Scan algorithm, points and minimum elevation are on the same Settings tab; see Section 10.
 
 Parameter delivery is shown directly on the buttons: after a click the button temporarily reads `Applying...`, and once the server confirms success a `✓` is appended to its text. Editing the corresponding parameter (`fs`, beamforming algorithm or pointing angle) removes the check again until the next successful apply. A rejected or timed-out request leaves no check; the error is written to the log and status bar.
 
@@ -174,7 +175,7 @@ Click `Apply algorithm` to send `change_beamformer`. Switching algorithms restar
 
 - `Start`: sends `start` to start the beamformer.
 - `Stop`: sends `stop`.
-- `Reset`: sends `reset`; stops and then restarts with the current configuration.
+- `Reset`: sends `reset`; stops and restarts only the beamformer with the current in-memory configuration. It does not reload configuration files or the inference model; use `Restart server` in the left-side `Connection & restart` panel to reload them.
 
 After a command is executed, the client sends `get_status` again to refresh the running state and button availability.
 
@@ -193,9 +194,10 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 Operations:
 
-- `Spatial scan` toggle: a single blue button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
+- `Spatial scan` toggle: a single highlighted button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
 - Once enabled, the server pushes scan frames up to 60 Hz and the client draws the heat map on the `Spatial scan` tab; `Scan rate` at the right of the toolbar shows the actual `SCAN_DATA` frame rate received in the latest statistics window (Hz).
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
+- The `Raw data` toggle in the toolbar uses a lighter nearest-sample inverse-distance interpolation and overlays the actual Fibonacci sample points as small circular markers, revealing the sampling grid and filling the full circle (including below the minimum elevation); turn it off to restore the smooth interpolated heat map.
 
 Heat map notes:
 
@@ -213,7 +215,7 @@ Heat map notes:
 ### 6.1 Scan Recording, Playback and CSV
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
-- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. While recording, the button becomes a blue `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
 - `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
@@ -286,7 +288,7 @@ A server connection is required before recording. When not connected, clicking `
 ### 8.1 Recording Directory
 
 - The directory is configured in Settings -> `Client` -> `Recording`, not on the main screen.
-- Enter the path directly or click `Choose directory...`, then click the blue `Apply` button to save it to `client_config.json`.
+- Enter the path directly or click `Choose directory...`, then click the `Apply` button to save it to `client_config.json`.
 - Subsequent BF/scan recordings and the BF/scan playback file dialogs use this directory. You can change it in Settings at any time.
 - Relative paths are resolved against the current user's `Documents` folder.
 - The default value in the configuration template is `recordings`, usually resolved to `Documents/recordings`. If the configuration has no recording directory, the client falls back to `Documents/BeamEdge/recordings`.
@@ -301,7 +303,7 @@ A server connection is required before recording. When not connected, clicking `
 ### 8.3 Starting and Stopping
 
 1. Confirm that the recording directory in Settings is correct.
-2. Click `Start recording` under `Apply pointing` in the `Beam control` group. The button becomes a blue `Stop recording`.
+2. Click `Start recording` under `Apply pointing` in the `Beam control` group. The button becomes a highlighted `Stop recording`.
 3. Recording progress and any writer errors are written to the `Log` card in the `System status` tab.
 4. After clicking `Stop recording`, the client finalizes the file in the background. The button shows `Saving...`, while the status bar and the `Background saving` row in the `System status` tab show written/pending frames; the live display stays responsive. When finished, the saved path is written to the log and status bar, with no modal dialog.
 
@@ -419,7 +421,7 @@ Inference tensors are pushed separately and are not written to `.ebf`; the infer
 
 ## 10. Software Settings
 
-Open the `Software settings` dialog via the top-bar `Settings` button or the `Ctrl+,` shortcut. The blue `Apply` button saves the settings without closing the dialog and shows `✓` when the server confirms; `Close` discards unapplied edits. The dialog has four tabs:
+Open the `Software settings` dialog via the top-bar `Settings` button or the `Ctrl+,` shortcut. The `Apply` button saves the settings without closing the dialog and shows `✓` when the server confirms; `Close` discards unapplied edits. The dialog has four tabs:
 
 - `Client`: server address and timeouts, waveform, and recording.
 - `Algorithm & scan`: algorithm parameters and scan parameters.
@@ -430,6 +432,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | :--- | :--- | :--- | ---: | ---: | :--- |
 | Client | Server | Board address | `192.168.50.10` | Valid host/IP | After `Apply`, used by `Connect board` |
 | Client | Server | Board port | 8080 | 1 to 65535 | After `Apply`, used by `Connect board` |
+| Client | Server | Update port | 8081 | 1 to 65535 | After `Apply`, used by server updates |
 | Client | Server | Connection timeout | 3000 ms | 500 to 30000 ms | Next connection |
 | Client | Server | Command timeout | 5000 ms | 500 to 30000 ms | Next startup |
 | Client | Waveform | History length | 60 s | 5 to 300 s | After `Apply` |
@@ -467,6 +470,7 @@ Configuration file fields:
 | `config_version` | number | Currently 1 |
 | `server.host` | string | Board address used by the Connect board button |
 | `server.port` | number | Board port used by the Connect board button |
+| `server.update_port` | number | Standalone updater port, default 8081, must match the board `update-port` |
 | `server.connect_timeout_ms` | number | Connection timeout, milliseconds |
 | `server.command_timeout_ms` | number | Command timeout, milliseconds |
 | `server.auto_reconnect` | bool | Reconnect automatically after an unexpected disconnect, default `true` |
@@ -533,11 +537,11 @@ To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release 
 
 ### 11.2 Device management
 
-`Tools -> Device management...` opens the maintenance dialog after the server identity is confirmed:
+`Tools -> Device management...` opens the maintenance dialog. Server updates are handled by the standalone updater service and do not depend on the control connection, so the dialog can also be opened to perform a recovery update when the server is disconnected or unhealthy; model updates and device configuration require the control connection (port 8080).
 
-- **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` on port 8080, upload resumable chunks to the update port returned by the server (default 8081) with upload progress, wait for verification and restart the server. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Server binary, version metadata, updater/runtime files and the package `array_config.json` format/info are updated; see [Update Flow](update_flow.md). Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated).
-- **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
-- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
+- **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` to the standalone updater port (default 8081, configurable in Settings -> `Client` -> `Server` -> `Update port`), and upload resumable chunks to that updater port with upload progress. The beamformer keeps running during upload; the apply step stops and restarts both the server and updater services, and the dialog polls `update_status` on the updater port until success or rollback. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Server binary, version metadata, updater program/runtime files and the package `array_config.json` format/info are updated; see [Update Flow](update_flow.md). Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated). The standalone updater and this port protocol require BeamEdge Server v1.3.0 or later.
+- **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts (click `Restart server` in the main window `Connection & restart` panel, or let a server update restart it automatically).
+- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect after clicking `Restart server` in the main window `Connection & restart` panel (or power-cycling the board).
 
 ### 11.3 Help and licenses
 

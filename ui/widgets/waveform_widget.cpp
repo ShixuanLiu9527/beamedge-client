@@ -13,15 +13,15 @@
 
 namespace
 {
-    const QColor kBackground(16, 24, 32);
-    const QColor kPlotBackground(12, 20, 28);
-    const QColor kGrid(42, 58, 74);
-    const QColor kAxis(170, 190, 210);
+    const QColor kBackground(26, 26, 26);
+    const QColor kPlotBackground(20, 20, 20);
+    const QColor kGrid(62, 62, 62);
+    const QColor kAxis(190, 190, 190);
     const QColor kWaveform(60, 210, 140);
-    const QColor kCursor(225, 230, 235);
-    const QColor kPlayhead(80, 180, 255);
+    const QColor kCursor(235, 235, 235);
+    const QColor kPlayhead(235, 235, 235);
     const QColor kMeasureA(255, 159, 67);
-    const QColor kMeasureB(179, 136, 255);
+    const QColor kMeasureB(200, 200, 200);
     const QColor kOverlay(0, 0, 0, 150);
 }
 
@@ -526,8 +526,8 @@ void beamedge::client::WaveformWidget::drawSelection(QPainter &painter)
     const int left_x = std::min(anchor_x, current_x);
     const int right_x = std::max(anchor_x, current_x);
     const QRect selection(QPoint(left_x, plot.top()), QPoint(right_x, plot.bottom()));
-    painter.fillRect(selection, QColor(80, 160, 255, 60));
-    painter.setPen(QPen(QColor(80, 160, 255), 1, Qt::DashLine));
+    painter.fillRect(selection, QColor(210, 210, 210, 55));
+    painter.setPen(QPen(QColor(210, 210, 210), 1, Qt::DashLine));
     painter.drawRect(selection);
 
     const double fs = this->buffer_->sampleRateHz();
@@ -545,7 +545,7 @@ void beamedge::client::WaveformWidget::drawSelection(QPainter &painter)
     QPainterPath label_path;
     label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, kOverlay);
-    painter.setPen(QPen(QColor(120, 200, 255), 1));
+    painter.setPen(QPen(QColor(210, 210, 210), 1));
     painter.drawPath(label_path);
     painter.drawText(text_rect.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
 }
@@ -597,7 +597,7 @@ void beamedge::client::WaveformWidget::drawMeasureCursors(QPainter &painter)
             painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0));
             painter.drawRoundedRect(label_rect.adjusted(-1.5, -1.5, 1.5, 1.5), 3, 3);
         }
-        painter.setPen(QColor(16, 24, 32));
+        painter.setPen(QColor(26, 26, 26));
         painter.setFont(this->font());
         painter.drawText(label_rect, Qt::AlignCenter, label);
         painter.setBrush(Qt::NoBrush);

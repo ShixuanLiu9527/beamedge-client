@@ -18,7 +18,7 @@ namespace
     constexpr qreal kEmblemTop = 54.875;
     constexpr qreal kEmblemBottom = 201.125;
     constexpr qreal kEmblemRatio = (kEmblemBottom - kEmblemTop) / 256.0;
-    const QColor kWatermarkColor(190, 205, 220, 28);
+    const QColor kWatermarkColor(205, 205, 205, 28);
 
     QPainterPath BigLobePath()
     {

@@ -764,5 +764,19 @@
   "服务器身份未确认, 算法参数已保存到本地配置": "Server identity not confirmed; algorithm parameters saved to the local configuration",
   "扫描帧率: -": "Scan rate: -",
   "扫描帧率: %1 Hz": "Scan rate: %1 Hz",
-  "最近一次统计窗口内实际收到的 SCAN_DATA 帧频率.": "Actual SCAN_DATA frame rate received in the latest statistics window."
+  "最近一次统计窗口内实际收到的 SCAN_DATA 帧频率.": "Actual SCAN_DATA frame rate received in the latest statistics window.",
+  "升级端口": "Update port",
+  "独立升级服务端口, 默认 8081. 需与板端 configs/server_config.json 的 update-port 一致.": "Standalone updater port, default 8081. Must match update-port in the board's configs/server_config.json.",
+  "无法连接升级服务 (端口 %1): %2": "Cannot connect to updater service (port %1): %2",
+  "升级服务地址无效": "Invalid updater service address",
+  "原始数据": "Raw data",
+  "显示/隐藏原始采样点; 开启时使用浅插值显示网格并覆盖整个圆.": "Show or hide raw sample points; when enabled, uses light interpolation to reveal the grid and fill the full circle.",
+  "连接与重启": "Connection & restart",
+  "重启服务器": "Restart server",
+  "重启中...": "Restarting...",
+  "重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连.": "Restart the server process to reload configuration and model files; the connection will close and reconnect automatically.",
+  "请求服务器重启": "Requesting server restart",
+  "服务器重启请求失败: ": "Server restart request failed: ",
+  "重启服务器失败: %1": "Failed to restart server: %1",
+  "服务器正在重启, 等待重新连接...": "Server is restarting; waiting to reconnect..."
 }

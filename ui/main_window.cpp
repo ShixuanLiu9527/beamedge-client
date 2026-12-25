@@ -140,8 +140,8 @@ namespace
             QPainter painter(this);
             painter.setRenderHint(QPainter::Antialiasing, true);
             const bool dark = beamedge::client::darkTheme();
-            painter.setPen(QPen(dark ? QColor(52, 65, 78) : QColor(216, 225, 236), 1));
-            painter.setBrush(dark ? QColor(37, 47, 58) : QColor(255, 255, 255));
+            painter.setPen(QPen(dark ? QColor(70, 70, 70) : QColor(212, 212, 212), 1));
+            painter.setBrush(dark ? QColor(45, 45, 45) : QColor(255, 255, 255));
             painter.drawRoundedRect(QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5),
                                     6.0, 6.0);
             QMenu::paintEvent(event);
@@ -151,10 +151,10 @@ namespace
         void applyThemeStyle()
         {
             const bool dark = beamedge::client::darkTheme();
-            const QString text = dark ? QStringLiteral("#c9d5df") : QStringLiteral("#334155");
-            const QString text_sel = dark ? QStringLiteral("#e0edf8") : QStringLiteral("#2f5f95");
-            const QString selected = dark ? QStringLiteral("#34414d") : QStringLiteral("#e9eff6");
-            const QString separator = dark ? QStringLiteral("#34414e") : QStringLiteral("#e2e8f0");
+            const QString text = dark ? QStringLiteral("#d8d8d8") : QStringLiteral("#333333");
+            const QString text_sel = dark ? QStringLiteral("#ffffff") : QStringLiteral("#1f1f1f");
+            const QString selected = dark ? QStringLiteral("#3c3c3c") : QStringLiteral("#ebebeb");
+            const QString separator = dark ? QStringLiteral("#3c3c3c") : QStringLiteral("#e0e0e0");
             this->setStyleSheet(QStringLiteral(
                 "QMenu { background: transparent; border: none; padding: 6px; }"
                 "QMenu::item { color: %1; background: transparent; border-radius: 4px;"
@@ -169,7 +169,7 @@ namespace
             palette.setColor(QPalette::Text, QColor(text));
             palette.setColor(QPalette::WindowText, QColor(text));
             palette.setColor(QPalette::Disabled, QPalette::Text,
-                             dark ? QColor(120, 132, 144) : QColor(148, 163, 184));
+                             dark ? QColor(125, 125, 125) : QColor(150, 150, 150));
             this->setPalette(palette);
         }
     };
@@ -460,7 +460,7 @@ namespace
                1e-6 * std::max(1.0, std::max(std::abs(a), std::abs(b)));
     }
 
-    const QColor kIconIdle(79, 113, 148);
+    const QColor kIconIdle(120, 120, 120);
     const QColor kIconOnAccent(255, 255, 255);
     const QColor kIconRecording(226, 66, 66);
     constexpr double kPi = 3.14159265358979323846;
@@ -649,8 +649,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                     box.setWindowTitle(title);
                     box.setText(message);
                     const QColor info_color = beamedge::client::darkTheme()
-                                                  ? QColor(147, 180, 212)
-                                                  : QColor(63, 111, 168);
+                                                  ? QColor(185, 185, 185)
+                                                  : QColor(85, 85, 85);
                     box.setIconPixmap(beamedge::client::makeSvgIcon(
                                           QStringLiteral(":/icons/action/info.svg"),
                                           info_color, 18)
@@ -685,8 +685,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                 this->logMessage(LOG("检查更新: 发现新版本 %1").arg(version));
                 QMessageBox box(this);
                 const QColor info_color = beamedge::client::darkTheme()
-                                              ? QColor(147, 180, 212)
-                                              : QColor(63, 111, 168);
+                                              ? QColor(185, 185, 185)
+                                              : QColor(85, 85, 85);
                 box.setIconPixmap(beamedge::client::makeSvgIcon(
                                       QStringLiteral(":/icons/action/info.svg"),
                                       info_color, 18)
@@ -771,7 +771,7 @@ void beamedge::client::MainWindow::buildUi()
     left_layout->setSpacing(8);
 
     /* Connection */
-    auto *connection_panel = new PanelCard(I18N("连接"));
+    auto *connection_panel = new PanelCard(I18N("连接与重启"));
     auto *connection_form = MakeFormLayout();
     connection_panel->contentLayout()->addLayout(connection_form);
     auto *connection_buttons = new QHBoxLayout;
@@ -780,19 +780,25 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
     this->disconnectButton_ = MakeButton(I18N("断开"));
     SetButtonIcon(this->disconnectButton_, QStringLiteral("disconnect"), kIconIdle);
+    this->restartServerButton_ = MakeButton(I18N("重启服务器"));
+    SetButtonIcon(this->restartServerButton_, QStringLiteral("reset"), kIconIdle);
     connection_buttons->setContentsMargins(0, 0, 0, 0);
     connection_buttons->setSpacing(8);
     connection_buttons->addWidget(this->boardButton_);
     connection_buttons->addWidget(this->disconnectButton_);
+    connection_buttons->addWidget(this->restartServerButton_);
     connection_form->addRow(connection_buttons);
     this->connectionLabel_ = new QLabel(I18N("未连接"));
     this->serverInfoLabel_ = new QLabel;
     this->serverInfoLabel_->setWordWrap(true);
     this->disconnectButton_->setEnabled(false);
+    this->restartServerButton_->setEnabled(false);
     this->boardButton_->setToolTip(
         I18N("使用设置中保存的板卡地址/端口连接; "
                        "地址和端口保存在 client_config.json."));
     this->disconnectButton_->setToolTip(I18N("断开当前服务器连接."));
+    this->restartServerButton_->setToolTip(
+        I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连."));
     left_layout->addWidget(connection_panel);
 
     /* Sampling frequency */
@@ -1538,12 +1544,17 @@ void beamedge::client::MainWindow::buildUi()
     this->threeDButton_->setCheckable(true);
     this->threeDButton_->setToolTip(
         I18N("三维半球显示开关; 开启后左键拖动旋转, 右键拖动平移, 滚轮缩放."));
+    this->rawDataButton_ = MakeButton(I18N("原始数据"));
+    this->rawDataButton_->setCheckable(true);
+    this->rawDataButton_->setToolTip(
+        I18N("显示/隐藏原始采样点; 开启时使用浅插值显示网格并覆盖整个圆."));
     this->inferenceToggleButton_ = MakeButton(I18N("推理"));
     this->inferenceToggleButton_->setCheckable(true);
     this->inferenceToggleButton_->setToolTip(I18N("显示/隐藏右侧推理结果."));
     heat_toolbar->addWidget(mode_label);
     heat_toolbar->addWidget(this->scanModeCombo_);
     heat_toolbar->addWidget(this->threeDButton_);
+    heat_toolbar->addWidget(this->rawDataButton_);
     heat_toolbar->addWidget(this->inferenceToggleButton_);
     heat_toolbar->addStretch(1);
     this->scanRateLabel_ = MakeHint(I18N("扫描帧率: -"));
@@ -1583,6 +1594,11 @@ void beamedge::client::MainWindow::buildUi()
     this->inferenceBarWidget_ = new InferenceBarWidget;
     this->scanHintLabel_ = MakeHint(I18N(
         "鼠标悬停查看 alt/az/SPL 或声压; 双击可将位置填入波束指向. 推理结果可通过工具栏的“推理”开关显示."));
+    const bool scan_raw_data =
+        QSettings().value(QStringLiteral("scan/rawData"), false).toBool();
+    this->rawDataButton_->setChecked(scan_raw_data);
+    SetButtonAccent(this->rawDataButton_, scan_raw_data);
+    this->hemisphereWidget_->setShowRawData(scan_raw_data);
     this->threeDButton_->setChecked(
         QSettings().value(QStringLiteral("scan/threeD"), false).toBool());
     this->updateThreeDView(this->threeDButton_->isChecked());
@@ -1711,6 +1727,7 @@ void beamedge::client::MainWindow::buildUi()
 
     connect(this->boardButton_, &QPushButton::clicked, this, &MainWindow::onBoardConnectClicked);
     connect(this->disconnectButton_, &QPushButton::clicked, this, &MainWindow::onDisconnectClicked);
+    connect(this->restartServerButton_, &QPushButton::clicked, this, &MainWindow::onRestartServer);
     connect(this->moreAlgorithmButton_, &QPushButton::clicked, this, [this]()
             { this->showSettings(1); });
     connect(this->applyParametersButton_, &QPushButton::clicked, this, &MainWindow::onApplyAlgorithmFromMain);
@@ -1729,6 +1746,13 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->scanModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onScanModeChanged);
     connect(this->threeDButton_, &QPushButton::toggled, this, &MainWindow::updateThreeDView);
+    connect(this->rawDataButton_, &QPushButton::toggled, this, [this](bool enabled)
+            {
+                SetButtonAccent(this->rawDataButton_, enabled);
+                if (this->hemisphereWidget_ != nullptr)
+                    this->hemisphereWidget_->setShowRawData(enabled);
+                QSettings().setValue(QStringLiteral("scan/rawData"), enabled);
+            });
     connect(this->inferenceToggleButton_, &QPushButton::toggled, this, [this](bool enabled)
             {
                 SetButtonAccent(this->inferenceToggleButton_, enabled);
@@ -2192,6 +2216,17 @@ void beamedge::client::MainWindow::onDisconnectClicked()
     this->client_->disconnectFromServer();
 }
 
+void beamedge::client::MainWindow::onRestartServer()
+{
+    if (!this->serverReady() || this->restartServerPending_)
+        return;
+    this->restartServerPending_ = true;
+    this->logMessage(LOG("请求服务器重启"));
+    this->statusBar()->showMessage(I18N("正在重启服务器..."), 4000);
+    this->updateConnectionButtons();
+    this->sendCommand(QStringLiteral("restart_server"));
+}
+
 bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 port, const QString &source,
                                                 bool reconnect)
 {
@@ -2499,16 +2534,14 @@ void beamedge::client::MainWindow::onCheckForUpdates()
 
 void beamedge::client::MainWindow::onOpenServerManagement()
 {
-    if (!this->serverReady() || this->client_ == nullptr)
-    {
-        this->statusBar()->showMessage(I18N("请先连接服务器并确认身份"), 4000);
+    if (this->client_ == nullptr)
         return;
-    }
     const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
     const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
     ServerManagementDialog dialog(this->client_,
                                   host,
                                   port,
+                                  this->config_.updatePort,
                                   this->config_.updateToken,
                                   this->serverLimits_,
                                   this->serverVersion_,
@@ -2578,6 +2611,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
 {
     if (this->closing_)
         return;
+    this->restartServerPending_ = false;
     if (detail == QStringLiteral("连接中..."))
     {
         this->connecting_ = true;
@@ -2728,6 +2762,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         else if (cmd == QStringLiteral("redirect"))
         {
             this->applyRedirectPending_ = false;
+        }
+        else if (cmd == QStringLiteral("restart_server"))
+        {
+            this->restartServerPending_ = false;
+            this->statusBar()->showMessage(I18N("重启服务器失败: %1").arg(info), 6000);
+            this->logMessage(LOG("服务器重启请求失败: ") + info);
+            this->updateConnectionButtons();
         }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
@@ -3015,12 +3056,11 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         if (this->settingsPendingScanAcks_ > 0)
             --this->settingsPendingScanAcks_;
     }
-    else if (cmd == QStringLiteral("update_prepare"))
+    else if (cmd == QStringLiteral("restart_server"))
     {
-        // The server stops signal processing before a package upload.
-        this->deviceRunning_ = false;
-        this->dataStalled_ = false;
-        this->updateStatusLabels();
+        this->statusBar()->showMessage(I18N("服务器正在重启, 等待重新连接..."), 6000);
+        this->logMessage(LOG("服务器正在重启, 等待重新连接..."));
+        this->updateConnectionButtons();
     }
 
     if (this->settingsApplyActive_)
@@ -5313,6 +5353,8 @@ void beamedge::client::MainWindow::setConnectingUi(bool connecting)
         return;
     this->boardButton_->setEnabled(false);
     this->disconnectButton_->setEnabled(false);
+    if (this->restartServerButton_ != nullptr)
+        this->restartServerButton_->setEnabled(false);
     this->updateConnectionStatus(I18N("连接中..."));
     this->updateConnectionButtons();
 }
@@ -5332,6 +5374,17 @@ void beamedge::client::MainWindow::updateConnectionButtons()
              this->connectSource_ == board_text)
         board_label = I18N("连接板卡 ✓");
     this->boardButton_->setText(board_label);
+    if (this->restartServerButton_ != nullptr)
+    {
+        this->restartServerButton_->setText(
+            this->restartServerPending_ ? I18N("重启中...") : I18N("重启服务器"));
+        this->restartServerButton_->setEnabled(this->serverReady() &&
+                                               !this->restartServerPending_);
+        this->restartServerButton_->setToolTip(
+            this->restartServerPending_
+                ? I18N("等待服务器重启并重新连接...")
+                : I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连."));
+    }
 }
 
 void beamedge::client::MainWindow::setConnectedUi(bool connected)
@@ -5515,8 +5568,8 @@ void beamedge::client::MainWindow::updateRecordPulse()
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const double period_ms = 1500.0;
-    const QColor base = beamedge::client::darkTheme() ? QColor(87, 123, 158)
-                                                   : QColor(63, 111, 168);
+    const QColor base = beamedge::client::darkTheme() ? QColor(150, 150, 150)
+                                                   : QColor(70, 70, 70);
     const QColor highlight(196, 62, 62);
     const auto apply = [&](QPushButton *button, bool active, qint64 start_ms)
     {
