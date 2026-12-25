@@ -196,7 +196,7 @@ Operations:
 - `Spatial scan` toggle: a single highlighted button. It reads `Enable scan` while scanning is off; in CBF mode it first sends `change_scan_taper` (`taper`, `sidelobe_level_db` 30 dB), then `enable_scan` with `points`, `alt_min`, `algorithm` and `weighting`. Once scanning is enabled it reads `Disable scan` and sends `disable_scan`.
 - Once enabled, the server pushes scan frames up to 60 Hz and the client draws the heat map on the `Spatial scan` tab; `Scan rate` at the right of the toolbar shows the actual `SCAN_DATA` frame rate received in the latest statistics window (Hz).
 - The `3D` toggle next to the display mode switches to a 3D hemisphere. Drag with the left button to rotate, drag with the right/middle button (or Shift+left) to pan, use the wheel to zoom, and double-click to reset. The full upper hemisphere (0-90 degrees) is drawn; scan data below the configured minimum elevation is shown as a neutral band. XYZ axes and a device reference box are drawn at the origin.
-- The `Raw data` toggle in the toolbar overlays the actual Fibonacci sample points and their current display value (SPL or sound pressure) on the 2D circular scan view, with automatic label collision avoidance; turn it off to show only the smooth interpolated heat map.
+- The `Raw data` toggle in the toolbar overlays the actual Fibonacci sample points as small circular markers on the 2D circular scan view; turn it off to show only the smooth interpolated heat map.
 
 Heat map notes:
 

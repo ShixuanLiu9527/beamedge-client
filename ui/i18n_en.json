@@ -770,5 +770,5 @@
   "无法连接升级服务 (端口 %1): %2": "Cannot connect to updater service (port %1): %2",
   "升级服务地址无效": "Invalid updater service address",
   "原始数据": "Raw data",
-  "显示/隐藏扫描原始采样点及其数值 (二维圆形界面).": "Show or hide raw scan sample points and their values on the 2D circular view."
+  "显示/隐藏扫描原始采样点 (二维圆形界面).": "Show or hide raw scan sample points on the 2D circular view."
 }
