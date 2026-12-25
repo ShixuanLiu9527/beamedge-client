@@ -771,7 +771,7 @@ void beamedge::client::MainWindow::buildUi()
     left_layout->setSpacing(8);
 
     /* Connection */
-    auto *connection_panel = new PanelCard(I18N("连接"));
+    auto *connection_panel = new PanelCard(I18N("连接与重启"));
     auto *connection_form = MakeFormLayout();
     connection_panel->contentLayout()->addLayout(connection_form);
     auto *connection_buttons = new QHBoxLayout;
@@ -780,19 +780,25 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
     this->disconnectButton_ = MakeButton(I18N("断开"));
     SetButtonIcon(this->disconnectButton_, QStringLiteral("disconnect"), kIconIdle);
+    this->restartServerButton_ = MakeButton(I18N("重启服务器"));
+    SetButtonIcon(this->restartServerButton_, QStringLiteral("reset"), kIconIdle);
     connection_buttons->setContentsMargins(0, 0, 0, 0);
     connection_buttons->setSpacing(8);
     connection_buttons->addWidget(this->boardButton_);
     connection_buttons->addWidget(this->disconnectButton_);
+    connection_buttons->addWidget(this->restartServerButton_);
     connection_form->addRow(connection_buttons);
     this->connectionLabel_ = new QLabel(I18N("未连接"));
     this->serverInfoLabel_ = new QLabel;
     this->serverInfoLabel_->setWordWrap(true);
     this->disconnectButton_->setEnabled(false);
+    this->restartServerButton_->setEnabled(false);
     this->boardButton_->setToolTip(
         I18N("使用设置中保存的板卡地址/端口连接; "
                        "地址和端口保存在 client_config.json."));
     this->disconnectButton_->setToolTip(I18N("断开当前服务器连接."));
+    this->restartServerButton_->setToolTip(
+        I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连."));
     left_layout->addWidget(connection_panel);
 
     /* Sampling frequency */
@@ -1721,6 +1727,7 @@ void beamedge::client::MainWindow::buildUi()
 
     connect(this->boardButton_, &QPushButton::clicked, this, &MainWindow::onBoardConnectClicked);
     connect(this->disconnectButton_, &QPushButton::clicked, this, &MainWindow::onDisconnectClicked);
+    connect(this->restartServerButton_, &QPushButton::clicked, this, &MainWindow::onRestartServer);
     connect(this->moreAlgorithmButton_, &QPushButton::clicked, this, [this]()
             { this->showSettings(1); });
     connect(this->applyParametersButton_, &QPushButton::clicked, this, &MainWindow::onApplyAlgorithmFromMain);
@@ -2209,6 +2216,17 @@ void beamedge::client::MainWindow::onDisconnectClicked()
     this->client_->disconnectFromServer();
 }
 
+void beamedge::client::MainWindow::onRestartServer()
+{
+    if (!this->serverReady() || this->restartServerPending_)
+        return;
+    this->restartServerPending_ = true;
+    this->logMessage(LOG("请求服务器重启"));
+    this->statusBar()->showMessage(I18N("正在重启服务器..."), 4000);
+    this->updateConnectionButtons();
+    this->sendCommand(QStringLiteral("restart_server"));
+}
+
 bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 port, const QString &source,
                                                 bool reconnect)
 {
@@ -2593,6 +2611,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
 {
     if (this->closing_)
         return;
+    this->restartServerPending_ = false;
     if (detail == QStringLiteral("连接中..."))
     {
         this->connecting_ = true;
@@ -2743,6 +2762,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         else if (cmd == QStringLiteral("redirect"))
         {
             this->applyRedirectPending_ = false;
+        }
+        else if (cmd == QStringLiteral("restart_server"))
+        {
+            this->restartServerPending_ = false;
+            this->statusBar()->showMessage(I18N("重启服务器失败: %1").arg(info), 6000);
+            this->logMessage(LOG("服务器重启请求失败: ") + info);
+            this->updateConnectionButtons();
         }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
@@ -3029,6 +3055,12 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     {
         if (this->settingsPendingScanAcks_ > 0)
             --this->settingsPendingScanAcks_;
+    }
+    else if (cmd == QStringLiteral("restart_server"))
+    {
+        this->statusBar()->showMessage(I18N("服务器正在重启, 等待重新连接..."), 6000);
+        this->logMessage(LOG("服务器正在重启, 等待重新连接..."));
+        this->updateConnectionButtons();
     }
 
     if (this->settingsApplyActive_)
@@ -5321,6 +5353,8 @@ void beamedge::client::MainWindow::setConnectingUi(bool connecting)
         return;
     this->boardButton_->setEnabled(false);
     this->disconnectButton_->setEnabled(false);
+    if (this->restartServerButton_ != nullptr)
+        this->restartServerButton_->setEnabled(false);
     this->updateConnectionStatus(I18N("连接中..."));
     this->updateConnectionButtons();
 }
@@ -5340,6 +5374,17 @@ void beamedge::client::MainWindow::updateConnectionButtons()
              this->connectSource_ == board_text)
         board_label = I18N("连接板卡 ✓");
     this->boardButton_->setText(board_label);
+    if (this->restartServerButton_ != nullptr)
+    {
+        this->restartServerButton_->setText(
+            this->restartServerPending_ ? I18N("重启中...") : I18N("重启服务器"));
+        this->restartServerButton_->setEnabled(this->serverReady() &&
+                                               !this->restartServerPending_);
+        this->restartServerButton_->setToolTip(
+            this->restartServerPending_
+                ? I18N("等待服务器重启并重新连接...")
+                : I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连."));
+    }
 }
 
 void beamedge::client::MainWindow::setConnectedUi(bool connected)

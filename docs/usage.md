@@ -53,7 +53,7 @@ Note: when `--connect` is passed on the command line without `--host`, the mock 
 
 The left side is the operation area. From top to bottom:
 
-- `Connect`: connect board, disconnect, and connection status. Local Mock is in Settings -> `Developer`.
+- `Connection & restart`: connect board, disconnect, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
 - `Beam control`: beamforming algorithm, apply algorithm, start/stop/reset, pointing angles, apply pointing, BF recording and playback.
 - `Spatial scan`: a scan toggle, scan recording, and scan playback.
@@ -106,6 +106,7 @@ Operations:
 3. Click `Connect board` to connect. For a board-less test, open Settings -> `Developer` and click `Local Mock`.
 4. After the TCP connection is established, the client sends `ack` first to confirm the server identity. Until the server replies successfully, all parameter controls and actions remain disabled, and no other command is sent. Once the identity is confirmed, the connected button shows a `✓` and the client sends `read_algorithm_parameters` and `get_status` to fill the algorithm and running state.
 5. Click `Disconnect` to disconnect actively. If recording is in progress when disconnecting, the client stops recording and keeps the data already written.
+6. Click `Restart server` to send `restart_server`. The server replies with `state=restarting` and restarts the `beamedge-server` process; the current connection closes and the client reconnects automatically. Use this button after changing the array configuration, FIR length or model upload to apply the changes without power-cycling the board.
 
 If the board IP has been changed, or the address was modified with `setup_all.sh --ip`, update the board address/port in Settings. The port is determined by the board's `configs/server_config.json` and defaults to `8080`.
 
@@ -174,7 +175,7 @@ Click `Apply algorithm` to send `change_beamformer`. Switching algorithms restar
 
 - `Start`: sends `start` to start the beamformer.
 - `Stop`: sends `stop`.
-- `Reset`: sends `reset`; stops and then restarts with the current configuration.
+- `Reset`: sends `reset`; stops and restarts only the beamformer with the current in-memory configuration. It does not reload configuration files or the inference model; use `Restart server` in the left-side `Connection & restart` panel to reload them.
 
 After a command is executed, the client sends `get_status` again to refresh the running state and button availability.
 
@@ -539,8 +540,8 @@ To upgrade, download `BeamEdge-Client-<version>-x64-setup.exe` from the release 
 `Tools -> Device management...` opens the maintenance dialog. Server updates are handled by the standalone updater service and do not depend on the control connection, so the dialog can also be opened to perform a recovery update when the server is disconnected or unhealthy; model updates and device configuration require the control connection (port 8080).
 
 - **Server update**: the dialog queries `beamedge-server` GitHub releases and fills the target-version selector. Click `Download` to fetch the selected `BeamEdge-Server-<version>-aarch64.tar.gz` and `SHA256SUMS.txt` with download progress and a local cache, then click `Install update` to verify SHA-256, send `update_prepare` to the standalone updater port (default 8081, configurable in Settings -> `Client` -> `Server` -> `Update port`), and upload resumable chunks to that updater port with upload progress. The beamformer keeps running during upload; the apply step stops and restarts both the server and updater services, and the dialog polls `update_status` on the updater port until success or rollback. The update token is edited in the `Update settings` tab and must match `update-token` in the board's `configs/server_config.json` (default `beamedge-update`). Server binary, version metadata, updater program/runtime files and the package `array_config.json` format/info are updated; see [Update Flow](update_flow.md). Check `Force update` to send `update_prepare` with `force`, skipping the `configs/hardware/fpga_config.json` equality check and installing the package hardware config; use it when the hardware config or FPGA bitstream changed (it may reboot the board if PCIe cannot be re-enumerated). The standalone updater and this port protocol require BeamEdge Server v1.3.0 or later.
-- **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts.
-- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect on the next server start.
+- **Model update**: select an `.rknn` file and click `Start update`; the client sends `model_update_begin`, streams `MODEL_DATA` frames on the control connection and calls `model_update_end`. The new model takes effect after the server restarts (click `Restart server` in the main window `Connection & restart` panel, or let a server update restart it automatically).
+- **Device configuration**: read or save the array JSON (`get_array_config` / `set_array_config`) and set the FIR length (`set_fir_config`, a power of two within the server limits). Changes are persisted on the board and take effect after clicking `Restart server` in the main window `Connection & restart` panel (or power-cycling the board).
 
 ### 11.3 Help and licenses
 
