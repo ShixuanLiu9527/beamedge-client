@@ -55,7 +55,7 @@ The left side is the operation area. From top to bottom:
 
 - `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
-- `Beam control`: beamforming algorithm, apply algorithm, start/stop/reset, pointing angles, apply pointing, BF recording and playback.
+- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback.
 - `Spatial scan`: a scan toggle, scan recording, and scan playback.
 
 The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
@@ -173,8 +173,7 @@ Click `Apply algorithm` to send `change_beamformer`. Switching algorithms restar
 
 ### 5.2 Start, Stop, Reset
 
-- `Start`: sends `start` to start the beamformer.
-- `Stop`: sends `stop`.
+- `Start / Stop`: one toggle button; it shows `Start` while the beamformer is stopped and sends `start` when clicked, and shows `Stop` while running and sends `stop` when clicked. Its state follows `running` from the server `get_status` response.
 - `Reset`: sends `reset`; stops and restarts only the beamformer with the current in-memory configuration. It does not reload configuration files or the inference model; use `Restart server` in the left-side `Connection & restart` panel to reload them.
 
 After a command is executed, the client sends `get_status` again to refresh the running state and button availability.

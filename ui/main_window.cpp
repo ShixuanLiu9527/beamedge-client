@@ -712,7 +712,10 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                            });
     }
     I18n::setLanguageChangedCallback([this]()
-                                     { this->retranslateDynamicUi(); });
+                                     {
+                                         applyUiFont();
+                                         this->retranslateDynamicUi();
+                                     });
 }
 
 beamedge::client::MainWindow::~MainWindow()
@@ -863,12 +866,9 @@ void beamedge::client::MainWindow::buildUi()
     run_buttons->setSpacing(8);
     this->startButton_ = MakeButton(I18N("启动"));
     SetButtonIcon(this->startButton_, QStringLiteral("play"), kIconIdle);
-    this->stopButton_ = MakeButton(I18N("停止"));
-    SetButtonIcon(this->stopButton_, QStringLiteral("stop"), kIconIdle);
     this->resetButton_ = MakeButton(I18N("复位"));
     SetButtonIcon(this->resetButton_, QStringLiteral("reset"), kIconIdle);
     run_buttons->addWidget(this->startButton_);
-    run_buttons->addWidget(this->stopButton_);
     run_buttons->addWidget(this->resetButton_);
     beam_form->addRow(run_buttons);
     this->altSpin_ = MakeDoubleSpin(-90.0, 90.0, 90.0, QStringLiteral(" °"));
@@ -1727,8 +1727,7 @@ void beamedge::client::MainWindow::buildUi()
             { this->showSettings(1); });
     connect(this->applyParametersButton_, &QPushButton::clicked, this, &MainWindow::onApplyAlgorithmFromMain);
     connect(this->applyBeamformerButton_, &QPushButton::clicked, this, &MainWindow::onApplyBeamformer);
-    connect(this->startButton_, &QPushButton::clicked, this, &MainWindow::onStart);
-    connect(this->stopButton_, &QPushButton::clicked, this, &MainWindow::onStop);
+    connect(this->startButton_, &QPushButton::clicked, this, &MainWindow::onRunButtonClicked);
     connect(this->resetButton_, &QPushButton::clicked, this, &MainWindow::onReset);
     connect(this->applyRedirectButton_, &QPushButton::clicked, this, &MainWindow::onApplyRedirect);
     connect(this->scanToggleButton_, &QPushButton::clicked, this, &MainWindow::onScanToggleClicked);
@@ -2617,6 +2616,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     if (this->closing_)
         return;
     this->restartServerPending_ = false;
+    this->runCommandPending_ = false;
     if (detail == QStringLiteral("连接中..."))
     {
         this->connecting_ = true;
@@ -2774,6 +2774,11 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->statusBar()->showMessage(I18N("重启服务器失败: %1").arg(info), 6000);
             this->logMessage(LOG("服务器重启请求失败: ") + info);
             this->updateConnectionButtons();
+        }
+        else if (cmd == QStringLiteral("start") || cmd == QStringLiteral("stop"))
+        {
+            this->runCommandPending_ = false;
+            this->updateRunButton();
         }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
@@ -3067,6 +3072,12 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         this->logMessage(LOG("服务器正在重启, 等待重新连接..."));
         this->updateConnectionButtons();
     }
+    else if (cmd == QStringLiteral("start") || cmd == QStringLiteral("stop"))
+    {
+        this->deviceRunning_ = cmd == QStringLiteral("start");
+        this->runCommandPending_ = false;
+        this->updateStatusLabels();
+    }
 
     if (this->settingsApplyActive_)
         this->finishSettingsApply();
@@ -3291,16 +3302,28 @@ void beamedge::client::MainWindow::onApplyBeamformer()
 
 void beamedge::client::MainWindow::onStart()
 {
-    if (!this->serverReady())
+    if (!this->serverReady() || this->runCommandPending_)
         return;
+    this->runCommandPending_ = true;
+    this->updateRunButton();
     this->sendCommand(QStringLiteral("start"));
 }
 
 void beamedge::client::MainWindow::onStop()
 {
-    if (!this->serverReady())
+    if (!this->serverReady() || this->runCommandPending_)
         return;
+    this->runCommandPending_ = true;
+    this->updateRunButton();
     this->sendCommand(QStringLiteral("stop"));
+}
+
+void beamedge::client::MainWindow::onRunButtonClicked()
+{
+    if (this->deviceRunning_)
+        this->onStop();
+    else
+        this->onStart();
 }
 
 void beamedge::client::MainWindow::onReset()
@@ -5417,8 +5440,7 @@ void beamedge::client::MainWindow::setConnectedUi(bool connected)
     this->beamformerCombo_->setEnabled(controls);
     this->altSpin_->setEnabled(controls);
     this->azSpin_->setEnabled(controls);
-    this->startButton_->setEnabled(controls);
-    this->stopButton_->setEnabled(controls);
+    this->startButton_->setEnabled(controls && !this->runCommandPending_);
     this->resetButton_->setEnabled(controls);
     this->updateApplyFeedback();
     this->updateScanControlsUi();
@@ -5487,6 +5509,7 @@ void beamedge::client::MainWindow::clearData()
     this->lastScanSequence_ = -1;
     this->lastInferenceSequence_ = -1;
     this->sequenceDropped_ = 0;
+    this->runCommandPending_ = false;
     this->faultIdentity_ = -1;
     this->faultValid_ = false;
     this->latestInference_ = InferenceFrame();
@@ -5512,6 +5535,7 @@ void beamedge::client::MainWindow::clearData()
 
 void beamedge::client::MainWindow::updateStatusLabels()
 {
+    this->updateRunButton();
     this->runningLabel_->setText(I18N("运行: %1").arg(this->deviceRunning_ ? I18N("是") : I18N("否")));
     this->inferenceLabel_->setText(I18N("推理: %1").arg(this->inferenceReady_ ? I18N("可用") : I18N("未就绪")));
     this->protocolLabel_->setText(
@@ -5694,6 +5718,25 @@ void beamedge::client::MainWindow::retranslateDynamicUi()
         this->stftWidget_->update();
     this->hemisphereWidget_->update();
     this->inferenceBarWidget_->update();
+}
+
+void beamedge::client::MainWindow::updateRunButton()
+{
+    if (this->startButton_ == nullptr)
+        return;
+    if (this->deviceRunning_)
+    {
+        this->startButton_->setText(I18N("停止"));
+        this->startButton_->setToolTip(I18N("停止波束形成"));
+        SetButtonIcon(this->startButton_, QStringLiteral("stop"), kIconIdle);
+    }
+    else
+    {
+        this->startButton_->setText(I18N("启动"));
+        this->startButton_->setToolTip(I18N("启动波束形成"));
+        SetButtonIcon(this->startButton_, QStringLiteral("play"), kIconIdle);
+    }
+    this->startButton_->setEnabled(this->serverReady() && !this->runCommandPending_);
 }
 
 void beamedge::client::MainWindow::updateBeamformerTooltip()

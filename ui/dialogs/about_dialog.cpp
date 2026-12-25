@@ -23,7 +23,7 @@ beamedge::client::AboutDialog::AboutDialog(QWidget *parent)
 
     const QString html = QStringLiteral(
         "<style>"
-        "body { font-family: 'Microsoft YaHei UI', 'Segoe UI', sans-serif; }"
+        "body { font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif; }"
         "h2 { margin-top: 4px; }"
         "h3 { margin-top: 18px; }"
         "table { border-collapse: collapse; width: 100%; }"

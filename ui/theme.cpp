@@ -1,5 +1,9 @@
 #include "ui/theme.h"
 
+#include <QApplication>
+#include <QFont>
+#include "ui/i18n.h"
+
 namespace
 {
     bool gDarkTheme = true;
@@ -1173,4 +1177,31 @@ QString beamedge::client::appStyleSheet(bool dark)
 bool beamedge::client::darkTheme()
 {
     return gDarkTheme;
+}
+
+void beamedge::client::applyUiFont()
+{
+    QFont app_font;
+    if (I18n::english())
+    {
+        app_font.setFamilies({QStringLiteral("Segoe UI"),
+                              QStringLiteral("Microsoft YaHei UI"),
+                              QStringLiteral("Microsoft YaHei"),
+                              QStringLiteral("Noto Sans"),
+                              QStringLiteral("Noto Sans CJK SC")});
+    }
+    else
+    {
+        app_font.setFamilies({QStringLiteral("Microsoft YaHei UI"),
+                              QStringLiteral("Microsoft YaHei"),
+                              QStringLiteral("Noto Sans CJK SC"),
+                              QStringLiteral("Noto Sans SC"),
+                              QStringLiteral("Noto Sans"),
+                              QStringLiteral("Segoe UI")});
+    }
+    app_font.setPointSize(10);
+    app_font.setStyleHint(QFont::SansSerif);
+    app_font.setHintingPreference(QFont::PreferFullHinting);
+    app_font.setStyleStrategy(QFont::PreferAntialias);
+    QApplication::setFont(app_font);
 }

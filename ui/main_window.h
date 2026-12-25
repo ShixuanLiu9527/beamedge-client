@@ -85,6 +85,7 @@ namespace beamedge
             void onApplyBeamformer();
             void onStart();
             void onStop();
+            void onRunButtonClicked();
             void onReset();
             void onApplyRedirect();
             void onScanToggleClicked();
@@ -172,6 +173,7 @@ namespace beamedge
             void updateThreeDView(bool enabled);
             void retranslateDynamicUi();
             void updateBeamformerTooltip();
+            void updateRunButton();
             void updateNoBfChannelDisplay();
             void updateApplyFeedback();
             void updateSaveStatusUi();
@@ -309,6 +311,7 @@ namespace beamedge
             bool recordingFinalizeNotify_ = false;
             quint64 recordingFinalizeFrames_ = 0;
             bool deviceRunning_ = false;
+            bool runCommandPending_ = false;
             bool inferenceReady_ = false;
             bool scanEnabled_ = false;
             bool faultValid_ = false;
@@ -364,7 +367,6 @@ namespace beamedge
             QComboBox *beamformerCombo_ = nullptr;
             QPushButton *applyBeamformerButton_ = nullptr;
             QPushButton *startButton_ = nullptr;
-            QPushButton *stopButton_ = nullptr;
             QPushButton *resetButton_ = nullptr;
             QDoubleSpinBox *altSpin_ = nullptr;
             QDoubleSpinBox *azSpin_ = nullptr;
