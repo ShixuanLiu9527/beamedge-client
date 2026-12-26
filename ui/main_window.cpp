@@ -491,8 +491,8 @@ namespace
         button->setIcon(beamedge::client::makeSvgIcon(
             playing ? QStringLiteral(":/icons/action/pause_fill.svg")
                     : QStringLiteral(":/icons/action/play_fill.svg"),
-            QColor(255, 255, 255), 24));
-        button->setIconSize(QSize(22, 22));
+            QColor(255, 255, 255), 20));
+        button->setIconSize(QSize(18, 18));
     }
 
     void SetApplyButtonState(QPushButton *button,
@@ -1176,7 +1176,7 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackToggleButton_ = MakeButton(QString());
     this->playbackToggleButton_->setProperty("accent", true);
     this->playbackToggleButton_->setProperty("compact", true);
-    this->playbackToggleButton_->setFixedSize(34, 28);
+    this->playbackToggleButton_->setFixedSize(32, 26);
     SetPlaybackPlayPauseIcon(this->playbackToggleButton_, false);
     this->playbackToggleButton_->setToolTip(
         I18N("播放/暂停当前回放;已选择时间段时只播放该段."));
@@ -1695,7 +1695,7 @@ void beamedge::client::MainWindow::buildUi()
     this->scanPlaybackToggleButton_ = MakeButton(QString());
     this->scanPlaybackToggleButton_->setProperty("accent", true);
     this->scanPlaybackToggleButton_->setProperty("compact", true);
-    this->scanPlaybackToggleButton_->setFixedSize(34, 28);
+    this->scanPlaybackToggleButton_->setFixedSize(32, 26);
     SetPlaybackPlayPauseIcon(this->scanPlaybackToggleButton_, false);
     this->scanPlaybackToggleButton_->setToolTip(I18N("播放/暂停扫描录制."));
     this->scanPlaybackCloseButton_ = MakeButton(I18N("退出回放"));
