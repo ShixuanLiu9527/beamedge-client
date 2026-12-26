@@ -484,6 +484,17 @@ namespace
         button->setIconSize(QSize(16, 16));
     }
 
+    void SetPlaybackPlayPauseIcon(QPushButton *button, bool playing)
+    {
+        if (button == nullptr)
+            return;
+        button->setIcon(beamedge::client::makeSvgIcon(
+            playing ? QStringLiteral(":/icons/action/pause_fill.svg")
+                    : QStringLiteral(":/icons/action/play_fill.svg"),
+            QColor(255, 255, 255), 24));
+        button->setIconSize(QSize(22, 22));
+    }
+
     void SetApplyButtonState(QPushButton *button,
                              const QString &base_text,
                              const QString &pending_text,
@@ -1162,14 +1173,16 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackBar_ = new QWidget;
     auto *playback_layout = new QHBoxLayout(this->playbackBar_);
     playback_layout->setContentsMargins(0, 0, 0, 0);
-    this->playbackToggleButton_ = MakeButton(I18N("播放"));
+    this->playbackToggleButton_ = MakeButton(QString());
+    this->playbackToggleButton_->setProperty("accent", true);
+    this->playbackToggleButton_->setProperty("compact", true);
+    this->playbackToggleButton_->setFixedSize(34, 28);
+    SetPlaybackPlayPauseIcon(this->playbackToggleButton_, false);
     this->playbackToggleButton_->setToolTip(
         I18N("播放/暂停当前回放;已选择时间段时只播放该段."));
     this->playbackAudioButton_ = MakeButton(I18N("播放声音"));
     this->playbackAudioButton_->setCheckable(true);
-    this->playbackAudioButton_->setToolTip(
-        I18N("开启/关闭回放声音; 按文件中的运放增益、1 kHz 灵敏度和采样率换算声压播放. "
-             "0 dBFS 峰值对应 20 Pa (120 dB SPL 峰值), 实际响度还取决于系统音量."));
+    this->playbackAudioButton_->setToolTip(I18N("开启后回放时会播放声音."));
     this->playbackAudioEnabled_ =
         QSettings().value(QStringLiteral("playback/audio"), true).toBool();
     this->playbackAudioButton_->setChecked(this->playbackAudioEnabled_);
@@ -1679,7 +1692,11 @@ void beamedge::client::MainWindow::buildUi()
     this->scanPlaybackBar_ = new QWidget;
     auto *scan_playback_layout = new QHBoxLayout(this->scanPlaybackBar_);
     scan_playback_layout->setContentsMargins(0, 0, 0, 0);
-    this->scanPlaybackToggleButton_ = MakeButton(I18N("播放"));
+    this->scanPlaybackToggleButton_ = MakeButton(QString());
+    this->scanPlaybackToggleButton_->setProperty("accent", true);
+    this->scanPlaybackToggleButton_->setProperty("compact", true);
+    this->scanPlaybackToggleButton_->setFixedSize(34, 28);
+    SetPlaybackPlayPauseIcon(this->scanPlaybackToggleButton_, false);
     this->scanPlaybackToggleButton_->setToolTip(I18N("播放/暂停扫描录制."));
     this->scanPlaybackCloseButton_ = MakeButton(I18N("退出回放"));
     this->scanPlaybackCloseButton_->setToolTip(I18N("退出扫描回放,返回实时扫描."));
@@ -4012,7 +4029,7 @@ void beamedge::client::MainWindow::enterPlayback()
     }
     this->playbackFileLabel_->setText(QFileInfo(this->playbackPath_).fileName());
     this->playbackFileLabel_->setToolTip(this->playbackPath_);
-    this->playbackToggleButton_->setText(I18N("播放"));
+    SetPlaybackPlayPauseIcon(this->playbackToggleButton_, false);
     this->tabs_->setCurrentIndex(0);
     this->updatePlaybackUi();
     this->lastSpectrumUpdateMs_ = 0;
@@ -4371,8 +4388,7 @@ void beamedge::client::MainWindow::updatePlaybackUi()
     this->playbackTimeLabel_->setText(this->formatPlaybackTime(position_ms) +
                                       QStringLiteral(" / ") +
                                       this->formatPlaybackTime(duration_ms));
-    this->playbackToggleButton_->setText(this->playbackPlaying_ ? I18N("暂停")
-                                                                : I18N("播放"));
+    SetPlaybackPlayPauseIcon(this->playbackToggleButton_, this->playbackPlaying_);
 }
 
 void beamedge::client::MainWindow::updatePlaybackView()
@@ -5116,9 +5132,7 @@ void beamedge::client::MainWindow::updateScanPlaybackUi()
                     .arg(this->formatPlaybackTime(this->scanPlaybackTimesMs_.last()));
     }
     this->scanPlaybackTimeLabel_->setText(text);
-    this->scanPlaybackToggleButton_->setText(this->scanPlaybackPlaying_
-                                                 ? I18N("暂停")
-                                                 : I18N("播放"));
+    SetPlaybackPlayPauseIcon(this->scanPlaybackToggleButton_, this->scanPlaybackPlaying_);
 }
 
 void beamedge::client::MainWindow::onScanPlaybackToggle()

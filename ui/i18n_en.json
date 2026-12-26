@@ -785,7 +785,7 @@
   "缩小频谱频率范围 (返回上一次放大范围).": "Zoom out the spectrum frequency range (returns to the previous zoom range).",
   "恢复完整频谱频率范围.": "Restore the full spectrum frequency range.",
   "播放声音": "Play audio",
-  "开启/关闭回放声音; 按文件中的运放增益、1 kHz 灵敏度和采样率换算声压播放. 0 dBFS 峰值对应 20 Pa (120 dB SPL 峰值), 实际响度还取决于系统音量.": "Enable/disable playback audio; converts samples to sound pressure using the file's op-amp gain, 1 kHz sensitivity and sample rate. 0 dBFS peak corresponds to 20 Pa (120 dB SPL peak); actual loudness also depends on system volume.",
+  "开启后回放时会播放声音.": "When enabled, playback will play audio.",
   "播放声音失败: ": "Audio playback failed: ",
   "播放声音失败: %1": "Audio playback failed: %1",
   "播放声音: fs=%1 Hz -> %2 Hz, 运放增益=%3, 灵敏度=%4 dB, 0 dBFS 峰值=%5 Pa": "Playing audio: fs=%1 Hz -> %2 Hz, op-amp gain=%3, sensitivity=%4 dB, 0 dBFS peak=%5 Pa",

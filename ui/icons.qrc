@@ -13,6 +13,8 @@
         <file alias="action/algorithm.svg">icons/actions/algorithm.svg</file>
         <file alias="action/target.svg">icons/actions/target.svg</file>
         <file alias="action/play.svg">icons/actions/play.svg</file>
+        <file alias="action/play_fill.svg">icons/actions/play_fill.svg</file>
+        <file alias="action/pause_fill.svg">icons/actions/pause_fill.svg</file>
         <file alias="action/stop.svg">icons/actions/stop.svg</file>
         <file alias="action/reset.svg">icons/actions/reset.svg</file>
         <file alias="action/record.svg">icons/actions/record.svg</file>
