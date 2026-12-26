@@ -18,7 +18,7 @@ uint32 header_json_bytes
 header_json                UTF-8 JSON
 ```
 
-Typical `header_json` fields include `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `data_mode: "spl_db"`, `scan_weighting`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg`, `scan_algorithm`, and the calibration values `sensitivity_at_1khz_db` and `op_amp_gain` when available.
+Typical `header_json` fields include `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `data_mode: "spl_db"`, `scan_weighting`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg`, `scan_algorithm`, and the calibration values `sensitivity_at_1khz_db` and `op_amp_gain` when available. New recordings also include `beamformer` (the bound beamformer name: `dcrcb`, `mvdr`, `cbf` or `no_bf`) and optionally `no_bf_channel` when `beamformer` is `no_bf`. The beamformer is locked while recording, and recording stops automatically if the server beamformer changes. Older files without `beamformer` remain compatible and show `Unknown` in the playback UI.
 
 ## Scan Record (repeated)
 
@@ -68,6 +68,6 @@ alt,az,spl_db
 ## Playback
 
 - Use `Scan playback...` in the `Spatial scan` group or `--scan-playback file.escn`.
-- The scan playback bar shows the file name, play/pause, frame index, relative time and a frame slider.
+- The scan playback bar shows the file name, beamformer (or `Unknown` for old files), play/pause, frame index, relative time and a frame slider.
 - While scan playback is active, live scan frames continue to be received and recorded but do not replace the displayed playback frame.
 - Switch between `SPL` and `Sound pressure` display modes at any time.

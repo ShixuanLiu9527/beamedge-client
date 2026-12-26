@@ -187,7 +187,7 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 ### 5.4 BF Recording
 
-`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required. `Open playback...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
+`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required; when recording starts the active beamformer is bound and written to the header `beamformer` field. `Open playback...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
 
 ## 6. Spatial Scan
 
@@ -214,8 +214,8 @@ Heat map notes:
 ### 6.1 Scan Recording, Playback and CSV
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
-- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
-- `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
+- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with the file name, beamformer (or `Unknown` when an older file lacks the field), play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
@@ -268,7 +268,7 @@ The default for both live display and `.ebf` playback is `Zero-center adaptive`.
 
 ### 7.3 Spectrum
 
-The `Spectrum` button after the Y-axis controls shows or hides a spectrum panel below the waveform. When enabled, a background thread computes the FFT of the displayed window, using at least 256 samples, ending at the current display window's end; the panel shows frequency on the horizontal axis and either linear magnitude or power dB on the vertical axis (`Amplitude` selector). If the displayed window is shorter than 256 samples, the spectrum panel stays visible and shows `Not enough data`. Hover or drag over the panel to read the frequency and amplitude of a vertical cursor.
+The `Spectrum` button after the Y-axis controls shows or hides a spectrum panel below the waveform. When enabled, a background thread computes the FFT of the displayed window, using at least 256 samples, ending at the current display window's end; the panel shows frequency on the horizontal axis and either linear magnitude or power dB on the vertical axis (`Amplitude` selector). If the displayed window is shorter than 256 samples, the spectrum panel stays visible and shows `Not enough data`. Hover or drag over the panel to read the frequency and amplitude of a vertical cursor; hovering snaps to the nearest available FFT bin. During playback, hold the left mouse button and drag on the spectrum plot to select and zoom into a frequency range (the same operation as waveform time-range zoom); drag on the zoomed view to zoom further, and double-click the spectrum or click `Reset view` to restore the full frequency range.
 
 The `Cursor` button shows two draggable A/B frequency cursors. The measurement box reports A/B frequencies, Δf, in-band power and RMS between the cursors. Spectrum CSV export writes both `Amplitude` and `Power (dB)` columns.
 
@@ -282,7 +282,7 @@ The `Received` entry in the `System status` tab shows frames per second and cumu
 
 ## 8. Recording
 
-A server connection is required before recording. When not connected, clicking `Start recording` only logs a hint and does not create a file.
+A server connection is required before recording. When not connected, clicking `Start recording` only logs a hint and does not create a file. When recording starts the active beamformer is bound and its name is written to the `.ebf` / `.escn` header; while recording, the beamformer selector and `Apply algorithm` button are disabled so the beamformer cannot change. If the server beamformer changes, the client stops the active BF/scan recording automatically.
 
 ### 8.1 Recording Directory
 
@@ -345,15 +345,15 @@ After loading completes, the client automatically switches to the `Output wavefo
 The playback control bar contains:
 
 - File name label: hovering shows the full path.
+- Beamformer label: shows `beamformer` from the file header; older files without the field show `Unknown`.
 - `Play` / `Pause`: plays or pauses. Playback pauses automatically at the end.
 - `Time range...`: opens the time range selection dialog.
 - `-` / `+`: zoom the time axis out or in.
 - `<` / `>`: move the waveform view left or right.
-- `Exit playback`: returns to the real-time waveform.
 - `Export CSV...`: exports the current file.
 - Progress slider: drag to seek. The time label shows the current position and total duration.
 
-During playback, `Auto-follow` is disabled. Changing `Window` clears the selected time range.
+The highlighted `Exit playback` button is placed in the top control row after `Reset view` and returns to the real-time waveform. During playback, `Auto-follow` is disabled. Changing `Window` clears the selected time range.
 
 ### 9.3 Time Range Selection
 
@@ -369,9 +369,9 @@ After selection:
 - Playback only proceeds within that time range and pauses when it reaches the end.
 - You can continue drag-selecting on the zoomed view to zoom in further.
 - Dragging the progress slider outside the time range clears the range.
-- Double-clicking the waveform or clicking `Reset view` restores the full recording view and clears the time range.
+- Double-clicking the waveform or clicking `Reset view` restores the full recording view, clears the time range, and restores the full spectrum frequency range.
 
-During playback, holding the right mouse button and dragging pans the view. In this case, the left button is used for drag-selection and no longer for panning. Wheel zoom remains available.
+During playback, holding the right mouse button and dragging pans the view. In this case, the left button is used for drag-selection and no longer for panning. Wheel zoom remains available. During playback the spectrum panel also supports left-drag selection to zoom into a frequency range; double-click the spectrum to restore the full frequency range, and hover to read the frequency and amplitude of each visible FFT bin.
 
 ### 9.4 Exporting CSV
 

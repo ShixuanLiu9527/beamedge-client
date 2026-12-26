@@ -99,7 +99,8 @@ The JSON is an object describing the recording context. The client parses it as 
 | `start_utc` | string | Recording start time, ISO 8601 UTC with milliseconds, e.g. `2023-11-14T22:13:20.000Z` |
 | `task_id` | string | Task ID, 4 decimal digits, left-padded with zeros |
 | `recording_index` | number | Recording index within this task, starting from `1` |
-| `beamformer` | string | Beamforming algorithm selected at recording time: `dcrcb`, `mvdr`, `cbf` or `no_bf` |
+| `beamformer` | string | Beamformer name bound at recording time: `dcrcb`, `mvdr`, `cbf` or `no_bf`; the beamformer is locked while recording and switching it stops recording. Older files may omit this field and show `Unknown` during playback |
+| `no_bf_channel` | string | Optional; when `beamformer` is `no_bf`, records the bypass channel name (`A1`-`A8`, `B1`-`B8`) |
 | `target_alt_deg` | number | Target elevation angle at recording time, in degrees |
 | `target_az_deg` | number | Target azimuth angle at recording time, in degrees |
 | `algorithm` | object | Algorithm parameters at recording time, see the table below |
@@ -148,7 +149,7 @@ Example:
 Write rules:
 
 - The client always overrides `format`, `version`, `sample_format`, `bits_per_sample` and `quantization` with values for the selected recording bit depth, even if the caller passes other values.
-- The client preserves other keys provided by the caller. Readers should ignore unknown keys.
+- The client preserves other keys provided by the caller. Readers should ignore unknown keys; older files without `beamformer` remain valid and show `Unknown` in the playback UI.
 - Compact JSON is used when writing; indentation and key order are not guaranteed.
 - The JSON text must parse as an object. If parsing fails or the result is not an object, the entire file is invalid.
 

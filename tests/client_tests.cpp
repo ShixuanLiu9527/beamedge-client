@@ -1290,6 +1290,68 @@ private slots:
         QCOMPARE(reader.statistics().maxSample, 100000);
     }
 
+    void beamformerMetadataCompatibility()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QString ebf_path = dir.filePath(QStringLiteral("meta"));
+        beamedge::client::RecordingWriter ebf_writer;
+        QJsonObject ebf_metadata;
+        ebf_metadata["sample_rate_millihz"] = 10000000;
+        ebf_metadata["beamformer"] = "dcrcb";
+        QVERIFY2(ebf_writer.start(ebf_path, ebf_metadata, 8), qPrintable(ebf_writer.lastError()));
+        beamedge::client::BeamFrame frame;
+        frame.sampleRateMilliHz = 10000000;
+        frame.samples = {32768};
+        ebf_writer.enqueue(frame);
+        ebf_writer.requestStop();
+        ebf_writer.wait();
+        QVERIFY2(ebf_writer.lastError().isEmpty(), qPrintable(ebf_writer.lastError()));
+
+        beamedge::client::EbfReader ebf_reader;
+        QString error;
+        QVERIFY2(ebf_reader.open(ebf_path + QStringLiteral(".ebf"), &error), qPrintable(error));
+        QCOMPARE(ebf_reader.metadata().value("beamformer").toString(), QStringLiteral("dcrcb"));
+
+        const QString scan_path = dir.filePath(QStringLiteral("meta_scan"));
+        beamedge::client::ScanRecordingWriter scan_writer;
+        QJsonObject scan_metadata;
+        scan_metadata["server"] = "127.0.0.1:18080";
+        scan_metadata["beamformer"] = "no_bf";
+        scan_metadata["no_bf_channel"] = "A1";
+        QVERIFY2(scan_writer.start(scan_path, scan_metadata, 8), qPrintable(scan_writer.lastError()));
+        scan_writer.requestStop();
+        scan_writer.wait();
+        QVERIFY2(scan_writer.lastError().isEmpty(), qPrintable(scan_writer.lastError()));
+
+        beamedge::client::ScanReader scan_reader;
+        QVERIFY2(scan_reader.open(scan_path + QStringLiteral(".escn"), &error), qPrintable(error));
+        QCOMPARE(scan_reader.metadata().value("beamformer").toString(), QStringLiteral("no_bf"));
+        QCOMPARE(scan_reader.metadata().value("no_bf_channel").toString(), QStringLiteral("A1"));
+
+        /* Legacy files without the beamformer field remain readable. */
+        const QString legacy_ebf_path = dir.filePath(QStringLiteral("legacy.ebf"));
+        QJsonObject legacy_metadata;
+        legacy_metadata["server"] = "127.0.0.1:18080";
+        QFile legacy_ebf(legacy_ebf_path);
+        QVERIFY(legacy_ebf.open(QIODevice::WriteOnly));
+        legacy_ebf.write(beamedge::client::makeEbfFileHeader(legacy_metadata, 32));
+        legacy_ebf.close();
+        beamedge::client::EbfReader legacy_ebf_reader;
+        QVERIFY2(legacy_ebf_reader.open(legacy_ebf_path, &error), qPrintable(error));
+        QVERIFY(legacy_ebf_reader.metadata().value("beamformer").toString().isEmpty());
+
+        const QString legacy_scan_path = dir.filePath(QStringLiteral("legacy.escn"));
+        QFile legacy_scan(legacy_scan_path);
+        QVERIFY(legacy_scan.open(QIODevice::WriteOnly));
+        legacy_scan.write(beamedge::client::makeScanFileHeader(legacy_metadata));
+        legacy_scan.close();
+        beamedge::client::ScanReader legacy_scan_reader;
+        QVERIFY2(legacy_scan_reader.open(legacy_scan_path, &error), qPrintable(error));
+        QVERIFY(legacy_scan_reader.metadata().value("beamformer").toString().isEmpty());
+    }
+
 };
 
 QTEST_MAIN(ClientCoreTest)

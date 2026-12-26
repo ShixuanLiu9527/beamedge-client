@@ -99,7 +99,8 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 | `start_utc` | string | 录制开始时间, ISO 8601 UTC, 带毫秒, 例如 `2023-11-14T22:13:20.000Z` |
 | `task_id` | string | 任务 ID, 4 位十进制数字, 左侧补零 |
 | `recording_index` | number | 本次任务内的录制序号, 从 `1` 开始 |
-| `beamformer` | string | 录制时选择的波束算法: `dcrcb`, `mvdr`, `cbf` 或 `no_bf` |
+| `beamformer` | string | 录制时绑定的波束形成器名称: `dcrcb`, `mvdr`, `cbf` 或 `no_bf`; 录制期间锁定该波束形成器, 切换时会停止录制. 旧文件可能缺少该字段, 回放时显示 `未知` |
+| `no_bf_channel` | string | 可选; `beamformer` 为 `no_bf` 时记录旁路通道名 (`A1`-`A8`, `B1`-`B8`) |
 | `target_alt_deg` | number | 录制时的目标俯仰角, 单位度 |
 | `target_az_deg` | number | 录制时的目标方位角, 单位度 |
 | `algorithm` | object | 录制时的算法参数, 见下表 |
@@ -148,7 +149,7 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 写入规则:
 
 - 客户端总是覆盖 `format`, `version`, `sample_format`, `bits_per_sample` 和 `quantization` 为当前录制位深对应的值, 即使调用方传入了其他值.
-- 客户端保留调用方提供的其他键. 读取方应忽略未知键.
+- 客户端保留调用方提供的其他键. 读取方应忽略未知键; 读取旧文件时如果缺少 `beamformer` 字段, 仍按正常录制处理, 回放界面显示 `未知`.
 - 实际写入时使用紧凑 JSON, 不保证缩进, 不保证键的顺序.
 - JSON 文本必须能被解析为对象. 解析失败或不是对象时, 整个文件无效.
 

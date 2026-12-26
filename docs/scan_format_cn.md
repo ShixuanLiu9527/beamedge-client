@@ -18,7 +18,7 @@ uint32 header_json_bytes
 header_json                UTF-8 JSON
 ```
 
-`header_json` 通常包含 `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `data_mode: "spl_db"`, `scan_weighting`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg`, `scan_algorithm`; 如服务端提供, 还包含校准值 `sensitivity_at_1khz_db` 和 `op_amp_gain`.
+`header_json` 通常包含 `format: "BeamEdge-SCAN"`, `sample_format: "int32_millidb"`, `data_mode: "spl_db"`, `scan_weighting`, `task_id`, `recording_index`, `server`, `start_utc`, `points_half`, `alt_min_deg`, `scan_algorithm`; 如服务端提供, 还包含校准值 `sensitivity_at_1khz_db` 和 `op_amp_gain`. 新录制还包含 `beamformer` (录制时绑定的波束形成器名称: `dcrcb`, `mvdr`, `cbf` 或 `no_bf`), `no_bf` 时可选包含 `no_bf_channel`. 录制期间波束形成器被锁定, 服务端波束形成器变化时会自动停止录制. 旧文件缺少 `beamformer` 时仍兼容, 回放界面显示 `未知`.
 
 ## 扫描记录 (可重复)
 
@@ -68,6 +68,6 @@ alt,az,spl_db
 ## 回放
 
 - 使用 `空间扫描` 分组中的 `回放...`, 或命令行 `--scan-playback file.escn`.
-- 扫描回放条显示文件名, 播放/暂停, 帧序号, 相对时间和帧滑块.
+- 扫描回放条显示文件名, 波束形成器 (旧文件显示 `未知`), 播放/暂停, 帧序号, 相对时间和帧滑块.
 - 扫描回放期间实时扫描仍会接收和录制, 但不会覆盖当前回放画面.
 - 可随时在 `SPL` 和 `声压` 显示模式之间切换.
