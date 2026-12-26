@@ -101,6 +101,8 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 | `recording_index` | number | 本次任务内的录制序号, 从 `1` 开始 |
 | `beamformer` | string | 录制时绑定的波束形成器名称: `dcrcb`, `mvdr`, `cbf` 或 `no_bf`; 录制期间锁定该波束形成器, 切换时会停止录制. 旧文件可能缺少该字段, 回放时显示 `未知` |
 | `no_bf_channel` | string | 可选; `beamformer` 为 `no_bf` 时记录旁路通道名 (`A1`-`A8`, `B1`-`B8`) |
+| `op_amp_gain` | number | 录制时的麦克风到 ADC 线性电压增益, V/V; 回放声音时用于把 BF 样本电压换算为声压. 旧文件可能缺少 |
+| `sensitivity_at_1khz_db` | number | 录制时的 1 kHz 麦克风灵敏度, dB re 1 V/Pa RMS; 回放声音时用于换算声压. 旧文件可能缺少 |
 | `target_alt_deg` | number | 录制时的目标俯仰角, 单位度 |
 | `target_az_deg` | number | 录制时的目标方位角, 单位度 |
 | `algorithm` | object | 录制时的算法参数, 见下表 |

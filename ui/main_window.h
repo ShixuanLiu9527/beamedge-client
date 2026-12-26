@@ -44,6 +44,7 @@ namespace beamedge
         class SpectrumWidget;
         class HemisphereWidget;
         class InferenceBarWidget;
+        class PlaybackAudioPlayer;
 
         class MainWindow : public QMainWindow
         {
@@ -217,6 +218,8 @@ namespace beamedge
             void seekPlayback(qint64 sample);
             void selectPlaybackRange(qint64 startSample, qint64 endSample);
             void clearPlaybackRange();
+            void startPlaybackAudio();
+            void stopPlaybackAudio();
             void updatePlaybackUi();
             void updatePlaybackView();
             qint64 playbackDurationMs() const;
@@ -271,6 +274,10 @@ namespace beamedge
             bool playbackRangeActive_ = false;
             qint64 playbackRangeStart_ = 0;
             qint64 playbackRangeEnd_ = 0;
+            bool playbackAudioEnabled_ = true;
+            double playbackOpAmpGain_ = 1.0;
+            double playbackSensitivityDb_ = 0.0;
+            PlaybackAudioPlayer *audioPlayer_ = nullptr;
             QString playbackPath_;
             QString playbackBeamformerKey_;
             QString playbackBeamformerChannel_;
@@ -462,6 +469,7 @@ namespace beamedge
             QDoubleSpinBox *yZeroRangeSpin_ = nullptr;
             QWidget *playbackBar_ = nullptr;
             QPushButton *playbackToggleButton_ = nullptr;
+            QPushButton *playbackAudioButton_ = nullptr;
             QPushButton *playbackRangeButton_ = nullptr;
             QPushButton *playbackZoomInButton_ = nullptr;
             QPushButton *playbackZoomOutButton_ = nullptr;

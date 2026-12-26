@@ -101,6 +101,8 @@ The JSON is an object describing the recording context. The client parses it as 
 | `recording_index` | number | Recording index within this task, starting from `1` |
 | `beamformer` | string | Beamformer name bound at recording time: `dcrcb`, `mvdr`, `cbf` or `no_bf`; the beamformer is locked while recording and switching it stops recording. Older files may omit this field and show `Unknown` during playback |
 | `no_bf_channel` | string | Optional; when `beamformer` is `no_bf`, records the bypass channel name (`A1`-`A8`, `B1`-`B8`) |
+| `op_amp_gain` | number | Microphone-to-ADC linear voltage gain at recording time, V/V; used by playback audio to convert BF sample voltage to sound pressure. Older files may omit this field |
+| `sensitivity_at_1khz_db` | number | 1 kHz microphone sensitivity at recording time, dB re 1 V/Pa RMS; used by playback audio. Older files may omit this field |
 | `target_alt_deg` | number | Target elevation angle at recording time, in degrees |
 | `target_az_deg` | number | Target azimuth angle at recording time, in degrees |
 | `algorithm` | object | Algorithm parameters at recording time, see the table below |

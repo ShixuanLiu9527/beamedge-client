@@ -350,13 +350,14 @@ The top playback info bar shows:
 The playback control bar contains:
 
 - `Play` / `Pause`: plays or pauses. Playback pauses automatically at the end.
+- `Play audio`: enables/disables playback audio; on by default and the last state is remembered.
 - `Time range...`: opens the time range selection dialog.
 - `-` / `+`: zoom the time axis out or in.
 - `<` / `>`: move the waveform view left or right.
-- `Export CSV...`: exports the current file.
+- `Export CSV...` at the right side of the top toolbar: exports the current file; located to the left of `Exit playback`.
 - Progress slider: drag to seek. The time label shows the current position and total duration.
 
-The highlighted `Exit playback` button is right-aligned at the right end of the top control row and returns to the real-time waveform. During playback, `Auto-follow` is disabled. Changing `Window` clears the selected time range.
+The `Export CSV...` and highlighted `Exit playback` buttons are right-aligned at the right end of the top control row; `Exit playback` returns to the real-time waveform. During playback, `Auto-follow` is disabled. Changing `Window` clears the selected time range.
 
 ### 9.3 Time Range Selection
 
@@ -378,7 +379,7 @@ During playback, holding the right mouse button and dragging pans the view. In t
 
 ### 9.4 Exporting CSV
 
-Click `Export CSV...` in the playback control bar:
+Click `Export CSV...` in the top playback toolbar (to the left of `Exit playback`):
 
 - Output defaults to the same directory as the source `.ebf`, with the file name `<source file name>.csv`.
 - The output path must not be the same as the `.ebf` source file.
@@ -420,6 +421,18 @@ frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_
 CSV has one row per sample, so its size is usually much larger than the original `.ebf` file.
 
 Inference tensors are pushed separately and are not written to `.ebf`; the inference columns in CSV are populated when the recording contains inference metadata.
+
+### 9.5 Audio Playback
+
+`.ebf` waveform playback can play audio at the same time. The client converts BF samples (Q16.16, instantaneous ADC-measurement voltage in V) to sound pressure in Pa using the calibration in the file header:
+
+```text
+p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
+```
+
+The pressure waveform is resampled from the recording sample rate to the audio output device format (the source rate is used directly when the device supports it; otherwise it is resampled to a supported rate while preserving pitch and duration). New `.ebf` recordings save the server's `op_amp_gain` and `sensitivity_at_1khz_db`. Older files without calibration fields fall back to the current server calibration, then to defaults of gain 1.0 and sensitivity 0 dB.
+
+Digital full-scale peak (0 dBFS) corresponds to 20 Pa peak (120 dB SPL peak); for example, a 94 dB SPL RMS sine wave is about -23 dBFS. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
 
 ## 10. Software Settings
 

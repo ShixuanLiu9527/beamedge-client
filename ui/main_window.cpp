@@ -69,6 +69,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QVersionNumber>
+#include "core/audio_calibration.h"
 #include "core/file_logger.h"
 #include "core/inference_utils.h"
 #include "core/update_checker.h"
@@ -81,6 +82,7 @@
 #include "record/ebf_csv.h"
 #include "record/ebf_reader.h"
 #include "ui/app_icon.h"
+#include "ui/audio_playback.h"
 #include "ui/dialogs/about_dialog.h"
 #include "ui/widgets/hemisphere_widget.h"
 #include "ui/widgets/inference_bar_widget.h"
@@ -508,6 +510,29 @@ namespace
         }
     }
 
+    bool ReadJsonDouble(const QJsonObject &object, const QString &key, double *value)
+    {
+        if (value == nullptr || !object.contains(key))
+            return false;
+        const QJsonValue json_value = object.value(key);
+        bool ok = false;
+        double parsed = 0.0;
+        if (json_value.isDouble())
+        {
+            parsed = json_value.toDouble();
+            ok = std::isfinite(parsed);
+        }
+        else if (json_value.isString())
+        {
+            parsed = json_value.toString().toDouble(&ok);
+            ok = ok && std::isfinite(parsed);
+        }
+        if (!ok)
+            return false;
+        *value = parsed;
+        return true;
+    }
+
     QString CanonicalBeamformerKey(const QString &key)
     {
         const QString trimmed = key.trimmed();
@@ -566,6 +591,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
     this->syncServerScanDefaults_ = configCreated;
     this->algorithmValues_ = this->configAlgorithmValues();
     this->taskId_ = makeTaskId(QDateTime::currentSecsSinceEpoch());
+    this->audioPlayer_ = new PlaybackAudioPlayer(this);
 
     QSettings settings;
     qRegisterMetaType<QJsonObject>("QJsonObject");
@@ -767,6 +793,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
 beamedge::client::MainWindow::~MainWindow()
 {
     I18n::setLanguageChangedCallback(nullptr);
+    if (this->audioPlayer_ != nullptr)
+        this->audioPlayer_->stop();
     if (this->recorder_)
     {
         this->recorder_->stop();
@@ -1035,6 +1063,9 @@ void beamedge::client::MainWindow::buildUi()
     this->windowApplyButton_->setProperty("accent", true);
     auto *reset_view_button = MakeButton(I18N("重置视图"));
     SetButtonIcon(reset_view_button, QStringLiteral("reset"), kIconIdle);
+    this->playbackExportButton_ = MakeButton(I18N("导出 CSV..."));
+    this->playbackExportButton_->setToolTip(I18N("将当前回放的 .ebf 逐采样导出为 CSV"));
+    this->playbackExportButton_->setVisible(false);
     this->playbackCloseButton_ = MakeButton(I18N("退出回放"));
     this->playbackCloseButton_->setProperty("accent", true);
     SetButtonIcon(this->playbackCloseButton_, QStringLiteral("disconnect"), kIconOnAccent);
@@ -1056,6 +1087,7 @@ void beamedge::client::MainWindow::buildUi()
     wave_toolbar->addWidget(this->windowApplyButton_);
     wave_toolbar->addWidget(reset_view_button);
     wave_toolbar->addStretch(1);
+    wave_toolbar->addWidget(this->playbackExportButton_);
     wave_toolbar->addWidget(this->playbackCloseButton_);
     wave_controls_layout->addLayout(wave_toolbar);
 
@@ -1133,10 +1165,17 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackToggleButton_ = MakeButton(I18N("播放"));
     this->playbackToggleButton_->setToolTip(
         I18N("播放/暂停当前回放;已选择时间段时只播放该段."));
+    this->playbackAudioButton_ = MakeButton(I18N("播放声音"));
+    this->playbackAudioButton_->setCheckable(true);
+    this->playbackAudioButton_->setToolTip(
+        I18N("开启/关闭回放声音; 按文件中的运放增益、1 kHz 灵敏度和采样率换算声压播放. "
+             "0 dBFS 峰值对应 20 Pa (120 dB SPL 峰值), 实际响度还取决于系统音量."));
+    this->playbackAudioEnabled_ =
+        QSettings().value(QStringLiteral("playback/audio"), true).toBool();
+    this->playbackAudioButton_->setChecked(this->playbackAudioEnabled_);
+    SetButtonAccent(this->playbackAudioButton_, this->playbackAudioEnabled_);
     this->playbackRangeButton_ = MakeButton(I18N("时间段..."));
     this->playbackRangeButton_->setToolTip(I18N("输入开始/结束时刻,或直接在波形上拖动选择"));
-    this->playbackExportButton_ = MakeButton(I18N("导出 CSV..."));
-    this->playbackExportButton_->setToolTip(I18N("将当前回放的 .ebf 逐采样导出为 CSV"));
     this->playbackZoomOutButton_ = new QPushButton(QStringLiteral("-"));
     this->playbackZoomOutButton_->setFixedWidth(28);
     this->playbackZoomOutButton_->setProperty("compact", true);
@@ -1177,8 +1216,8 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackTimeLabel_ = new QLabel(QStringLiteral("00:00.000 / 00:00.000"));
     this->playbackTimeLabel_->setToolTip(I18N("当前回放位置 / 录制总时长."));
     playback_layout->addWidget(this->playbackToggleButton_);
+    playback_layout->addWidget(this->playbackAudioButton_);
     playback_layout->addWidget(this->playbackRangeButton_);
-    playback_layout->addWidget(this->playbackExportButton_);
     playback_layout->addWidget(this->playbackPanLeftButton_);
     playback_layout->addWidget(this->playbackPanRightButton_);
     playback_layout->addWidget(this->playbackZoomOutButton_);
@@ -1862,6 +1901,18 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->recordButton_, &QPushButton::clicked, this, &MainWindow::onRecordClicked);
     connect(this->openPlaybackButton_, &QPushButton::clicked, this, &MainWindow::onOpenPlayback);
     connect(this->playbackToggleButton_, &QPushButton::clicked, this, &MainWindow::onPlaybackToggle);
+    connect(this->playbackAudioButton_, &QPushButton::toggled, this, [this](bool enabled)
+            {
+                this->playbackAudioEnabled_ = enabled;
+                SetButtonAccent(this->playbackAudioButton_, enabled);
+                QSettings().setValue(QStringLiteral("playback/audio"), enabled);
+                if (!this->playbackPlaying_)
+                    return;
+                if (enabled)
+                    this->startPlaybackAudio();
+                else
+                    this->stopPlaybackAudio();
+            });
     connect(this->playbackRangeButton_, &QPushButton::clicked, this, &MainWindow::onSelectPlaybackRange);
     connect(this->playbackCloseButton_, &QPushButton::clicked, this, &MainWindow::onPlaybackClose);
     connect(this->playbackExportButton_, &QPushButton::clicked, this, &MainWindow::onExportPlaybackCsv);
@@ -3834,6 +3885,29 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     this->logMessage(LOG("回放波束形成器: %1")
                          .arg(BeamformerDisplayText(this->playbackBeamformerKey_,
                                                     this->playbackBeamformerChannel_)));
+    double calibration_gain = 1.0;
+    double calibration_sensitivity = 0.0;
+    bool gain_from_file = ReadJsonDouble(metadata, QStringLiteral("op_amp_gain"), &calibration_gain) ||
+                          ReadJsonDouble(metadata, QStringLiteral("op-amp-gain"), &calibration_gain);
+    if (!(calibration_gain > 0.0))
+        gain_from_file = false;
+    bool sensitivity_from_file =
+        ReadJsonDouble(metadata, QStringLiteral("sensitivity_at_1khz_db"), &calibration_sensitivity) ||
+        ReadJsonDouble(metadata, QStringLiteral("sensitivity-at-1kHz-dB"), &calibration_sensitivity);
+    if (!sensitivity_from_file)
+        calibration_sensitivity = 0.0;
+    if (!gain_from_file)
+        calibration_gain = (this->opAmpGainValid_ && this->opAmpGain_ > 0.0) ? this->opAmpGain_ : 1.0;
+    if (!sensitivity_from_file)
+        calibration_sensitivity = this->sensitivityValid_ ? this->sensitivityAt1kHzDb_ : 0.0;
+    this->playbackOpAmpGain_ = calibration_gain;
+    this->playbackSensitivityDb_ = calibration_sensitivity;
+    this->logMessage(LOG("回放校准: 运放增益=%1, 灵敏度=%2 dB (%3)")
+                         .arg(this->playbackOpAmpGain_, 0, 'g', 8)
+                         .arg(this->playbackSensitivityDb_, 0, 'f', 2)
+                         .arg(gain_from_file && sensitivity_from_file
+                                  ? LOG("来自文件")
+                                  : LOG("部分来自当前服务器/默认值")));
     const QJsonObject algorithm_metadata = metadata.value(QStringLiteral("algorithm")).toObject();
     const QJsonValue upper_value = algorithm_metadata.value(QStringLiteral("upper_frequency"));
     bool upper_ok = false;
@@ -3867,6 +3941,8 @@ void beamedge::client::MainWindow::enterPlayback()
     this->playbackBar_->setVisible(true);
     if (this->playbackInfoBar_ != nullptr)
         this->playbackInfoBar_->setVisible(true);
+    if (this->playbackExportButton_ != nullptr)
+        this->playbackExportButton_->setVisible(true);
     if (this->playbackCloseButton_ != nullptr)
         this->playbackCloseButton_->setVisible(true);
     if (this->playbackBeamformerLabel_ != nullptr)
@@ -3969,6 +4045,8 @@ void beamedge::client::MainWindow::exitPlayback()
     }
     this->updateSpectrumResampleApplyState();
     this->updateSpectrumControls();
+    if (this->playbackExportButton_ != nullptr)
+        this->playbackExportButton_->setVisible(false);
     if (this->playbackCloseButton_ != nullptr)
         this->playbackCloseButton_->setVisible(false);
     this->waveformWidget_->setSelectionEnabled(false);
@@ -4024,6 +4102,43 @@ void beamedge::client::MainWindow::exitPlayback()
     this->logMessage(LOG("已退出 .ebf 回放"));
 }
 
+void beamedge::client::MainWindow::startPlaybackAudio()
+{
+    if (this->audioPlayer_ == nullptr)
+        return;
+    this->audioPlayer_->stop();
+    if (!this->playbackActive_ || !this->playbackPlaying_ ||
+        !this->playbackAudioEnabled_ || this->playbackSampleRateHz_ <= 0.0 ||
+        this->playbackTotalSamples_ <= 0)
+        return;
+    const qint64 end_sample = this->playbackRangeActive_ ? this->playbackRangeEnd_
+                                                         : this->playbackTotalSamples_;
+    if (end_sample <= this->playheadSample_)
+        return;
+    if (!this->audioPlayer_->start(&this->playbackBuffer_, this->playbackSampleRateHz_,
+                                   this->playheadSample_, end_sample,
+                                   this->playbackOpAmpGain_,
+                                   this->playbackSensitivityDb_))
+    {
+        const QString error = this->audioPlayer_->errorString();
+        this->logMessage(LOG("播放声音失败: ") + error);
+        this->statusBar()->showMessage(I18N("播放声音失败: %1").arg(error), 5000);
+        return;
+    }
+    this->logMessage(LOG("播放声音: fs=%1 Hz -> %2 Hz, 运放增益=%3, 灵敏度=%4 dB, 0 dBFS 峰值=%5 Pa")
+                         .arg(this->playbackSampleRateHz_, 0, 'f', 0)
+                         .arg(this->audioPlayer_->outputSampleRateHz(), 0, 'f', 0)
+                         .arg(this->playbackOpAmpGain_, 0, 'g', 8)
+                         .arg(this->playbackSensitivityDb_, 0, 'f', 2)
+                         .arg(kAudioFullScalePressurePeakPa, 0, 'f', 1));
+}
+
+void beamedge::client::MainWindow::stopPlaybackAudio()
+{
+    if (this->audioPlayer_ != nullptr)
+        this->audioPlayer_->stop();
+}
+
 void beamedge::client::MainWindow::onPlaybackToggle()
 {
     if (!this->playbackActive_)
@@ -4063,6 +4178,7 @@ void beamedge::client::MainWindow::onPlaybackToggle()
     this->playbackAnchorMs_ = QDateTime::currentMSecsSinceEpoch();
     this->waveformWidget_->setPlayheadSample(this->playheadSample_, true);
     this->playbackTimer_->start();
+    this->startPlaybackAudio();
     if (!this->playbackRangeActive_)
         this->updatePlaybackView();
     this->updatePlaybackUi();
@@ -4072,6 +4188,7 @@ void beamedge::client::MainWindow::pausePlayback()
 {
     if (this->playbackTimer_ != nullptr)
         this->playbackTimer_->stop();
+    this->stopPlaybackAudio();
     if (!this->playbackPlaying_)
         return;
     this->playbackPlaying_ = false;
@@ -4137,6 +4254,7 @@ void beamedge::client::MainWindow::seekPlayback(qint64 sample)
     {
         this->playbackAnchorSample_ = this->playheadSample_;
         this->playbackAnchorMs_ = QDateTime::currentMSecsSinceEpoch();
+        this->startPlaybackAudio();
     }
     this->waveformWidget_->setPlayheadSample(this->playheadSample_, true);
     this->updatePlaybackView();
@@ -6547,6 +6665,10 @@ QJsonObject beamedge::client::MainWindow::recordingMetadata(int index) const
             metadata["no_bf_channel"] = this->recordingBeamformerChannel_;
         }
     }
+    metadata["op_amp_gain"] =
+        (this->opAmpGainValid_ && this->opAmpGain_ > 0.0) ? this->opAmpGain_ : 1.0;
+    metadata["sensitivity_at_1khz_db"] =
+        this->sensitivityValid_ ? this->sensitivityAt1kHzDb_ : 0.0;
     metadata["target_alt_deg"] = this->altSpin_->value();
     metadata["target_az_deg"] = this->azSpin_->value();
     metadata["algorithm"] = this->algorithmParameters(this->algorithmValues_);

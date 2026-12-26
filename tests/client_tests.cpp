@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QJsonObject>
 #include "core/app_config.h"
+#include "core/audio_calibration.h"
 #include "core/beam_frame.h"
 #include "core/file_hash.h"
 #include "core/fibonacci.h"
@@ -1288,6 +1289,37 @@ private slots:
         QVERIFY(reader.statistics().hasQuantizationStats);
         QCOMPARE(reader.statistics().minSample, -200000);
         QCOMPARE(reader.statistics().maxSample, 100000);
+    }
+
+    void audioCalibrationConversion()
+    {
+        const double gain = 92.92;
+        const double sensitivity_db = -42.0;
+        const double sensitivity_linear = std::pow(10.0, sensitivity_db / 20.0);
+        const double full_scale_voltage = 20.0 * gain * sensitivity_linear;
+
+        const double pressure =
+            beamedge::client::SoundPressurePaFromAdcVoltage(1.0, gain, sensitivity_db);
+        QVERIFY(std::abs(pressure - 1.0 / (gain * sensitivity_linear)) < 1e-12);
+        QVERIFY(std::abs(beamedge::client::AudioPcmFromAdcVoltage(
+                             full_scale_voltage, gain, sensitivity_db) - 1.0) < 1e-9);
+        QVERIFY(std::abs(beamedge::client::AudioPcmFromAdcVoltage(
+                             -full_scale_voltage, gain, sensitivity_db) + 1.0) < 1e-9);
+        QCOMPARE(beamedge::client::AudioPcmFromAdcVoltage(
+                     full_scale_voltage * 2.0, gain, sensitivity_db), 1.0);
+        QCOMPARE(beamedge::client::AudioPcmFromAdcVoltage(
+                     -full_scale_voltage * 2.0, gain, sensitivity_db), -1.0);
+
+        QVector<float> samples;
+        samples << static_cast<float>(gain * sensitivity_linear) << -static_cast<float>(gain * sensitivity_linear);
+        /* AC RMS = 1 Pa = 93.9794 dB SPL. */
+        const double spl = beamedge::client::EstimateSplDbFromVoltageSamples(
+            samples, gain, sensitivity_db);
+        QVERIFY(std::abs(spl - 20.0 * std::log10(1.0 / 20e-6)) < 1e-6);
+
+        QVERIFY(std::abs(beamedge::client::AudioPcmFromAdcVoltage(1.0, 0.0, 0.0)) < 1e-12);
+        QVERIFY(!std::isfinite(beamedge::client::EstimateSplDbFromVoltageSamples(
+            QVector<float>{0.0f, 0.0f}, gain, sensitivity_db)));
     }
 
     void beamformerMetadataCompatibility()
