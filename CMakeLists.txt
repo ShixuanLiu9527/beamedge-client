@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network Test Svg)
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network Test Svg Multimedia)
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -29,6 +29,7 @@ add_library(beamedge_client_core STATIC
     core/file_logger.cpp
     core/file_hash.cpp
     core/parameter_limits.cpp
+    core/audio_calibration.cpp
     core/inference_utils.cpp
     core/update_checker.cpp
     core/server_release_client.h
@@ -65,6 +66,8 @@ endif()
 add_executable(beamedge_client
     app/main.cpp
     ui/main_window.cpp
+    ui/audio_playback.h
+    ui/audio_playback.cpp
     ui/app_icon.cpp
     ui/i18n.cpp
     ui/dialogs/about_dialog.cpp
@@ -85,7 +88,7 @@ add_executable(beamedge_client
 target_include_directories(beamedge_client PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/fftw3/api
     ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(beamedge_client PRIVATE beamedge_client_core Qt6::Widgets Qt6::Svg fftw3)
+target_link_libraries(beamedge_client PRIVATE beamedge_client_core Qt6::Widgets Qt6::Svg Qt6::Multimedia fftw3)
 if(WIN32)
     set(APP_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/ui/icons/app_icon.ico")
     configure_file(app/windows/beamedge_client.rc.in ${CMAKE_CURRENT_BINARY_DIR}/beamedge_client.rc @ONLY)

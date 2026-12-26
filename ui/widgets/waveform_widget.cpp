@@ -23,6 +23,23 @@ namespace
     const QColor kMeasureA(255, 159, 67);
     const QColor kMeasureB(200, 200, 200);
     const QColor kOverlay(0, 0, 0, 150);
+
+    int TimeAxisDecimals(double step, double seconds)
+    {
+        int decimals = seconds >= 100.0 ? 0 : (seconds >= 10.0 ? 1 : 2);
+        if (std::isfinite(step) && step > 0.0)
+        {
+            const int needed = static_cast<int>(
+                std::ceil(-std::log10(step) - 1e-9));
+            decimals = std::max(decimals, std::max(0, needed));
+        }
+        return std::clamp(decimals, 0, 9);
+    }
+
+    QString FormatTimeAxis(double seconds, double step)
+    {
+        return QString::number(seconds, 'f', TimeAxisDecimals(step, seconds));
+    }
 }
 
 beamedge::client::WaveformWidget::WaveformWidget(QWidget *parent)
@@ -383,6 +400,8 @@ void beamedge::client::WaveformWidget::paintEvent(QPaintEvent *event)
     this->yRangeForView(first, last, &minimum, &maximum);
 
     const double fs = this->buffer_->sampleRateHz();
+    const double view_seconds = fs > 0.0 ? static_cast<double>(this->viewSpan_) / fs : 0.0;
+    const double time_tick_step = view_seconds / 5.0;
     painter.setPen(QPen(kGrid, 1));
     painter.setRenderHint(QPainter::Antialiasing, false);
     for (int i = 0; i <= 5; i++)
@@ -393,8 +412,8 @@ void beamedge::client::WaveformWidget::paintEvent(QPaintEvent *event)
         {
             const double seconds = (this->viewStart_ + this->viewSpan_ * i / 5.0) / fs;
             painter.setPen(kAxis);
-            painter.drawText(QRect(x - 40, plot.bottom() + 4, 80, 18), Qt::AlignHCenter | Qt::AlignTop,
-                             QString::number(seconds, 'f', seconds >= 100.0 ? 0 : (seconds >= 10.0 ? 1 : 2)));
+            painter.drawText(QRect(x - 52, plot.bottom() + 4, 104, 18), Qt::AlignHCenter | Qt::AlignTop,
+                             FormatTimeAxis(seconds, time_tick_step));
             painter.setPen(QPen(kGrid, 1));
         }
     }
@@ -468,9 +487,13 @@ void beamedge::client::WaveformWidget::paintEvent(QPaintEvent *event)
 
     painter.setPen(kAxis);
     painter.setFont(this->font());
+    const double window_seconds = this->viewSpan_ / std::max(1.0, fs);
+    const int window_decimals = std::clamp(
+        static_cast<int>(std::ceil(-std::log10(std::max(1e-9, window_seconds)) - 1e-9)) + 1,
+        2, 9);
     const QString info = I18N("fs=%1 Hz  窗口=%2 s  样本=%3")
                              .arg(fs, 0, 'f', 0)
-                             .arg(this->viewSpan_ / std::max(1.0, fs), 0, 'f', 2)
+                             .arg(window_seconds, 0, 'f', window_decimals)
                              .arg(this->buffer_->count());
     painter.drawText(QRect(plot.left(), 4, plot.width(), 20), Qt::AlignLeft | Qt::AlignVCenter, info);
     const QFontMetrics metrics(this->font());
@@ -479,9 +502,13 @@ void beamedge::client::WaveformWidget::paintEvent(QPaintEvent *event)
     {
         const double delta_seconds =
             std::abs(this->measureB_ - this->measureA_) * this->viewSpan_ / fs;
+        const int delta_decimals = std::clamp(
+            std::max(3, static_cast<int>(std::ceil(
+                            -std::log10(std::max(1e-9, delta_seconds)) - 1e-9))),
+            3, 9);
         const IntervalStats stats = this->measureIntervalStats();
         QString measure_text =
-            QStringLiteral("Δt=%1 s").arg(delta_seconds, 0, 'f', 3);
+            QStringLiteral("Δt=%1 s").arg(delta_seconds, 0, 'f', delta_decimals);
         if (stats.valid)
         {
             measure_text += QStringLiteral("  RMS=%1  P-P=%2")
@@ -545,6 +572,7 @@ void beamedge::client::WaveformWidget::drawSelection(QPainter &painter)
     QPainterPath label_path;
     label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, kOverlay);
+    painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(QColor(210, 210, 210), 1));
     painter.drawPath(label_path);
     painter.drawText(text_rect.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
@@ -571,6 +599,7 @@ void beamedge::client::WaveformWidget::drawPlayhead(QPainter &painter)
     QPolygon marker;
     marker << QPoint(x - 5, plot.top()) << QPoint(x + 5, plot.top()) << QPoint(x, plot.top() + 8);
     painter.drawPolygon(marker);
+    painter.setBrush(Qt::NoBrush);
 }
 
 void beamedge::client::WaveformWidget::drawMeasureCursors(QPainter &painter)
@@ -684,8 +713,10 @@ void beamedge::client::WaveformWidget::drawOverlay(QPainter &painter)
     if (!has_value)
         return;
     const double fs = this->buffer_->sampleRateHz();
+    const int time_decimals = std::clamp(
+        static_cast<int>(std::ceil(std::log10(std::max(1.0, fs)))) + 1, 5, 9);
     const QString text = QStringLiteral("t=%1 s  sample=%2  A=%3")
-                             .arg(fs > 0.0 ? sample / fs : 0.0, 0, 'f', 5)
+                             .arg(fs > 0.0 ? sample / fs : 0.0, 0, 'f', time_decimals)
                              .arg(sample)
                              .arg(value, 0, 'f', 5);
     const QFontMetrics metrics(this->font());
@@ -693,6 +724,7 @@ void beamedge::client::WaveformWidget::drawOverlay(QPainter &painter)
     QPainterPath label_path;
     label_path.addRoundedRect(QRectF(text_rect).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
     painter.fillPath(label_path, kOverlay);
+    painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(kCursor, 1));
     painter.drawPath(label_path);
     painter.drawText(text_rect.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, text);

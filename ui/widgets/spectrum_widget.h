@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <QPixmap>
 #include <QVector>
@@ -69,7 +70,18 @@ namespace beamedge
             void setStftInfoText(const QString &text);
             void setSpectrumMeasureCursorsVisible(bool visible);
             void setStftMeasureCursorsVisible(bool visible);
+            void setRangeSelectionEnabled(bool enabled);
+            bool rangeSelectionEnabled() const { return this->rangeSelectionEnabled_; }
+            void resetFrequencyZoom();
+            void zoomOutFrequency();
+            bool frequencyZoomActive() const { return this->frequencyZoomActive_; }
 
+        signals:
+            void selectionStarted();
+            void frequencyRangeSelected(double minHz, double maxHz);
+            void frequencyZoomChanged();
+
+        public:
             struct ExportData
             {
                 QVector<double> frequencies;
@@ -104,6 +116,7 @@ namespace beamedge
             void mousePressEvent(QMouseEvent *event) override;
             void mouseMoveEvent(QMouseEvent *event) override;
             void mouseReleaseEvent(QMouseEvent *event) override;
+            void mouseDoubleClickEvent(QMouseEvent *event) override;
             void leaveEvent(QEvent *event) override;
 
         private:
@@ -160,9 +173,18 @@ namespace beamedge
             void drawStftHover(QPainter &painter, const QRect &heat, const Result &result,
                                bool powerDb);
             int spectrumMeasureCursorAt(const QPoint &position) const;
+            bool effectiveFrequencyRange(const Result &result, double *minHz,
+                                         double *maxHz) const;
+            static int nearestBin(const Result &result, double frequencyHz);
+            int visibleBinAtX(const QRect &plot, const Result &result, double minHz,
+                              double maxHz, int x) const;
+            double frequencyToX(const QRect &plot, double minHz, double frequencySpan,
+                                double frequencyHz) const;
             void drawSpectrumMeasureCursors(QPainter &painter, const QRect &plot,
                                             const Result &result, bool powerDb,
                                             double minFrequency, double frequencySpan);
+            void drawFrequencySelection(QPainter &painter, const QRect &plot,
+                                        double minFrequency, double frequencySpan);
             void repaintSpectrumCursor(int oldX, int newX);
             void repaintSpectrumMeasureCursors(int oldAX, int newAX,
                                                int oldBX, int newBX);
@@ -183,6 +205,8 @@ namespace beamedge
             QSize spectrumCurveSize_;
             quint64 spectrumCurveGeneration_ = 0;
             bool spectrumCurvePower_ = false;
+            double spectrumCurveMinHz_ = 0.0;
+            double spectrumCurveMaxHz_ = 0.0;
             std::shared_ptr<Result> result_ = std::make_shared<Result>();
             QTimer *refreshTimer_ = nullptr;
             bool hasData_ = false;
@@ -191,6 +215,14 @@ namespace beamedge
             bool cursorVisible_ = false;
             bool cursorDragging_ = false;
             int cursorX_ = -1;
+            bool rangeSelectionEnabled_ = false;
+            bool selecting_ = false;
+            int selectionAnchorX_ = 0;
+            int selectionCurrentX_ = 0;
+            bool frequencyZoomActive_ = false;
+            double frequencyZoomMinHz_ = 0.0;
+            double frequencyZoomMaxHz_ = 0.0;
+            std::vector<std::pair<double, double>> frequencyZoomHistory_;
             bool spectrumMeasureCursorsVisible_ = false;
             double spectrumCursorA_ = 0.2;
             double spectrumCursorB_ = 0.8;

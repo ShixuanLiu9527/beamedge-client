@@ -69,6 +69,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QVersionNumber>
+#include "core/audio_calibration.h"
 #include "core/file_logger.h"
 #include "core/inference_utils.h"
 #include "core/update_checker.h"
@@ -81,6 +82,7 @@
 #include "record/ebf_csv.h"
 #include "record/ebf_reader.h"
 #include "ui/app_icon.h"
+#include "ui/audio_playback.h"
 #include "ui/dialogs/about_dialog.h"
 #include "ui/widgets/hemisphere_widget.h"
 #include "ui/widgets/inference_bar_widget.h"
@@ -482,6 +484,17 @@ namespace
         button->setIconSize(QSize(16, 16));
     }
 
+    void SetPlaybackPlayPauseIcon(QPushButton *button, bool playing)
+    {
+        if (button == nullptr)
+            return;
+        button->setIcon(beamedge::client::makeSvgIcon(
+            playing ? QStringLiteral(":/icons/action/pause_fill.svg")
+                    : QStringLiteral(":/icons/action/play_fill.svg"),
+            QColor(255, 255, 255), 20));
+        button->setIconSize(QSize(18, 18));
+    }
+
     void SetApplyButtonState(QPushButton *button,
                              const QString &base_text,
                              const QString &pending_text,
@@ -508,6 +521,75 @@ namespace
         }
     }
 
+    bool ReadJsonDouble(const QJsonObject &object, const QString &key, double *value)
+    {
+        if (value == nullptr || !object.contains(key))
+            return false;
+        const QJsonValue json_value = object.value(key);
+        bool ok = false;
+        double parsed = 0.0;
+        if (json_value.isDouble())
+        {
+            parsed = json_value.toDouble();
+            ok = std::isfinite(parsed);
+        }
+        else if (json_value.isString())
+        {
+            parsed = json_value.toString().toDouble(&ok);
+            ok = ok && std::isfinite(parsed);
+        }
+        if (!ok)
+            return false;
+        *value = parsed;
+        return true;
+    }
+
+    QString CanonicalBeamformerKey(const QString &key)
+    {
+        const QString trimmed = key.trimmed();
+        const QString lower = trimmed.toLower();
+        if (lower == QStringLiteral("dcrcb") || lower == QStringLiteral("mvdr") ||
+            lower == QStringLiteral("cbf") || lower == QStringLiteral("no_bf"))
+            return lower;
+        return trimmed;
+    }
+
+    QString BeamformerDisplayText(const QString &key, const QString &channel)
+    {
+        const QString canonical = CanonicalBeamformerKey(key);
+        if (canonical.isEmpty())
+            return I18N("未知");
+        const QString lower = canonical.toLower();
+        if (lower == QStringLiteral("dcrcb"))
+            return QStringLiteral("DCRCB");
+        if (lower == QStringLiteral("mvdr"))
+            return QStringLiteral("MVDR");
+        if (lower == QStringLiteral("cbf"))
+            return QStringLiteral("CBF");
+        if (lower == QStringLiteral("no_bf"))
+        {
+            const QString trimmed_channel = channel.trimmed();
+            return trimmed_channel.isEmpty()
+                       ? QStringLiteral("No BF")
+                       : QStringLiteral("No BF (%1)").arg(trimmed_channel);
+        }
+        return canonical;
+    }
+
+    QString MetadataBeamformerKey(const QJsonObject &metadata)
+    {
+        const QJsonValue value = metadata.value(QStringLiteral("beamformer"));
+        if (value.isString())
+            return CanonicalBeamformerKey(value.toString());
+        return QString();
+    }
+
+    QString MetadataBeamformerChannel(const QJsonObject &metadata)
+    {
+        const QJsonValue value = metadata.value(QStringLiteral("no_bf_channel"));
+        return value.isString() ? value.toString().trimmed() : QString();
+    }
+
 }
 
 beamedge::client::MainWindow::MainWindow(const AppConfig &config,
@@ -520,6 +602,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
     this->syncServerScanDefaults_ = configCreated;
     this->algorithmValues_ = this->configAlgorithmValues();
     this->taskId_ = makeTaskId(QDateTime::currentSecsSinceEpoch());
+    this->audioPlayer_ = new PlaybackAudioPlayer(this);
 
     QSettings settings;
     qRegisterMetaType<QJsonObject>("QJsonObject");
@@ -721,6 +804,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
 beamedge::client::MainWindow::~MainWindow()
 {
     I18n::setLanguageChangedCallback(nullptr);
+    if (this->audioPlayer_ != nullptr)
+        this->audioPlayer_->stop();
     if (this->recorder_)
     {
         this->recorder_->stop();
@@ -989,6 +1074,14 @@ void beamedge::client::MainWindow::buildUi()
     this->windowApplyButton_->setProperty("accent", true);
     auto *reset_view_button = MakeButton(I18N("重置视图"));
     SetButtonIcon(reset_view_button, QStringLiteral("reset"), kIconIdle);
+    this->playbackExportButton_ = MakeButton(I18N("导出 CSV..."));
+    this->playbackExportButton_->setToolTip(I18N("将当前回放的 .ebf 逐采样导出为 CSV"));
+    this->playbackExportButton_->setVisible(false);
+    this->playbackCloseButton_ = MakeButton(I18N("退出回放"));
+    this->playbackCloseButton_->setProperty("accent", true);
+    SetButtonIcon(this->playbackCloseButton_, QStringLiteral("disconnect"), kIconOnAccent);
+    this->playbackCloseButton_->setToolTip(I18N("退出回放并返回实时波形."));
+    this->playbackCloseButton_->setVisible(false);
     this->autoFollowCheck_->setToolTip(I18N("实时波形自动滚动到最新数据;回放时该选项禁用."));
     this->freezeCheck_->setToolTip(I18N("冻结当前视图,后台仍继续接收数据;回放时冻结自动跟随."));
     this->windowSecondsSpin_->setToolTip(
@@ -1005,6 +1098,8 @@ void beamedge::client::MainWindow::buildUi()
     wave_toolbar->addWidget(this->windowApplyButton_);
     wave_toolbar->addWidget(reset_view_button);
     wave_toolbar->addStretch(1);
+    wave_toolbar->addWidget(this->playbackExportButton_);
+    wave_toolbar->addWidget(this->playbackCloseButton_);
     wave_controls_layout->addLayout(wave_toolbar);
 
     auto *y_toolbar = new QHBoxLayout;
@@ -1078,15 +1173,22 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackBar_ = new QWidget;
     auto *playback_layout = new QHBoxLayout(this->playbackBar_);
     playback_layout->setContentsMargins(0, 0, 0, 0);
-    this->playbackToggleButton_ = MakeButton(I18N("播放"));
+    this->playbackToggleButton_ = MakeButton(QString());
+    this->playbackToggleButton_->setProperty("accent", true);
+    this->playbackToggleButton_->setProperty("compact", true);
+    this->playbackToggleButton_->setFixedSize(32, 26);
+    SetPlaybackPlayPauseIcon(this->playbackToggleButton_, false);
     this->playbackToggleButton_->setToolTip(
         I18N("播放/暂停当前回放;已选择时间段时只播放该段."));
+    this->playbackAudioButton_ = MakeButton(I18N("播放声音"));
+    this->playbackAudioButton_->setCheckable(true);
+    this->playbackAudioButton_->setToolTip(I18N("开启后回放时会播放声音."));
+    this->playbackAudioEnabled_ =
+        QSettings().value(QStringLiteral("playback/audio"), true).toBool();
+    this->playbackAudioButton_->setChecked(this->playbackAudioEnabled_);
+    SetButtonAccent(this->playbackAudioButton_, this->playbackAudioEnabled_);
     this->playbackRangeButton_ = MakeButton(I18N("时间段..."));
     this->playbackRangeButton_->setToolTip(I18N("输入开始/结束时刻,或直接在波形上拖动选择"));
-    this->playbackCloseButton_ = MakeButton(I18N("退出回放"));
-    this->playbackCloseButton_->setToolTip(I18N("退出回放并返回实时波形."));
-    this->playbackExportButton_ = MakeButton(I18N("导出 CSV..."));
-    this->playbackExportButton_->setToolTip(I18N("将当前回放的 .ebf 逐采样导出为 CSV"));
     this->playbackZoomOutButton_ = new QPushButton(QStringLiteral("-"));
     this->playbackZoomOutButton_->setFixedWidth(28);
     this->playbackZoomOutButton_->setProperty("compact", true);
@@ -1103,21 +1205,32 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackPanRightButton_->setFixedWidth(28);
     this->playbackPanRightButton_->setProperty("compact", true);
     this->playbackPanRightButton_->setToolTip(I18N("向右移动波形."));
+    this->playbackInfoBar_ = new QFrame;
+    this->playbackInfoBar_->setObjectName(QStringLiteral("playbackInfoBar"));
+    auto *playback_info_layout = new QHBoxLayout(this->playbackInfoBar_);
+    playback_info_layout->setContentsMargins(10, 5, 10, 5);
+    playback_info_layout->setSpacing(18);
     this->playbackFileLabel_ = new QLabel;
     this->playbackFileLabel_->setMinimumWidth(0);
-    this->playbackFileLabel_->setMaximumWidth(260);
     this->playbackFileLabel_->setToolTip(I18N("当前打开的 .ebf 回放文件."));
+    this->playbackBeamformerLabel_ = new QLabel;
+    this->playbackBeamformerLabel_->setProperty("role", "hint");
+    this->playbackBeamformerLabel_->setToolTip(
+        I18N("录制文件中标注的波束形成器; 旧版本文件缺少该字段时显示为未知."));
+    playback_info_layout->addWidget(this->playbackFileLabel_);
+    playback_info_layout->addWidget(this->playbackBeamformerLabel_);
+    playback_info_layout->addStretch(1);
+    this->playbackInfoBar_->setVisible(false);
+    wave_controls_layout->insertWidget(0, this->playbackInfoBar_);
     this->playbackSlider_ = new QSlider(Qt::Horizontal);
     this->playbackSlider_->setRange(0, 0);
     this->playbackSlider_->setToolTip(
         I18N("拖动定位回放位置;移到已选时间段之外会清除时间段."));
     this->playbackTimeLabel_ = new QLabel(QStringLiteral("00:00.000 / 00:00.000"));
     this->playbackTimeLabel_->setToolTip(I18N("当前回放位置 / 录制总时长."));
-    playback_layout->addWidget(this->playbackFileLabel_);
     playback_layout->addWidget(this->playbackToggleButton_);
+    playback_layout->addWidget(this->playbackAudioButton_);
     playback_layout->addWidget(this->playbackRangeButton_);
-    playback_layout->addWidget(this->playbackCloseButton_);
-    playback_layout->addWidget(this->playbackExportButton_);
     playback_layout->addWidget(this->playbackPanLeftButton_);
     playback_layout->addWidget(this->playbackPanRightButton_);
     playback_layout->addWidget(this->playbackZoomOutButton_);
@@ -1186,6 +1299,22 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->spectrumFreqMenuButton_, QStringLiteral("range"), kIconIdle);
     this->spectrumFreqMenuButton_->setToolTip(I18N("设置频谱频率显示范围."));
     spectrum_bottom_row->addWidget(this->spectrumFreqMenuButton_);
+
+    this->spectrumZoomControls_ = new QWidget;
+    auto *spectrum_zoom_layout = new QHBoxLayout(this->spectrumZoomControls_);
+    spectrum_zoom_layout->setContentsMargins(0, 0, 0, 0);
+    spectrum_zoom_layout->setSpacing(6);
+    this->spectrumZoomOutButton_ = MakeButton(I18N("缩小"));
+    this->spectrumZoomOutButton_->setToolTip(
+        I18N("缩小频谱频率范围 (返回上一次放大范围)."));
+    this->spectrumResetZoomButton_ = MakeButton(I18N("恢复"));
+    this->spectrumResetZoomButton_->setToolTip(I18N("恢复完整频谱频率范围."));
+    this->spectrumZoomOutButton_->setEnabled(false);
+    this->spectrumResetZoomButton_->setEnabled(false);
+    spectrum_zoom_layout->addWidget(this->spectrumZoomOutButton_);
+    spectrum_zoom_layout->addWidget(this->spectrumResetZoomButton_);
+    this->spectrumZoomControls_->setVisible(false);
+    spectrum_bottom_row->addWidget(this->spectrumZoomControls_);
 
     spectrum_bottom_row->addWidget(new QLabel(I18N("幅度")));
     this->spectrumScaleCombo_ = new RoundedComboBox;
@@ -1326,6 +1455,8 @@ void beamedge::client::MainWindow::buildUi()
     this->spectrumPlaybackControls_->setVisible(false);
 
     this->spectrumWidget_ = new SpectrumWidget;
+    this->spectrumWidget_->setToolTip(
+        I18N("回放时在频谱上拖动可放大频率区间, 双击恢复完整频率范围."));
     spectrum_page_layout->addLayout(spectrum_control_row);
     spectrum_page_layout->addLayout(spectrum_bottom_row);
     spectrum_page_layout->addWidget(this->spectrumWidget_, 1);
@@ -1561,23 +1692,38 @@ void beamedge::client::MainWindow::buildUi()
     this->scanPlaybackBar_ = new QWidget;
     auto *scan_playback_layout = new QHBoxLayout(this->scanPlaybackBar_);
     scan_playback_layout->setContentsMargins(0, 0, 0, 0);
-    this->scanPlaybackToggleButton_ = MakeButton(I18N("播放"));
+    this->scanPlaybackToggleButton_ = MakeButton(QString());
+    this->scanPlaybackToggleButton_->setProperty("accent", true);
+    this->scanPlaybackToggleButton_->setProperty("compact", true);
+    this->scanPlaybackToggleButton_->setFixedSize(32, 26);
+    SetPlaybackPlayPauseIcon(this->scanPlaybackToggleButton_, false);
     this->scanPlaybackToggleButton_->setToolTip(I18N("播放/暂停扫描录制."));
     this->scanPlaybackCloseButton_ = MakeButton(I18N("退出回放"));
     this->scanPlaybackCloseButton_->setToolTip(I18N("退出扫描回放,返回实时扫描."));
     this->scanExportCsvButton_ = MakeButton(I18N("导出 CSV..."));
     this->scanExportCsvButton_->setToolTip(
         I18N("导出当前显示帧的 alt,az,SPL(dB) 三列 CSV."));
+    this->scanPlaybackInfoBar_ = new QFrame;
+    this->scanPlaybackInfoBar_->setObjectName(QStringLiteral("playbackInfoBar"));
+    auto *scan_info_layout = new QHBoxLayout(this->scanPlaybackInfoBar_);
+    scan_info_layout->setContentsMargins(10, 5, 10, 5);
+    scan_info_layout->setSpacing(18);
     this->scanPlaybackFileLabel_ = new QLabel;
     this->scanPlaybackFileLabel_->setMinimumWidth(0);
-    this->scanPlaybackFileLabel_->setMaximumWidth(240);
     this->scanPlaybackFileLabel_->setToolTip(I18N("当前打开的 .escn 扫描录制文件."));
+    this->scanPlaybackBeamformerLabel_ = new QLabel;
+    this->scanPlaybackBeamformerLabel_->setProperty("role", "hint");
+    this->scanPlaybackBeamformerLabel_->setToolTip(
+        I18N("录制文件中标注的波束形成器; 旧版本文件缺少该字段时显示为未知."));
+    scan_info_layout->addWidget(this->scanPlaybackFileLabel_);
+    scan_info_layout->addWidget(this->scanPlaybackBeamformerLabel_);
+    scan_info_layout->addStretch(1);
+    this->scanPlaybackInfoBar_->setVisible(false);
     this->scanPlaybackSlider_ = new QSlider(Qt::Horizontal);
     this->scanPlaybackSlider_->setRange(0, 0);
     this->scanPlaybackSlider_->setToolTip(I18N("拖动定位扫描录制帧."));
     this->scanPlaybackTimeLabel_ = new QLabel(I18N("帧 0/0"));
     this->scanPlaybackTimeLabel_->setToolTip(I18N("当前扫描帧 / 总帧数及相对录制时间."));
-    scan_playback_layout->addWidget(this->scanPlaybackFileLabel_);
     scan_playback_layout->addWidget(this->scanPlaybackToggleButton_);
     scan_playback_layout->addWidget(this->scanPlaybackCloseButton_);
     scan_playback_layout->addWidget(this->scanExportCsvButton_);
@@ -1611,6 +1757,7 @@ void beamedge::client::MainWindow::buildUi()
     inference_panel_layout->addWidget(inference_scroll, 1);
 
     /* Keep both data panels starting at the same vertical position. */
+    heat_controls_layout->addWidget(this->scanPlaybackInfoBar_);
     heat_controls_layout->addLayout(heat_toolbar);
     heat_controls_layout->addWidget(this->scanPlaybackBar_);
     heat_layout->addWidget(heat_controls_card);
@@ -1771,6 +1918,18 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->recordButton_, &QPushButton::clicked, this, &MainWindow::onRecordClicked);
     connect(this->openPlaybackButton_, &QPushButton::clicked, this, &MainWindow::onOpenPlayback);
     connect(this->playbackToggleButton_, &QPushButton::clicked, this, &MainWindow::onPlaybackToggle);
+    connect(this->playbackAudioButton_, &QPushButton::toggled, this, [this](bool enabled)
+            {
+                this->playbackAudioEnabled_ = enabled;
+                SetButtonAccent(this->playbackAudioButton_, enabled);
+                QSettings().setValue(QStringLiteral("playback/audio"), enabled);
+                if (!this->playbackPlaying_)
+                    return;
+                if (enabled)
+                    this->startPlaybackAudio();
+                else
+                    this->stopPlaybackAudio();
+            });
     connect(this->playbackRangeButton_, &QPushButton::clicked, this, &MainWindow::onSelectPlaybackRange);
     connect(this->playbackCloseButton_, &QPushButton::clicked, this, &MainWindow::onPlaybackClose);
     connect(this->playbackExportButton_, &QPushButton::clicked, this, &MainWindow::onExportPlaybackCsv);
@@ -1792,6 +1951,32 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->waveformWidget_, &WaveformWidget::selectionStarted, this, [this]()
             { this->pausePlayback(); });
     connect(this->waveformWidget_, &WaveformWidget::resetViewRequested, this, &MainWindow::onResetView);
+    connect(this->spectrumWidget_, &SpectrumWidget::selectionStarted, this, [this]()
+            { this->pausePlayback(); });
+    connect(this->spectrumWidget_, &SpectrumWidget::frequencyZoomChanged, this, [this]()
+            { this->updateSpectrumZoomButtons(); });
+    connect(this->spectrumZoomOutButton_, &QPushButton::clicked, this, [this]()
+            {
+                if (this->spectrumWidget_ != nullptr)
+                    this->spectrumWidget_->zoomOutFrequency();
+            });
+    connect(this->spectrumResetZoomButton_, &QPushButton::clicked, this, [this]()
+            {
+                if (this->spectrumWidget_ != nullptr)
+                    this->spectrumWidget_->resetFrequencyZoom();
+            });
+    connect(this->spectrumWidget_, &SpectrumWidget::frequencyRangeSelected,
+            this, [this](double minHz, double maxHz)
+            {
+                this->statusBar()->showMessage(
+                    I18N("频谱已放大: %1 - %2 Hz")
+                        .arg(minHz, 0, 'f', 1)
+                        .arg(maxHz, 0, 'f', 1),
+                    4000);
+                this->logMessage(LOG("频谱放大: %1 - %2 Hz")
+                                     .arg(minHz, 0, 'f', 1)
+                                     .arg(maxHz, 0, 'f', 1));
+            });
     connect(this->playbackSlider_, &QSlider::valueChanged, this, &MainWindow::onPlaybackSliderMoved);
     connect(this->autoFollowCheck_, &QCheckBox::toggled, this, &MainWindow::onAutoFollowChanged);
     connect(this->freezeCheck_, &QCheckBox::toggled, this, &MainWindow::onFreezeChanged);
@@ -2682,6 +2867,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     }
     else
     {
+        this->beamformerName_.clear();
         this->deviceRunning_ = false;
         this->inferenceReady_ = false;
         this->scanEnabled_ = false;
@@ -2851,12 +3037,36 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         this->inferenceReady_ = inference == QStringLiteral("1");
         this->scanEnabled_ = scan == QStringLiteral("1");
         this->applyInferenceMetadata(params);
-        this->beamformerName_ = params.value(QStringLiteral("beamformer")).toString();
-        if (!this->beamformerName_.isEmpty())
+        const QString reported_beamformer =
+            CanonicalBeamformerKey(params.value(QStringLiteral("beamformer")).toString());
+        if (!reported_beamformer.isEmpty())
         {
+            this->beamformerName_ = reported_beamformer;
             const int index = this->beamformerCombo_->findData(this->beamformerName_);
             if (index >= 0)
                 this->beamformerCombo_->setCurrentIndex(index);
+            if (this->recordingUi_ && !this->recordingBeamformer_.isEmpty() &&
+                reported_beamformer.compare(this->recordingBeamformer_,
+                                            Qt::CaseInsensitive) != 0)
+            {
+                this->logMessage(LOG("波束形成器已切换: %1 -> %2, 停止 BF 录制")
+                                     .arg(this->recordingBeamformer_,
+                                          reported_beamformer));
+                this->statusBar()->showMessage(
+                    I18N("波束形成器已切换, 已停止录制"), 5000);
+                this->stopRecording(I18N("波束形成器已切换"), false);
+            }
+            if (this->scanRecordingUi_ && !this->scanRecordingBeamformer_.isEmpty() &&
+                reported_beamformer.compare(this->scanRecordingBeamformer_,
+                                            Qt::CaseInsensitive) != 0)
+            {
+                this->logMessage(LOG("波束形成器已切换: %1 -> %2, 停止扫描录制")
+                                     .arg(this->scanRecordingBeamformer_,
+                                          reported_beamformer));
+                this->statusBar()->showMessage(
+                    I18N("波束形成器已切换, 已停止扫描录制"), 5000);
+                this->stopScanRecording(I18N("波束形成器已切换"), false);
+            }
         }
         const QString no_bf_channel = params.value(QStringLiteral("no_bf_channel")).toString();
         if (!no_bf_channel.isEmpty())
@@ -3285,6 +3495,14 @@ void beamedge::client::MainWindow::onApplyBeamformer()
 {
     if (!this->serverReady())
         return;
+    if (this->recordingUi_ || this->scanRecordingUi_)
+    {
+        this->logMessage(LOG("录制中不可切换波束形成器"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可切换波束形成器, 请先停止录制."), 4000);
+        this->updateApplyFeedback();
+        return;
+    }
     this->pendingBeamformer_ = this->beamformerCombo_->currentData().toString();
     this->applyBeamformerPending_ = true;
     QJsonObject params;
@@ -3439,10 +3657,25 @@ void beamedge::client::MainWindow::onRecordClicked()
 
     const int index = nextRecordingIndex(directory, this->taskId_, this->nextRecordingIndex_);
     const QString path = recordingFilePath(directory, this->taskId_, index);
+    const QString beamformer = this->activeBeamformerKey();
+    const QString beamformer_channel = this->activeNoBfChannel();
+    if (!beamformer.isEmpty() && this->beamformerCombo_ != nullptr)
+    {
+        const int combo_index = this->beamformerCombo_->findData(beamformer);
+        if (combo_index >= 0 && combo_index != this->beamformerCombo_->currentIndex())
+        {
+            const QSignalBlocker blocker(this->beamformerCombo_);
+            this->beamformerCombo_->setCurrentIndex(combo_index);
+        }
+    }
+    this->recordingBeamformer_ = beamformer;
+    this->recordingBeamformerChannel_ = beamformer_channel;
     const QJsonObject metadata = this->recordingMetadata(index);
     const int bits = this->config_.recordingBitDepth == 32 ? 32 : 16;
     if (!this->recorder_->start(path, metadata, 0, bits))
     {
+        this->recordingBeamformer_.clear();
+        this->recordingBeamformerChannel_.clear();
         const QString message = I18N("录制启动失败: ") + this->recorder_->lastError();
         this->logMessage(LOG("录制启动失败: ") + this->recorder_->lastError());
         QMessageBox::warning(this, I18N("录制"), message);
@@ -3456,10 +3689,11 @@ void beamedge::client::MainWindow::onRecordClicked()
     this->recordingFinalizing_ = false;
     this->recordingFinalizeFrames_ = 0;
     this->recordingStartedMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->logMessage(LOG("开始录制 BF 波形: %1(task%2, id%3, %4 bit)")
+    this->logMessage(LOG("开始录制 BF 波形: %1(task%2, id%3, %4 bit, 波束形成器=%5)")
                          .arg(path, this->taskId_)
                          .arg(index)
-                         .arg(bits));
+                         .arg(bits)
+                         .arg(BeamformerDisplayText(beamformer, beamformer_channel)));
     this->updateRecordingUi();
 }
 
@@ -3663,6 +3897,34 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
 
     this->playbackSpectrumMaxHz_ = 0.0;
     const QJsonObject metadata = reader.metadata();
+    this->playbackBeamformerKey_ = MetadataBeamformerKey(metadata);
+    this->playbackBeamformerChannel_ = MetadataBeamformerChannel(metadata);
+    this->logMessage(LOG("回放波束形成器: %1")
+                         .arg(BeamformerDisplayText(this->playbackBeamformerKey_,
+                                                    this->playbackBeamformerChannel_)));
+    double calibration_gain = 1.0;
+    double calibration_sensitivity = 0.0;
+    bool gain_from_file = ReadJsonDouble(metadata, QStringLiteral("op_amp_gain"), &calibration_gain) ||
+                          ReadJsonDouble(metadata, QStringLiteral("op-amp-gain"), &calibration_gain);
+    if (!(calibration_gain > 0.0))
+        gain_from_file = false;
+    bool sensitivity_from_file =
+        ReadJsonDouble(metadata, QStringLiteral("sensitivity_at_1khz_db"), &calibration_sensitivity) ||
+        ReadJsonDouble(metadata, QStringLiteral("sensitivity-at-1kHz-dB"), &calibration_sensitivity);
+    if (!sensitivity_from_file)
+        calibration_sensitivity = 0.0;
+    if (!gain_from_file)
+        calibration_gain = (this->opAmpGainValid_ && this->opAmpGain_ > 0.0) ? this->opAmpGain_ : 1.0;
+    if (!sensitivity_from_file)
+        calibration_sensitivity = this->sensitivityValid_ ? this->sensitivityAt1kHzDb_ : 0.0;
+    this->playbackOpAmpGain_ = calibration_gain;
+    this->playbackSensitivityDb_ = calibration_sensitivity;
+    this->logMessage(LOG("回放校准: 运放增益=%1, 灵敏度=%2 dB (%3)")
+                         .arg(this->playbackOpAmpGain_, 0, 'g', 8)
+                         .arg(this->playbackSensitivityDb_, 0, 'f', 2)
+                         .arg(gain_from_file && sensitivity_from_file
+                                  ? LOG("来自文件")
+                                  : LOG("部分来自当前服务器/默认值")));
     const QJsonObject algorithm_metadata = metadata.value(QStringLiteral("algorithm")).toObject();
     const QJsonValue upper_value = algorithm_metadata.value(QStringLiteral("upper_frequency"));
     bool upper_ok = false;
@@ -3694,6 +3956,19 @@ void beamedge::client::MainWindow::enterPlayback()
     this->playbackRangeStart_ = 0;
     this->playbackRangeEnd_ = 0;
     this->playbackBar_->setVisible(true);
+    if (this->playbackInfoBar_ != nullptr)
+        this->playbackInfoBar_->setVisible(true);
+    if (this->playbackExportButton_ != nullptr)
+        this->playbackExportButton_->setVisible(true);
+    if (this->playbackCloseButton_ != nullptr)
+        this->playbackCloseButton_->setVisible(true);
+    if (this->playbackBeamformerLabel_ != nullptr)
+    {
+        this->playbackBeamformerLabel_->setText(
+            I18N("波束形成器: %1")
+                .arg(BeamformerDisplayText(this->playbackBeamformerKey_,
+                                           this->playbackBeamformerChannel_)));
+    }
     {
         const QSignalBlocker resample_blocker(this->spectrumResampleButton_);
         const QSignalBlocker spin_blocker(this->spectrumResampleSpin_);
@@ -3713,6 +3988,11 @@ void beamedge::client::MainWindow::enterPlayback()
     this->updateSpectrumControls();
     this->waveformWidget_->setBuffer(&this->playbackBuffer_);
     this->waveformWidget_->setSelectionEnabled(true);
+    if (this->spectrumWidget_ != nullptr)
+    {
+        this->spectrumWidget_->setRangeSelectionEnabled(true);
+        this->spectrumWidget_->resetFrequencyZoom();
+    }
     {
         const QSignalBlocker blocker(this->autoFollowCheck_);
         this->autoFollowCheck_->setChecked(false);
@@ -3749,7 +4029,7 @@ void beamedge::client::MainWindow::enterPlayback()
     }
     this->playbackFileLabel_->setText(QFileInfo(this->playbackPath_).fileName());
     this->playbackFileLabel_->setToolTip(this->playbackPath_);
-    this->playbackToggleButton_->setText(I18N("播放"));
+    SetPlaybackPlayPauseIcon(this->playbackToggleButton_, false);
     this->tabs_->setCurrentIndex(0);
     this->updatePlaybackUi();
     this->lastSpectrumUpdateMs_ = 0;
@@ -3782,7 +4062,16 @@ void beamedge::client::MainWindow::exitPlayback()
     }
     this->updateSpectrumResampleApplyState();
     this->updateSpectrumControls();
+    if (this->playbackExportButton_ != nullptr)
+        this->playbackExportButton_->setVisible(false);
+    if (this->playbackCloseButton_ != nullptr)
+        this->playbackCloseButton_->setVisible(false);
     this->waveformWidget_->setSelectionEnabled(false);
+    if (this->spectrumWidget_ != nullptr)
+    {
+        this->spectrumWidget_->setRangeSelectionEnabled(false);
+        this->spectrumWidget_->resetFrequencyZoom();
+    }
     this->waveformWidget_->setPlayheadSample(0, false);
     this->waveformWidget_->setBuffer(&this->waveformBuffer_);
     this->autoFollowCheck_->setEnabled(true);
@@ -3810,7 +4099,13 @@ void beamedge::client::MainWindow::exitPlayback()
     this->updateWaveformApplyFeedback();
     this->waveformWidget_->resetView();
     this->playbackBar_->setVisible(false);
+    if (this->playbackInfoBar_ != nullptr)
+        this->playbackInfoBar_->setVisible(false);
     this->playbackFileLabel_->clear();
+    if (this->playbackBeamformerLabel_ != nullptr)
+        this->playbackBeamformerLabel_->clear();
+    this->playbackBeamformerKey_.clear();
+    this->playbackBeamformerChannel_.clear();
     this->playbackSlider_->setRange(0, 0);
     this->playbackTotalSamples_ = 0;
     this->playbackSampleRateHz_ = 0.0;
@@ -3822,6 +4117,43 @@ void beamedge::client::MainWindow::exitPlayback()
     this->applySpectrumSettings();
     this->applyStftSettings();
     this->logMessage(LOG("已退出 .ebf 回放"));
+}
+
+void beamedge::client::MainWindow::startPlaybackAudio()
+{
+    if (this->audioPlayer_ == nullptr)
+        return;
+    this->audioPlayer_->stop();
+    if (!this->playbackActive_ || !this->playbackPlaying_ ||
+        !this->playbackAudioEnabled_ || this->playbackSampleRateHz_ <= 0.0 ||
+        this->playbackTotalSamples_ <= 0)
+        return;
+    const qint64 end_sample = this->playbackRangeActive_ ? this->playbackRangeEnd_
+                                                         : this->playbackTotalSamples_;
+    if (end_sample <= this->playheadSample_)
+        return;
+    if (!this->audioPlayer_->start(&this->playbackBuffer_, this->playbackSampleRateHz_,
+                                   this->playheadSample_, end_sample,
+                                   this->playbackOpAmpGain_,
+                                   this->playbackSensitivityDb_))
+    {
+        const QString error = this->audioPlayer_->errorString();
+        this->logMessage(LOG("播放声音失败: ") + error);
+        this->statusBar()->showMessage(I18N("播放声音失败: %1").arg(error), 5000);
+        return;
+    }
+    this->logMessage(LOG("播放声音: fs=%1 Hz -> %2 Hz, 运放增益=%3, 灵敏度=%4 dB, 0 dBFS 峰值=%5 Pa")
+                         .arg(this->playbackSampleRateHz_, 0, 'f', 0)
+                         .arg(this->audioPlayer_->outputSampleRateHz(), 0, 'f', 0)
+                         .arg(this->playbackOpAmpGain_, 0, 'g', 8)
+                         .arg(this->playbackSensitivityDb_, 0, 'f', 2)
+                         .arg(kAudioFullScalePressurePeakPa, 0, 'f', 1));
+}
+
+void beamedge::client::MainWindow::stopPlaybackAudio()
+{
+    if (this->audioPlayer_ != nullptr)
+        this->audioPlayer_->stop();
 }
 
 void beamedge::client::MainWindow::onPlaybackToggle()
@@ -3863,6 +4195,7 @@ void beamedge::client::MainWindow::onPlaybackToggle()
     this->playbackAnchorMs_ = QDateTime::currentMSecsSinceEpoch();
     this->waveformWidget_->setPlayheadSample(this->playheadSample_, true);
     this->playbackTimer_->start();
+    this->startPlaybackAudio();
     if (!this->playbackRangeActive_)
         this->updatePlaybackView();
     this->updatePlaybackUi();
@@ -3872,6 +4205,7 @@ void beamedge::client::MainWindow::pausePlayback()
 {
     if (this->playbackTimer_ != nullptr)
         this->playbackTimer_->stop();
+    this->stopPlaybackAudio();
     if (!this->playbackPlaying_)
         return;
     this->playbackPlaying_ = false;
@@ -3937,6 +4271,7 @@ void beamedge::client::MainWindow::seekPlayback(qint64 sample)
     {
         this->playbackAnchorSample_ = this->playheadSample_;
         this->playbackAnchorMs_ = QDateTime::currentMSecsSinceEpoch();
+        this->startPlaybackAudio();
     }
     this->waveformWidget_->setPlayheadSample(this->playheadSample_, true);
     this->updatePlaybackView();
@@ -4031,6 +4366,13 @@ void beamedge::client::MainWindow::updatePlaybackUi()
 {
     if (!this->playbackActive_)
         return;
+    if (this->playbackBeamformerLabel_ != nullptr)
+    {
+        this->playbackBeamformerLabel_->setText(
+            I18N("波束形成器: %1")
+                .arg(BeamformerDisplayText(this->playbackBeamformerKey_,
+                                           this->playbackBeamformerChannel_)));
+    }
     const qint64 duration_ms = this->playbackDurationMs();
     const qint64 position_ms = this->playbackSampleRateHz_ > 0.0
                                    ? static_cast<qint64>(std::llround(
@@ -4046,8 +4388,7 @@ void beamedge::client::MainWindow::updatePlaybackUi()
     this->playbackTimeLabel_->setText(this->formatPlaybackTime(position_ms) +
                                       QStringLiteral(" / ") +
                                       this->formatPlaybackTime(duration_ms));
-    this->playbackToggleButton_->setText(this->playbackPlaying_ ? I18N("暂停")
-                                                                : I18N("播放"));
+    SetPlaybackPlayPauseIcon(this->playbackToggleButton_, this->playbackPlaying_);
 }
 
 void beamedge::client::MainWindow::updatePlaybackView()
@@ -4721,9 +5062,13 @@ bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
     this->scanPlaybackFrames_ = std::move(frames);
     this->scanPlaybackTimesMs_ = std::move(times);
     this->scanPlaybackPath_ = path;
+    const QJsonObject scan_metadata = reader.metadata();
+    this->scanPlaybackBeamformerKey_ = MetadataBeamformerKey(scan_metadata);
+    this->scanPlaybackBeamformerChannel_ = MetadataBeamformerChannel(scan_metadata);
     this->scanPlaybackIndex_ = 0;
     this->scanPlaybackIntervalMs_ = interval_ms;
     this->scanPlaybackActive_ = true;
+    this->scanPlaybackInfoBar_->setVisible(true);
     this->scanPlaybackBar_->setVisible(true);
     this->scanPlaybackFileLabel_->setText(QFileInfo(path).fileName());
     this->scanPlaybackFileLabel_->setToolTip(path);
@@ -4739,6 +5084,9 @@ bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
                          .arg(path)
                          .arg(this->scanPlaybackFrames_.size())
                          .arg(this->scanPlaybackIntervalMs_));
+    this->logMessage(LOG("扫描回放波束形成器: %1")
+                         .arg(BeamformerDisplayText(this->scanPlaybackBeamformerKey_,
+                                                    this->scanPlaybackBeamformerChannel_)));
     if (reader.statistics().truncated)
         this->logMessage(LOG("扫描录制末尾不完整,已载入完整帧"));
     if (!reader.statistics().hasFooter)
@@ -4761,6 +5109,13 @@ void beamedge::client::MainWindow::updateScanPlaybackUi()
 {
     if (!this->scanPlaybackActive_)
         return;
+    if (this->scanPlaybackBeamformerLabel_ != nullptr)
+    {
+        this->scanPlaybackBeamformerLabel_->setText(
+            I18N("波束形成器: %1")
+                .arg(BeamformerDisplayText(this->scanPlaybackBeamformerKey_,
+                                           this->scanPlaybackBeamformerChannel_)));
+    }
     if (!this->scanPlaybackSlider_->isSliderDown())
     {
         const QSignalBlocker blocker(this->scanPlaybackSlider_);
@@ -4777,9 +5132,7 @@ void beamedge::client::MainWindow::updateScanPlaybackUi()
                     .arg(this->formatPlaybackTime(this->scanPlaybackTimesMs_.last()));
     }
     this->scanPlaybackTimeLabel_->setText(text);
-    this->scanPlaybackToggleButton_->setText(this->scanPlaybackPlaying_
-                                                 ? I18N("暂停")
-                                                 : I18N("播放"));
+    SetPlaybackPlayPauseIcon(this->scanPlaybackToggleButton_, this->scanPlaybackPlaying_);
 }
 
 void beamedge::client::MainWindow::onScanPlaybackToggle()
@@ -4844,7 +5197,13 @@ void beamedge::client::MainWindow::exitScanPlayback()
     this->pauseScanPlayback();
     this->scanPlaybackActive_ = false;
     this->scanPlaybackBar_->setVisible(false);
+    if (this->scanPlaybackInfoBar_ != nullptr)
+        this->scanPlaybackInfoBar_->setVisible(false);
     this->scanPlaybackFileLabel_->clear();
+    if (this->scanPlaybackBeamformerLabel_ != nullptr)
+        this->scanPlaybackBeamformerLabel_->clear();
+    this->scanPlaybackBeamformerKey_.clear();
+    this->scanPlaybackBeamformerChannel_.clear();
     this->scanPlaybackFrames_.clear();
     this->scanPlaybackTimesMs_.clear();
     this->scanPlaybackPath_.clear();
@@ -5077,6 +5436,8 @@ void beamedge::client::MainWindow::onResetView()
     {
         this->pausePlayback();
         this->clearPlaybackRange();
+        if (this->spectrumWidget_ != nullptr)
+            this->spectrumWidget_->resetFrequencyZoom();
         this->playheadSample_ = 0;
         this->waveformWidget_->setPlayheadSample(0, true);
         this->waveformWidget_->setViewRange(
@@ -5364,12 +5725,25 @@ void beamedge::client::MainWindow::updateSpectrumControls()
 {
     if (this->spectrumPlaybackControls_ != nullptr)
         this->spectrumPlaybackControls_->setVisible(this->playbackActive_);
+    if (this->spectrumZoomControls_ != nullptr)
+        this->spectrumZoomControls_->setVisible(this->playbackActive_);
     if (this->spectrumTabs_ != nullptr)
     {
         this->spectrumTabs_->setTabVisible(1, this->playbackActive_);
         if (!this->playbackActive_ && this->spectrumTabs_->currentIndex() == 1)
             this->spectrumTabs_->setCurrentIndex(0);
     }
+    this->updateSpectrumZoomButtons();
+}
+
+void beamedge::client::MainWindow::updateSpectrumZoomButtons()
+{
+    const bool zoomed = this->spectrumWidget_ != nullptr &&
+                        this->spectrumWidget_->frequencyZoomActive();
+    if (this->spectrumZoomOutButton_ != nullptr)
+        this->spectrumZoomOutButton_->setEnabled(zoomed);
+    if (this->spectrumResetZoomButton_ != nullptr)
+        this->spectrumResetZoomButton_->setEnabled(zoomed);
 }
 
 void beamedge::client::MainWindow::setConnectingUi(bool connecting)
@@ -5595,6 +5969,7 @@ void beamedge::client::MainWindow::updateRecordingUi()
         if (this->scanRecordButton_ != nullptr)
             this->scanRecordButton_->setStyleSheet(QString());
     }
+    this->updateApplyFeedback();
 }
 
 void beamedge::client::MainWindow::updateRecordPulse()
@@ -5743,11 +6118,14 @@ void beamedge::client::MainWindow::updateBeamformerTooltip()
 {
     if (this->beamformerCombo_ == nullptr)
         return;
-    this->beamformerCombo_->setToolTip(
+    QString tooltip =
         I18N("当前波束算法: %1 (协议值 %2). 可选 DCRCB, MVDR, CBF, No BF; "
              "No BF 跳过波束求解并直通输出所选旁路通道的原始采样.")
             .arg(this->beamformerCombo_->currentText(),
-                 this->beamformerCombo_->currentData().toString()));
+                 this->beamformerCombo_->currentData().toString());
+    if (this->recordingUi_ || this->scanRecordingUi_)
+        tooltip += QStringLiteral("\n") + I18N("录制中不可切换波束形成器, 请先停止录制.");
+    this->beamformerCombo_->setToolTip(tooltip);
 }
 
 void beamedge::client::MainWindow::updateNoBfChannelDisplay()
@@ -5768,6 +6146,33 @@ void beamedge::client::MainWindow::updateNoBfChannelDisplay()
     this->updateBeamformerTooltip();
 }
 
+QString beamedge::client::MainWindow::activeBeamformerKey() const
+{
+    const QString reported = CanonicalBeamformerKey(this->beamformerName_);
+    if (!reported.isEmpty())
+        return reported;
+    if (this->appliedBeamformerValid_)
+    {
+        const QString applied = CanonicalBeamformerKey(this->appliedBeamformer_);
+        if (!applied.isEmpty())
+            return applied;
+    }
+    if (this->beamformerCombo_ != nullptr)
+        return CanonicalBeamformerKey(this->beamformerCombo_->currentData().toString());
+    return QString();
+}
+
+QString beamedge::client::MainWindow::activeNoBfChannel() const
+{
+    if (this->activeBeamformerKey() != QStringLiteral("no_bf"))
+        return QString();
+    if (!this->appliedNoBfChannel_.isEmpty())
+        return this->appliedNoBfChannel_;
+    if (!this->noBfChannel_.isEmpty())
+        return this->noBfChannel_;
+    return QStringLiteral("A1");
+}
+
 void beamedge::client::MainWindow::updateApplyFeedback()
 {
     if (this->applyParametersButton_ == nullptr || this->fsSpin_ == nullptr ||
@@ -5785,6 +6190,7 @@ void beamedge::client::MainWindow::updateApplyFeedback()
         SameValue(current.upperFrequency, this->appliedAlgorithmValues_.upperFrequency) &&
         SameValue(current.snapshotWindow, this->appliedAlgorithmValues_.snapshotWindow) &&
         SameValue(current.covarianceAverage, this->appliedAlgorithmValues_.covarianceAverage);
+    const bool beamformer_locked = this->recordingUi_ || this->scanRecordingUi_;
     const QString selected_beamformer = this->beamformerCombo_->currentData().toString();
     const bool beamformer_applied =
         this->appliedBeamformerValid_ && !this->applyBeamformerPending_ &&
@@ -5804,7 +6210,9 @@ void beamedge::client::MainWindow::updateApplyFeedback()
                         this->applyRedirectPending_, redirect_applied);
 
     this->applyParametersButton_->setEnabled(this->serverReady() && !this->applyParametersPending_);
-    this->applyBeamformerButton_->setEnabled(this->serverReady() && !this->applyBeamformerPending_);
+    this->beamformerCombo_->setEnabled(this->serverReady() && !beamformer_locked);
+    this->applyBeamformerButton_->setEnabled(
+        this->serverReady() && !this->applyBeamformerPending_ && !beamformer_locked);
     this->applyRedirectButton_->setEnabled(this->serverReady() && !this->applyRedirectPending_);
 
     this->applyParametersButton_->setToolTip(
@@ -5814,11 +6222,14 @@ void beamedge::client::MainWindow::updateApplyFeedback()
                    ? I18N("正在等待服务端确认参数下发...")
                    : I18N("把当前采样率和设置中的其他算法参数下发到服务器.")));
     this->applyBeamformerButton_->setToolTip(
-        beamformer_applied
-            ? I18N("当前波束算法已成功下发给服务器; 切换算法后需要重新应用.")
-            : (this->applyBeamformerPending_
-                   ? I18N("正在等待服务端确认算法切换...")
-                   : I18N("把当前波束算法下发到服务器.")));
+        beamformer_locked
+            ? I18N("录制中不可切换波束形成器, 请先停止录制.")
+            : (beamformer_applied
+                   ? I18N("当前波束算法已成功下发给服务器; 切换算法后需要重新应用.")
+                   : (this->applyBeamformerPending_
+                          ? I18N("正在等待服务端确认算法切换...")
+                          : I18N("把当前波束算法下发到服务器."))));
+    this->updateBeamformerTooltip();
     this->applyRedirectButton_->setToolTip(
         redirect_applied
             ? I18N("当前指向已成功下发给服务器; 修改指向后需要重新应用.")
@@ -5890,6 +6301,8 @@ void beamedge::client::MainWindow::stopRecording(const QString &reason, bool not
     this->recordingFinalizePath_ = path;
     this->currentRecordingPath_.clear();
     this->recordingUi_ = false;
+    this->recordingBeamformer_.clear();
+    this->recordingBeamformerChannel_.clear();
     this->logMessage(LOG("停止录制(%1): 后台正在保存, 帧=%2")
                          .arg(reason)
                          .arg(this->recorder_->framesWritten()));
@@ -5995,9 +6408,24 @@ void beamedge::client::MainWindow::onScanRecordClicked()
 
     const int index = nextScanRecordingIndex(directory, this->taskId_, this->nextScanRecordingIndex_);
     const QString path = scanRecordingFilePath(directory, this->taskId_, index);
+    const QString beamformer = this->activeBeamformerKey();
+    const QString beamformer_channel = this->activeNoBfChannel();
+    if (!beamformer.isEmpty() && this->beamformerCombo_ != nullptr)
+    {
+        const int combo_index = this->beamformerCombo_->findData(beamformer);
+        if (combo_index >= 0 && combo_index != this->beamformerCombo_->currentIndex())
+        {
+            const QSignalBlocker blocker(this->beamformerCombo_);
+            this->beamformerCombo_->setCurrentIndex(combo_index);
+        }
+    }
+    this->scanRecordingBeamformer_ = beamformer;
+    this->scanRecordingBeamformerChannel_ = beamformer_channel;
     const QJsonObject metadata = this->scanRecordingMetadata(index);
     if (!this->scanRecorder_->start(path, metadata, 0))
     {
+        this->scanRecordingBeamformer_.clear();
+        this->scanRecordingBeamformerChannel_.clear();
         const QString message = I18N("扫描录制启动失败: ") + this->scanRecorder_->lastError();
         this->logMessage(LOG("扫描录制启动失败: ") + this->scanRecorder_->lastError());
         QMessageBox::warning(this, I18N("扫描录制"), message);
@@ -6011,9 +6439,10 @@ void beamedge::client::MainWindow::onScanRecordClicked()
     this->scanRecordingFinalizing_ = false;
     this->scanRecordingFinalizeFrames_ = 0;
     this->scanRecordingStartedMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->logMessage(LOG("开始录制扫描 SPL: %1(task%2, scan%3)")
+    this->logMessage(LOG("开始录制扫描 SPL: %1(task%2, scan%3, 波束形成器=%4)")
                          .arg(path, this->taskId_)
-                         .arg(index));
+                         .arg(index)
+                         .arg(BeamformerDisplayText(beamformer, beamformer_channel)));
     if (!this->scanEnabled_)
         this->logMessage(LOG("扫描尚未开启,录制将等待扫描数据"));
     this->updateScanRecordingUi();
@@ -6037,6 +6466,16 @@ QJsonObject beamedge::client::MainWindow::scanRecordingMetadata(int index) const
     metadata["alt_min_deg"] = this->config_.scanAltMinDeg;
     metadata["scan_algorithm"] = this->config_.scanAlgorithm;
     metadata["scan_weighting"] = this->config_.scanWeighting;
+    const QString beamformer = CanonicalBeamformerKey(this->scanRecordingBeamformer_);
+    if (!beamformer.isEmpty())
+    {
+        metadata["beamformer"] = beamformer;
+        if (beamformer == QStringLiteral("no_bf") &&
+            !this->scanRecordingBeamformerChannel_.isEmpty())
+        {
+            metadata["no_bf_channel"] = this->scanRecordingBeamformerChannel_;
+        }
+    }
     if (this->sensitivityValid_)
         metadata["sensitivity_at_1khz_db"] = this->sensitivityAt1kHzDb_;
     if (this->opAmpGainValid_)
@@ -6069,6 +6508,7 @@ void beamedge::client::MainWindow::updateScanRecordingUi()
         if (this->recordButton_ != nullptr)
             this->recordButton_->setStyleSheet(QString());
     }
+    this->updateApplyFeedback();
 }
 
 void beamedge::client::MainWindow::stopScanRecording(const QString &reason, bool notify)
@@ -6089,6 +6529,8 @@ void beamedge::client::MainWindow::stopScanRecording(const QString &reason, bool
     this->scanRecordingFinalizePath_ = path;
     this->scanCurrentRecordingPath_.clear();
     this->scanRecordingUi_ = false;
+    this->scanRecordingBeamformer_.clear();
+    this->scanRecordingBeamformerChannel_.clear();
     this->logMessage(LOG("停止扫描录制(%1): 后台正在保存, 帧=%2")
                          .arg(reason)
                          .arg(this->scanRecorder_->framesWritten()));
@@ -6227,7 +6669,20 @@ QJsonObject beamedge::client::MainWindow::recordingMetadata(int index) const
     metadata["start_utc"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     metadata["task_id"] = this->taskId_;
     metadata["recording_index"] = index;
-    metadata["beamformer"] = this->beamformerCombo_->currentData().toString();
+    const QString beamformer = CanonicalBeamformerKey(this->recordingBeamformer_);
+    if (!beamformer.isEmpty())
+    {
+        metadata["beamformer"] = beamformer;
+        if (beamformer == QStringLiteral("no_bf") &&
+            !this->recordingBeamformerChannel_.isEmpty())
+        {
+            metadata["no_bf_channel"] = this->recordingBeamformerChannel_;
+        }
+    }
+    metadata["op_amp_gain"] =
+        (this->opAmpGainValid_ && this->opAmpGain_ > 0.0) ? this->opAmpGain_ : 1.0;
+    metadata["sensitivity_at_1khz_db"] =
+        this->sensitivityValid_ ? this->sensitivityAt1kHzDb_ : 0.0;
     metadata["target_alt_deg"] = this->altSpin_->value();
     metadata["target_az_deg"] = this->azSpin_->value();
     metadata["algorithm"] = this->algorithmParameters(this->algorithmValues_);

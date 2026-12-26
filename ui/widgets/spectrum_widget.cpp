@@ -27,11 +27,40 @@ namespace
     constexpr double kPi = 3.14159265358979323846;
     constexpr int kMaxStftFrames = 2000;
 
-    QString FormatFrequency(double hz)
+    QString FormatFrequency(double hz, double step = 0.0)
     {
+        const double abs_step = std::abs(step);
+        if (!std::isfinite(abs_step) || abs_step <= 0.0)
+        {
+            if (hz >= 1000.0)
+                return QStringLiteral("%1k").arg(hz / 1000.0, 0, 'f',
+                                                 hz >= 10000.0 ? 0 : 1);
+            return QStringLiteral("%1").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
+        }
         if (hz >= 1000.0)
-            return QStringLiteral("%1k").arg(hz / 1000.0, 0, 'f', hz >= 10000.0 ? 0 : 1);
-        return QStringLiteral("%1").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
+        {
+            const double scaled_step = abs_step / 1000.0;
+            const int needed = static_cast<int>(
+                std::ceil(-std::log10(scaled_step) - 1e-9));
+            const int decimals = std::clamp(std::max(1, needed), 1, 6);
+            return QStringLiteral("%1k").arg(hz / 1000.0, 0, 'f', decimals);
+        }
+        const int needed = static_cast<int>(
+            std::ceil(-std::log10(abs_step) - 1e-9));
+        int decimals = std::max(hz >= 100.0 ? 0 : 1, needed);
+        decimals = std::clamp(decimals, 0, 6);
+        return QStringLiteral("%1").arg(hz, 0, 'f', decimals);
+    }
+
+    QString FormatTimeAxis(double seconds, double step)
+    {
+        int decimals = 2;
+        if (std::isfinite(step) && step > 0.0)
+            decimals = std::max(
+                decimals,
+                static_cast<int>(std::ceil(-std::log10(step) - 1e-9)));
+        decimals = std::clamp(decimals, 0, 6);
+        return QString::number(seconds, 'f', decimals);
     }
 
     double WindowValue(beamedge::client::SpectrumWindow window, int index, int count)
@@ -197,6 +226,8 @@ void beamedge::client::SpectrumWidget::setStatusMessage(const QString &message)
 
 void beamedge::client::SpectrumWidget::clear()
 {
+    const bool had_zoom = this->frequencyZoomActive_ ||
+                          !this->frequencyZoomHistory_.empty();
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
         this->pending_ = false;
@@ -206,12 +237,19 @@ void beamedge::client::SpectrumWidget::clear()
         this->statusMessage_.clear();
         this->cursorVisible_ = false;
         this->cursorDragging_ = false;
+        this->selecting_ = false;
+        this->frequencyZoomActive_ = false;
+        this->frequencyZoomMinHz_ = 0.0;
+        this->frequencyZoomMaxHz_ = 0.0;
+        this->frequencyZoomHistory_.clear();
         this->stftMeasureDrag_ = 0;
         this->stftMeasureHover_ = 0;
         ++this->pendingGeneration_;
         ++this->resultGeneration_;
     }
     this->update();
+    if (had_zoom)
+        emit this->frequencyZoomChanged();
 }
 
 void beamedge::client::SpectrumWidget::setWindow(SpectrumWindow window)
@@ -308,15 +346,78 @@ void beamedge::client::SpectrumWidget::setStftMeasureCursorsVisible(bool visible
 
 void beamedge::client::SpectrumWidget::setFrequencyRange(double minHz, double maxHz)
 {
-    std::lock_guard<std::mutex> lock(this->mutex_);
-    if (!std::isfinite(minHz) || minHz < 0.0)
-        minHz = 0.0;
-    if (!std::isfinite(maxHz) || maxHz < 0.0)
-        maxHz = 0.0;
-    if (maxHz > 0.0 && maxHz <= minHz)
-        maxHz = minHz + 1.0;
-    this->settings_.frequencyMinHz = minHz;
-    this->settings_.frequencyLimitHz = maxHz;
+    const bool had_zoom = this->frequencyZoomActive_ ||
+                          !this->frequencyZoomHistory_.empty();
+    {
+        std::lock_guard<std::mutex> lock(this->mutex_);
+        if (!std::isfinite(minHz) || minHz < 0.0)
+            minHz = 0.0;
+        if (!std::isfinite(maxHz) || maxHz < 0.0)
+            maxHz = 0.0;
+        if (maxHz > 0.0 && maxHz <= minHz)
+            maxHz = minHz + 1.0;
+        this->settings_.frequencyMinHz = minHz;
+        this->settings_.frequencyLimitHz = maxHz;
+        this->frequencyZoomActive_ = false;
+        this->frequencyZoomMinHz_ = 0.0;
+        this->frequencyZoomMaxHz_ = 0.0;
+        this->frequencyZoomHistory_.clear();
+        this->selecting_ = false;
+    }
+    if (had_zoom)
+        emit this->frequencyZoomChanged();
+}
+
+void beamedge::client::SpectrumWidget::setRangeSelectionEnabled(bool enabled)
+{
+    if (this->rangeSelectionEnabled_ == enabled)
+        return;
+    this->rangeSelectionEnabled_ = enabled;
+    if (!enabled)
+    {
+        this->selecting_ = false;
+        this->unsetCursor();
+    }
+    this->update();
+}
+
+void beamedge::client::SpectrumWidget::resetFrequencyZoom()
+{
+    if (!this->frequencyZoomActive_ && !this->selecting_ &&
+        this->frequencyZoomHistory_.empty())
+        return;
+    this->frequencyZoomActive_ = false;
+    this->frequencyZoomMinHz_ = 0.0;
+    this->frequencyZoomMaxHz_ = 0.0;
+    this->frequencyZoomHistory_.clear();
+    this->selecting_ = false;
+    this->unsetCursor();
+    this->update();
+    emit this->frequencyZoomChanged();
+}
+
+void beamedge::client::SpectrumWidget::zoomOutFrequency()
+{
+    if (!this->frequencyZoomActive_ && this->frequencyZoomHistory_.empty())
+        return;
+    if (!this->frequencyZoomHistory_.empty())
+    {
+        const std::pair<double, double> previous = this->frequencyZoomHistory_.back();
+        this->frequencyZoomHistory_.pop_back();
+        this->frequencyZoomActive_ = true;
+        this->frequencyZoomMinHz_ = previous.first;
+        this->frequencyZoomMaxHz_ = previous.second;
+    }
+    else
+    {
+        this->frequencyZoomActive_ = false;
+        this->frequencyZoomMinHz_ = 0.0;
+        this->frequencyZoomMaxHz_ = 0.0;
+    }
+    this->selecting_ = false;
+    this->unsetCursor();
+    this->update();
+    emit this->frequencyZoomChanged();
 }
 
 bool beamedge::client::SpectrumWidget::hasData() const
@@ -716,6 +817,91 @@ QRect beamedge::client::SpectrumWidget::plotRectForSize(const QSize &size) const
                  std::max(40, size.height() - 64));
 }
 
+bool beamedge::client::SpectrumWidget::effectiveFrequencyRange(
+    const Result &result, double *minHz, double *maxHz) const
+{
+    if (minHz == nullptr || maxHz == nullptr)
+        return false;
+    const double full_min = result.displayMinHz;
+    const double full_max = result.displayMaxHz > 0.0
+                                ? result.displayMaxHz
+                                : result.sampleRateHz / 2.0;
+    if (!(full_max > full_min))
+        return false;
+    if (this->frequencyZoomActive_)
+    {
+        const double zoom_min = std::max(full_min, std::min(this->frequencyZoomMinHz_, full_max));
+        const double zoom_max = std::max(full_min, std::min(this->frequencyZoomMaxHz_, full_max));
+        const double minimum_span = std::max(1e-9, (full_max - full_min) * 1e-9);
+        if (zoom_max - zoom_min > minimum_span)
+        {
+            const int count = std::min(result.frequencies.size(), result.magnitudes.size());
+            const auto begin = result.frequencies.constBegin();
+            const auto end = begin + count;
+            if (count > 0 &&
+                std::lower_bound(begin, end, zoom_min) !=
+                    std::upper_bound(begin, end, zoom_max))
+            {
+                *minHz = zoom_min;
+                *maxHz = zoom_max;
+                return true;
+            }
+        }
+    }
+    *minHz = full_min;
+    *maxHz = full_max;
+    return true;
+}
+
+int beamedge::client::SpectrumWidget::nearestBin(const Result &result, double frequencyHz)
+{
+    const int count = std::min(result.frequencies.size(), result.magnitudes.size());
+    if (count <= 0)
+        return -1;
+    const auto begin = result.frequencies.constBegin();
+    const auto end = begin + count;
+    const auto it = std::lower_bound(begin, end, frequencyHz);
+    if (it == begin)
+        return 0;
+    if (it == end)
+        return count - 1;
+    const int index = static_cast<int>(it - begin);
+    const double high_diff = std::abs(result.frequencies.at(index) - frequencyHz);
+    const double low_diff = std::abs(frequencyHz - result.frequencies.at(index - 1));
+    return low_diff <= high_diff ? index - 1 : index;
+}
+
+int beamedge::client::SpectrumWidget::visibleBinAtX(
+    const QRect &plot, const Result &result, double minHz, double maxHz, int x) const
+{
+    const int count = std::min(result.frequencies.size(), result.magnitudes.size());
+    if (count <= 0 || !(maxHz > minHz) || plot.width() <= 0)
+        return -1;
+    const auto begin = result.frequencies.constBegin();
+    const auto end = begin + count;
+    const int first_visible = static_cast<int>(
+        std::lower_bound(begin, end, minHz) - begin);
+    const int last_visible = static_cast<int>(
+        std::upper_bound(begin, end, maxHz) - begin) - 1;
+    if (last_visible < first_visible)
+        return -1;
+    const double fraction = std::clamp(
+        static_cast<double>(x - plot.left()) / std::max(1, plot.width()),
+        0.0, 1.0);
+    const int nearest = nearestBin(result, minHz + fraction * (maxHz - minHz));
+    if (nearest < 0)
+        return -1;
+    return std::clamp(nearest, first_visible, last_visible);
+}
+
+double beamedge::client::SpectrumWidget::frequencyToX(
+    const QRect &plot, double minHz, double frequencySpan, double frequencyHz) const
+{
+    const double span = std::max(1e-9, frequencySpan);
+    const double ratio = (frequencyHz - minHz) / span;
+    return plot.left() + ratio * std::max(1, plot.width());
+}
+
 QRect beamedge::client::SpectrumWidget::stftHeatRect() const
 {
     QRect heat = this->plotRect();
@@ -839,27 +1025,35 @@ void beamedge::client::SpectrumWidget::drawSpectrumMeasureCursors(
     draw_one(ax, color_a, QStringLiteral("A"), a_active);
     draw_one(bx, color_b, QStringLiteral("B"), b_active);
 
-    const int bins = result.magnitudes.size();
-    int bin_a = static_cast<int>(std::lround(cursor_a * (bins - 1)));
-    int bin_b = static_cast<int>(std::lround(cursor_b * (bins - 1)));
-    bin_a = std::clamp(bin_a, 0, bins - 1);
-    bin_b = std::clamp(bin_b, 0, bins - 1);
+    const int bins = std::min(result.frequencies.size(), result.magnitudes.size());
+    if (bins <= 0)
+        return;
+    const double max_frequency = minFrequency + frequencySpan;
+    int bin_a = this->visibleBinAtX(plot, result, minFrequency, max_frequency, ax);
+    int bin_b = this->visibleBinAtX(plot, result, minFrequency, max_frequency, bx);
+    if (bin_a < 0)
+        bin_a = 0;
+    if (bin_b < 0)
+        bin_b = bins - 1;
     const int first_bin = std::min(bin_a, bin_b);
     const int last_bin = std::max(bin_a, bin_b);
     double band_power = 0.0;
     for (int bin = first_bin; bin <= last_bin; ++bin)
         band_power += result.magnitudes[bin] * result.magnitudes[bin];
 
-    const double frequency_a = minFrequency + cursor_a * frequencySpan;
-    const double frequency_b = minFrequency + cursor_b * frequencySpan;
+    const double frequency_a = result.frequencies.value(bin_a, minFrequency);
+    const double frequency_b = result.frequencies.value(bin_b, max_frequency);
     const double delta_frequency = std::abs(frequency_b - frequency_a);
+    const double bin_step =
+        bins > 1 ? std::abs(result.frequencies.value(1) - result.frequencies.value(0))
+                 : 0.0;
     const double power_db = 10.0 * std::log10(std::max(1e-24, band_power));
     const double rms = std::sqrt(std::max(0.0, band_power * 0.5));
 
     const QString line1 = QStringLiteral("A=%1 Hz  B=%2 Hz  Δf=%3 Hz")
-                               .arg(FormatFrequency(frequency_a),
-                                    FormatFrequency(frequency_b),
-                                    FormatFrequency(delta_frequency));
+                               .arg(FormatFrequency(frequency_a, bin_step),
+                                    FormatFrequency(frequency_b, bin_step),
+                                    FormatFrequency(delta_frequency, bin_step));
     const QString line2 = powerDb
                               ? QStringLiteral("P=%1 dB  RMS=%2").arg(power_db, 0, 'f', 1).arg(rms, 0, 'f', 4)
                               : QStringLiteral("P=%1  RMS=%2").arg(band_power, 0, 'e', 3).arg(rms, 0, 'f', 4);
@@ -900,6 +1094,10 @@ void beamedge::client::SpectrumWidget::drawStftHover(QPainter &painter, const QR
         0, result.stftBins - 1);
     const double time = result.stftStartSeconds + result.stftTimes.value(frame, 0.0);
     const double frequency = result.stftFrequencies.value(bin, 0.0);
+    const double bin_step =
+        result.stftBins > 1
+            ? std::abs(result.stftFrequencies.value(1) - result.stftFrequencies.value(0))
+            : 0.0;
     const double magnitude = result.stftMagnitudes.value(frame * result.stftBins + bin, 0.0f);
     const QString value_text = powerDb
                                    ? QStringLiteral("%1 dB").arg(
@@ -907,7 +1105,7 @@ void beamedge::client::SpectrumWidget::drawStftHover(QPainter &painter, const QR
                                    : QString::number(magnitude, 'e', 2);
     const QString text = QStringLiteral("t=%1 s  f=%2 Hz  A=%3")
                              .arg(time, 0, 'f', 3)
-                             .arg(FormatFrequency(frequency), value_text);
+                             .arg(FormatFrequency(frequency, bin_step), value_text);
 
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(QPen(QColor(230, 230, 230, 150), 1.0, Qt::DashLine));
@@ -1019,6 +1217,20 @@ void beamedge::client::SpectrumWidget::mousePressEvent(QMouseEvent *event)
                 return;
             }
         }
+        if (this->rangeSelectionEnabled_)
+        {
+            this->selecting_ = true;
+            this->selectionAnchorX_ =
+                std::max(plot.left(), std::min(plot.right(), position.x()));
+            this->selectionCurrentX_ = this->selectionAnchorX_;
+            this->cursorVisible_ = false;
+            this->cursorDragging_ = false;
+            this->setCursor(Qt::CrossCursor);
+            emit this->selectionStarted();
+            this->update();
+            event->accept();
+            return;
+        }
         const int old_x = this->cursorVisible_ ? this->cursorX_ : -1;
         this->cursorDragging_ = true;
         this->cursorVisible_ = true;
@@ -1089,6 +1301,14 @@ void beamedge::client::SpectrumWidget::mouseMoveEvent(QMouseEvent *event)
         event->accept();
         return;
     }
+    if (this->selecting_)
+    {
+        this->selectionCurrentX_ =
+            std::max(plot.left(), std::min(plot.right(), x));
+        this->update();
+        event->accept();
+        return;
+    }
     const int previous_hover = this->spectrumMeasureHover_;
     this->spectrumMeasureHover_ = this->spectrumMeasureCursorsVisible_
                                       ? this->spectrumMeasureCursorAt(position)
@@ -1110,10 +1330,9 @@ void beamedge::client::SpectrumWidget::mouseMoveEvent(QMouseEvent *event)
     this->unsetCursor();
     if (this->cursorDragging_)
     {
-        const int old_x = this->cursorX_;
         this->cursorX_ = std::max(plot.left(), std::min(plot.right(), x));
         this->cursorVisible_ = true;
-        this->repaintSpectrumCursor(old_x, this->cursorX_);
+        this->update();
         event->accept();
         return;
     }
@@ -1128,8 +1347,8 @@ void beamedge::client::SpectrumWidget::mouseMoveEvent(QMouseEvent *event)
         this->cursorVisible_ = false;
     }
     const int new_x = this->cursorVisible_ ? this->cursorX_ : -1;
-    if (old_x != new_x)
-        this->repaintSpectrumCursor(old_x, new_x);
+    if (old_x != new_x || this->cursorVisible_)
+        this->update();
     QWidget::mouseMoveEvent(event);
 }
 
@@ -1170,13 +1389,116 @@ void beamedge::client::SpectrumWidget::mouseReleaseEvent(QMouseEvent *event)
         event->accept();
         return;
     }
+    if (event->button() == Qt::LeftButton && this->selecting_)
+    {
+        const QRect plot = this->plotRect();
+        const QPoint position = event->position().toPoint();
+        const int anchor_x = std::max(plot.left(), std::min(plot.right(), this->selectionAnchorX_));
+        this->selectionCurrentX_ = std::max(plot.left(), std::min(plot.right(), position.x()));
+        const int current_x = this->selectionCurrentX_;
+        this->selecting_ = false;
+        this->unsetCursor();
+        if (qAbs(current_x - anchor_x) >= 3)
+        {
+            std::shared_ptr<const Result> snapshot;
+            bool has_data = false;
+            {
+                std::lock_guard<std::mutex> lock(this->mutex_);
+                snapshot = this->result_;
+                has_data = this->hasData_;
+            }
+            if (has_data && snapshot && !snapshot->frequencies.isEmpty())
+            {
+                double view_min = 0.0;
+                double view_max = 0.0;
+                if (this->effectiveFrequencyRange(*snapshot, &view_min, &view_max))
+                {
+                    const double full_max = snapshot->displayMaxHz > 0.0
+                                                ? snapshot->displayMaxHz
+                                                : snapshot->sampleRateHz / 2.0;
+                    const double span = std::max(1e-9, view_max - view_min);
+                    const double left_fraction = static_cast<double>(
+                        std::min(anchor_x, current_x) - plot.left()) /
+                        std::max(1, plot.width());
+                    const double right_fraction = static_cast<double>(
+                        std::max(anchor_x, current_x) - plot.left()) /
+                        std::max(1, plot.width());
+                    double zoom_min = view_min + std::clamp(left_fraction, 0.0, 1.0) * span;
+                    double zoom_max = view_min + std::clamp(right_fraction, 0.0, 1.0) * span;
+                    zoom_min = std::clamp(zoom_min, snapshot->displayMinHz, full_max);
+                    zoom_max = std::clamp(zoom_max, snapshot->displayMinHz, full_max);
+                    if (zoom_max > zoom_min)
+                    {
+                        const int count = std::min(snapshot->frequencies.size(),
+                                                   snapshot->magnitudes.size());
+                        const auto begin = snapshot->frequencies.constBegin();
+                        const auto end = begin + count;
+                        const int first = static_cast<int>(
+                            std::lower_bound(begin, end, zoom_min) - begin);
+                        const int after_last = static_cast<int>(
+                            std::upper_bound(begin, end, zoom_max) - begin);
+                        if (first >= after_last && count > 0)
+                        {
+                            const int nearest = this->nearestBin(
+                                *snapshot, 0.5 * (zoom_min + zoom_max));
+                            const int bin = std::clamp(nearest, 0, count - 1);
+                            const double spacing =
+                                count > 1
+                                    ? std::abs(snapshot->frequencies.value(
+                                                    std::min(bin + 1, count - 1)) -
+                                               snapshot->frequencies.value(
+                                                    std::max(bin - 1, 0))) /
+                                          std::max(1, std::min(bin + 1, count - 1) -
+                                                          std::max(bin - 1, 0))
+                                    : 0.0;
+                            const double half = std::max(0.5, spacing * 0.5);
+                            zoom_min = std::max(snapshot->displayMinHz,
+                                                snapshot->frequencies.at(bin) - half);
+                            zoom_max = std::min(full_max,
+                                                snapshot->frequencies.at(bin) + half);
+                        }
+                        if (zoom_max > zoom_min)
+                        {
+                            if (this->frequencyZoomActive_)
+                            {
+                                this->frequencyZoomHistory_.emplace_back(
+                                    this->frequencyZoomMinHz_,
+                                    this->frequencyZoomMaxHz_);
+                            }
+                            this->frequencyZoomActive_ = true;
+                            this->frequencyZoomMinHz_ = zoom_min;
+                            this->frequencyZoomMaxHz_ = zoom_max;
+                            emit this->frequencyRangeSelected(zoom_min, zoom_max);
+                            emit this->frequencyZoomChanged();
+                        }
+                    }
+                }
+            }
+        }
+        this->update();
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && this->cursorDragging_)
     {
         this->cursorDragging_ = false;
+        this->update();
         event->accept();
         return;
     }
     QWidget::mouseReleaseEvent(event);
+}
+
+void beamedge::client::SpectrumWidget::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && !this->stftMode() &&
+        this->frequencyZoomActive_)
+    {
+        this->resetFrequencyZoom();
+        event->accept();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(event);
 }
 
 void beamedge::client::SpectrumWidget::leaveEvent(QEvent *event)
@@ -1207,11 +1529,10 @@ void beamedge::client::SpectrumWidget::leaveEvent(QEvent *event)
             this->repaintSpectrumMeasureCursors(ax, ax, bx, bx);
         }
     }
-    if (!this->cursorDragging_)
+    if (!this->cursorDragging_ && !this->selecting_)
     {
-        const int old_x = this->cursorVisible_ ? this->cursorX_ : -1;
         this->cursorVisible_ = false;
-        this->repaintSpectrumCursor(old_x, -1);
+        this->update();
     }
     QWidget::leaveEvent(event);
 }
@@ -1325,6 +1646,8 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
         const double min_frequency =
             std::clamp(result.displayMinHz, 0.0, max_frequency);
         const double frequency_span = std::max(1e-9, max_frequency - min_frequency);
+        const double frequency_tick_step = frequency_span / 4.0;
+        const double time_tick_step = result.stftDurationSeconds / 4.0;
         painter.setPen(QPen(kGrid, 1));
         painter.drawRect(heat);
         for (int i = 0; i <= 4; ++i)
@@ -1332,19 +1655,20 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
             const int y = heat.top() + heat.height() * i / 4;
             painter.setPen(kAxis);
             QString frequency_text = FormatFrequency(
-                min_frequency + frequency_span * (4 - i) / 4.0);
+                min_frequency + frequency_span * (4 - i) / 4.0,
+                frequency_tick_step);
             if (i == 0)
                 frequency_text += QStringLiteral(" Hz");
             painter.drawText(QRect(2, y - 9, heat.left() - 8, 18),
                              Qt::AlignRight | Qt::AlignVCenter,
                              frequency_text);
             const int x = heat.left() + heat.width() * i / 4;
-            painter.drawText(QRect(x - 36, heat.bottom() + 4, 72, 16),
+            painter.drawText(QRect(x - 48, heat.bottom() + 4, 96, 16),
                              Qt::AlignHCenter | Qt::AlignTop,
-                             QStringLiteral("%1 s").arg(
+                             QStringLiteral("%1 s").arg(FormatTimeAxis(
                                  result.stftStartSeconds +
                                      result.stftDurationSeconds * i / 4.0,
-                                 0, 'f', 2));
+                                 time_tick_step)));
         }
 
         if (show_bar)
@@ -1385,8 +1709,12 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
             const double delta_seconds =
                 std::abs(this->stftCursorB_ - this->stftCursorA_) *
                 result.stftDurationSeconds;
+            const int delta_decimals = std::clamp(
+                std::max(3, static_cast<int>(std::ceil(
+                                -std::log10(std::max(1e-9, delta_seconds)) - 1e-9))),
+                3, 6);
             const QString delta_text =
-                QStringLiteral("Δt=%1 s").arg(delta_seconds, 0, 'f', 3);
+                QStringLiteral("Δt=%1 s").arg(delta_seconds, 0, 'f', delta_decimals);
             painter.setPen(kAxis);
             painter.setFont(this->font());
             painter.drawText(QRect(0, 6, size.width() - 16, 18),
@@ -1426,6 +1754,18 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
     }
     const double value_span = std::max(1e-12, max_value - min_value);
 
+    const double display_max_frequency = result.displayMaxHz > 0.0
+                                             ? result.displayMaxHz
+                                             : result.sampleRateHz / 2.0;
+    double min_frequency = std::clamp(result.displayMinHz, 0.0, display_max_frequency);
+    double max_frequency = display_max_frequency;
+    if (!this->effectiveFrequencyRange(result, &min_frequency, &max_frequency))
+    {
+        min_frequency = std::clamp(result.displayMinHz, 0.0, display_max_frequency);
+        max_frequency = display_max_frequency;
+    }
+    const double frequency_span = std::max(1e-9, max_frequency - min_frequency);
+
     painter.setPen(QPen(kGrid, 1));
     for (int i = 0; i <= 4; ++i)
     {
@@ -1441,58 +1781,127 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
         painter.setPen(QPen(kGrid, 1));
     }
     painter.setPen(kAxis);
-
-    const double max_frequency = result.displayMaxHz > 0.0
-                                     ? result.displayMaxHz
-                                     : result.sampleRateHz / 2.0;
-    const double min_frequency =
-        std::clamp(result.displayMinHz, 0.0, max_frequency);
-    const double frequency_span = std::max(1e-9, max_frequency - min_frequency);
+    const double frequency_tick_step = frequency_span / 4.0;
     for (int i = 0; i <= 4; ++i)
     {
         const int x = plot.left() + plot.width() * i / 4;
         painter.setPen(QPen(kGrid, 1));
         painter.drawLine(x, plot.top(), x, plot.bottom());
         painter.setPen(kAxis);
-        painter.drawText(QRect(x - 30, plot.bottom() + 4, 60, 16),
+        painter.drawText(QRect(x - 40, plot.bottom() + 4, 80, 16),
                          Qt::AlignHCenter | Qt::AlignTop,
-                         FormatFrequency(min_frequency + frequency_span * i / 4.0));
+                         FormatFrequency(min_frequency + frequency_span * i / 4.0,
+                                         frequency_tick_step));
     }
 
-    const int bins = result.magnitudes.size();
+    const int bins = std::min(result.frequencies.size(), result.magnitudes.size());
     const int columns = std::max(1, plot.width());
     QPainterPath curve;
     bool started = false;
-    for (int column = 0; column < columns; ++column)
+    std::vector<QPointF> bin_points;
+    if (bins > 0)
     {
-        const int bin_begin = static_cast<int>(
-            static_cast<qint64>(column) * bins / columns);
-        if (bin_begin >= bins)
-            break;
-        const int bin_end = std::max<int>(
-            bin_begin + 1,
-            static_cast<int>(static_cast<qint64>(column + 1) * bins / columns));
-        double peak = 0.0;
-        for (int bin = bin_begin; bin < std::min(bin_end, bins); ++bin)
-            peak = std::max(peak, result.magnitudes[bin]);
-        const double frequency = result.frequencies.value(
-            std::min(bin_end - 1, bins - 1), 0.0);
-        const double frequency_ratio = std::clamp(
-            (frequency - min_frequency) / frequency_span, 0.0, 1.0);
-        const double x = plot.left() + plot.width() * frequency_ratio;
-        const double clamped = std::max(
-            min_value, std::min(max_value, to_display_value(peak)));
-        const double y = plot.bottom() - plot.height() * (clamped - min_value) / value_span;
-        if (!started)
+        const auto freqs_begin = result.frequencies.constBegin();
+        const auto freqs_end = freqs_begin + bins;
+        int begin = static_cast<int>(
+            std::lower_bound(freqs_begin, freqs_end, min_frequency) - freqs_begin);
+        int end = static_cast<int>(
+            std::upper_bound(freqs_begin, freqs_end, max_frequency) - freqs_begin);
+        if (begin > 0)
+            --begin;
+        if (end < bins)
+            ++end;
+        const int visible_bins = std::max(0, end - begin);
+        const bool aggregate = visible_bins > columns * 2;
+        const auto to_y = [&](double magnitude)
         {
-            curve.moveTo(x, y);
-            started = true;
+            const double clamped = std::max(
+                min_value, std::min(max_value, to_display_value(magnitude)));
+            return plot.bottom() - plot.height() * (clamped - min_value) / value_span;
+        };
+        if (aggregate)
+        {
+            std::vector<double> peaks(static_cast<size_t>(columns), -1.0);
+            for (int bin = begin; bin < end; ++bin)
+            {
+                const double x = this->frequencyToX(
+                    plot, min_frequency, frequency_span, result.frequencies.at(bin));
+                const int column = static_cast<int>(std::floor(
+                    (x - plot.left()) / std::max(1, plot.width()) * columns));
+                if (column < 0 || column >= columns)
+                    continue;
+                peaks[static_cast<size_t>(column)] =
+                    std::max(peaks[static_cast<size_t>(column)],
+                             result.magnitudes.at(bin));
+            }
+            for (int column = 0; column < columns; ++column)
+            {
+                if (peaks[static_cast<size_t>(column)] < 0.0)
+                    continue;
+                const double x = plot.left() +
+                                 (static_cast<double>(column) + 0.5) *
+                                     plot.width() / columns;
+                const double y = to_y(peaks[static_cast<size_t>(column)]);
+                if (!started)
+                {
+                    curve.moveTo(x, y);
+                    started = true;
+                }
+                else
+                {
+                    curve.lineTo(x, y);
+                }
+            }
         }
         else
         {
-            curve.lineTo(x, y);
+            bin_points.reserve(static_cast<size_t>(std::max(0, end - begin)));
+            for (int bin = begin; bin < end; ++bin)
+            {
+                const double x = this->frequencyToX(
+                    plot, min_frequency, frequency_span, result.frequencies.at(bin));
+                const double y = to_y(result.magnitudes.at(bin));
+                if (!started)
+                {
+                    curve.moveTo(x, y);
+                    started = true;
+                }
+                else
+                {
+                    curve.lineTo(x, y);
+                }
+                if (x >= plot.left() - 0.5 && x <= plot.right() + 0.5)
+                    bin_points.emplace_back(x, y);
+            }
         }
     }
+
+    const auto draw_curve_content = [&](QPainter &target)
+    {
+        target.save();
+        target.setClipRect(QRectF(plot.left(), plot.top(), plot.width(), plot.height()));
+        target.setRenderHint(QPainter::Antialiasing, true);
+        target.setPen(QPen(kCurve, 1.4));
+        target.drawPath(curve);
+        if (bin_points.size() > 1)
+        {
+            const double average_step = static_cast<double>(plot.width()) /
+                                        static_cast<double>(bin_points.size() - 1);
+            if (average_step >= 8.0)
+            {
+                target.setPen(Qt::NoPen);
+                target.setBrush(kCurve);
+                for (const QPointF &point : bin_points)
+                {
+                    if (point.x() >= plot.left() && point.x() <= plot.right())
+                        target.drawEllipse(point, 2.0, 2.0);
+                }
+                target.setBrush(Qt::NoBrush);
+            }
+        }
+        target.restore();
+    };
+
     painter.setRenderHint(QPainter::Antialiasing, true);
     const bool use_curve_cache = drawCursor && size == this->size();
     if (use_curve_cache)
@@ -1500,7 +1909,9 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
         if (this->spectrumCurveCache_.isNull() ||
             this->spectrumCurveSize_ != size ||
             this->spectrumCurveGeneration_ != result_generation ||
-            this->spectrumCurvePower_ != spectrum_power_db)
+            this->spectrumCurvePower_ != spectrum_power_db ||
+            std::abs(this->spectrumCurveMinHz_ - min_frequency) > 1e-9 ||
+            std::abs(this->spectrumCurveMaxHz_ - max_frequency) > 1e-9)
         {
             const qreal dpr = this->devicePixelRatioF();
             this->spectrumCurveCache_ = QPixmap(
@@ -1509,19 +1920,23 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
             this->spectrumCurveCache_.setDevicePixelRatio(dpr);
             this->spectrumCurveCache_.fill(Qt::transparent);
             QPainter cache_painter(&this->spectrumCurveCache_);
-            cache_painter.setRenderHint(QPainter::Antialiasing, true);
-            cache_painter.setPen(QPen(kCurve, 1.4));
-            cache_painter.drawPath(curve);
+            draw_curve_content(cache_painter);
             this->spectrumCurveSize_ = size;
             this->spectrumCurveGeneration_ = result_generation;
             this->spectrumCurvePower_ = spectrum_power_db;
+            this->spectrumCurveMinHz_ = min_frequency;
+            this->spectrumCurveMaxHz_ = max_frequency;
         }
         painter.drawPixmap(0, 0, this->spectrumCurveCache_);
     }
     else
     {
-        painter.setPen(QPen(kCurve, 1.4));
-        painter.drawPath(curve);
+        draw_curve_content(painter);
+    }
+
+    if (drawCursor && this->selecting_)
+    {
+        this->drawFrequencySelection(painter, plot, min_frequency, frequency_span);
     }
 
     if (drawCursor && this->spectrumMeasureCursorsVisible_)
@@ -1533,44 +1948,91 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
     if (drawCursor && this->cursorVisible_ && this->cursorX_ >= plot.left() &&
         this->cursorX_ <= plot.right())
     {
-        const double frequency = min_frequency +
-                                 static_cast<double>(this->cursorX_ - plot.left()) /
-                                     std::max(1, plot.width()) * frequency_span;
-        const int bin = std::max(0, std::min(
-            bins - 1, static_cast<int>(std::lround(
-                          (frequency - min_frequency) / frequency_span * (bins - 1)))));
-        const double magnitude = result.magnitudes[bin];
-        const double display_value = to_display_value(magnitude);
-        const double clamped = std::max(min_value, std::min(max_value, display_value));
-        const double y = plot.bottom() - plot.height() * (clamped - min_value) / value_span;
+        const int bin = this->visibleBinAtX(plot, result, min_frequency, max_frequency,
+                                            this->cursorX_);
+        if (bin >= 0 && bin < bins)
+        {
+            const double frequency = result.frequencies.value(bin, 0.0);
+            const double bin_x = std::clamp(
+                this->frequencyToX(plot, min_frequency, frequency_span, frequency),
+                static_cast<double>(plot.left()), static_cast<double>(plot.right()));
+            const double magnitude = result.magnitudes.at(bin);
+            const double display_value = to_display_value(magnitude);
+            const double clamped = std::max(min_value, std::min(max_value, display_value));
+            const double y = plot.bottom() - plot.height() * (clamped - min_value) / value_span;
 
-        painter.setPen(QPen(QColor(255, 190, 80, 210), 1.0, Qt::DashLine));
-        painter.drawLine(QPointF(this->cursorX_, plot.top()),
-                         QPointF(this->cursorX_, plot.bottom()));
-        painter.setPen(QPen(QColor(255, 210, 110), 1.5));
-        painter.setBrush(QColor(255, 210, 110));
-        painter.drawEllipse(QPointF(this->cursorX_, y), 3.5, 3.5);
-        painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(QColor(255, 190, 80, 210), 1.0, Qt::DashLine));
+            painter.drawLine(QPointF(bin_x, plot.top()),
+                             QPointF(bin_x, plot.bottom()));
+            painter.setPen(QPen(QColor(255, 210, 110), 1.5));
+            painter.setBrush(QColor(255, 210, 110));
+            painter.drawEllipse(QPointF(bin_x, y), 3.5, 3.5);
+            painter.setBrush(Qt::NoBrush);
 
-        const QString amplitude_text = spectrum_power_db
-                                           ? QStringLiteral("%1 dB").arg(display_value, 0, 'f', 1)
-                                           : QString::number(magnitude, 'e', 2);
-        const QString text = QStringLiteral("f=%1 Hz  A=%2")
-                                 .arg(FormatFrequency(result.frequencies.value(bin, 0.0)),
-                                      amplitude_text);
-        const QFontMetrics metrics(this->font());
-        const int text_width = metrics.horizontalAdvance(text) + 14;
-        const int text_height = 20;
-        int text_x = this->cursorX_ + 10;
-        if (text_x + text_width > plot.right())
-            text_x = this->cursorX_ - text_width - 10;
-        const QRectF label(text_x, plot.top() + 8, text_width, text_height);
-        QPainterPath label_background;
-        label_background.addRoundedRect(label, 4, 4);
-        painter.fillPath(label_background, QColor(20, 20, 20, 210));
-        painter.setPen(QPen(QColor(255, 190, 80, 180), 1));
-        painter.drawPath(label_background);
-        painter.setPen(kText);
-        painter.drawText(label, Qt::AlignCenter, text);
+            const QString amplitude_text = spectrum_power_db
+                                               ? QStringLiteral("%1 dB").arg(display_value, 0, 'f', 1)
+                                               : QString::number(magnitude, 'e', 2);
+            const double bin_step =
+                bins > 1 ? std::abs(result.frequencies.value(1) -
+                                    result.frequencies.value(0))
+                         : 0.0;
+            const QString text = QStringLiteral("f=%1 Hz  A=%2")
+                                     .arg(FormatFrequency(frequency, bin_step),
+                                          amplitude_text);
+            const QFontMetrics metrics(this->font());
+            const int text_width = metrics.horizontalAdvance(text) + 14;
+            const int text_height = 20;
+            int text_x = static_cast<int>(bin_x) + 10;
+            if (text_x + text_width > plot.right())
+                text_x = static_cast<int>(bin_x) - text_width - 10;
+            const QRectF label(text_x, plot.top() + 8, text_width, text_height);
+            QPainterPath label_background;
+            label_background.addRoundedRect(label, 4, 4);
+            painter.fillPath(label_background, QColor(20, 20, 20, 210));
+            painter.setPen(QPen(QColor(255, 190, 80, 180), 1));
+            painter.drawPath(label_background);
+            painter.setPen(kText);
+            painter.drawText(label, Qt::AlignCenter, text);
+        }
     }
+}
+
+void beamedge::client::SpectrumWidget::drawFrequencySelection(
+    QPainter &painter, const QRect &plot, double minFrequency, double frequencySpan)
+{
+    if (!this->selecting_)
+        return;
+    const int x1 = std::clamp(this->selectionAnchorX_, plot.left(), plot.right());
+    const int x2 = std::clamp(this->selectionCurrentX_, plot.left(), plot.right());
+    const int left = std::min(x1, x2);
+    const int right = std::max(x1, x2);
+    if (right <= left)
+        return;
+    const QRect selection(QPoint(left, plot.top()), QPoint(right, plot.bottom()));
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.fillRect(selection, QColor(210, 210, 210, 55));
+    painter.setPen(QPen(QColor(220, 220, 220, 200), 1.0, Qt::DashLine));
+    painter.drawRect(selection);
+
+    const double span = std::max(1e-9, frequencySpan);
+    const double frequency_left =
+        minFrequency + static_cast<double>(left - plot.left()) /
+                           std::max(1, plot.width()) * span;
+    const double frequency_right =
+        minFrequency + static_cast<double>(right - plot.left()) /
+                           std::max(1, plot.width()) * span;
+    const QString text = QStringLiteral("%1 – %2 Hz")
+                             .arg(FormatFrequency(frequency_left, frequencySpan / 4.0),
+                                  FormatFrequency(frequency_right, frequencySpan / 4.0));
+    painter.setFont(this->font());
+    const QFontMetrics metrics(painter.font());
+    const int width = metrics.horizontalAdvance(text) + 12;
+    const int text_x = std::clamp((left + right - width) / 2,
+                                  plot.left() + 4, plot.right() - width - 4);
+    const QRectF label(text_x, plot.top() + 6, width, 18);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(20, 20, 20, 210));
+    painter.drawRoundedRect(label, 3, 3);
+    painter.setPen(kText);
+    painter.drawText(label, Qt::AlignCenter, text);
 }
