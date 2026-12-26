@@ -135,6 +135,7 @@ namespace beamedge
             void setSpectrumPlotExpanded(bool expanded);
             void updateSpectrumExpandButtons();
             void updateSpectrumControls();
+            void updateSpectrumZoomButtons();
 
         private:
             void buildUi();
@@ -422,6 +423,9 @@ namespace beamedge
             QDoubleSpinBox *spectrumFreqMaxSpin_ = nullptr;
             QPushButton *spectrumFreqApplyButton_ = nullptr;
             QWidget *spectrumPlaybackControls_ = nullptr;
+            QWidget *spectrumZoomControls_ = nullptr;
+            QPushButton *spectrumZoomOutButton_ = nullptr;
+            QPushButton *spectrumResetZoomButton_ = nullptr;
             QPushButton *spectrumResampleButton_ = nullptr;
             QDoubleSpinBox *spectrumResampleSpin_ = nullptr;
             QPushButton *spectrumResampleApplyButton_ = nullptr;

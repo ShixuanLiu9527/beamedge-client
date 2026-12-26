@@ -268,7 +268,7 @@ The default for both live display and `.ebf` playback is `Zero-center adaptive`.
 
 ### 7.3 Spectrum
 
-The `Spectrum` button after the Y-axis controls shows or hides a spectrum panel below the waveform. When enabled, a background thread computes the FFT of the displayed window, using at least 256 samples, ending at the current display window's end; the panel shows frequency on the horizontal axis and either linear magnitude or power dB on the vertical axis (`Amplitude` selector). If the displayed window is shorter than 256 samples, the spectrum panel stays visible and shows `Not enough data`. Hover or drag over the panel to read the frequency and amplitude of a vertical cursor; hovering snaps to the nearest available FFT bin. During playback, hold the left mouse button and drag on the spectrum plot to select and zoom into a frequency range (the same operation as waveform time-range zoom); drag on the zoomed view to zoom further, and double-click the spectrum or click `Reset view` to restore the full frequency range.
+The `Spectrum` button after the Y-axis controls shows or hides a spectrum panel below the waveform. When enabled, a background thread computes the FFT of the displayed window, using at least 256 samples, ending at the current display window's end; the panel shows frequency on the horizontal axis and either linear magnitude or power dB on the vertical axis (`Amplitude` selector). If the displayed window is shorter than 256 samples, the spectrum panel stays visible and shows `Not enough data`. Hover or drag over the panel to read the frequency and amplitude of a vertical cursor; hovering snaps to the nearest available FFT bin. During playback, hold the left mouse button and drag on the spectrum plot to select and zoom into a frequency range (the same operation as waveform time-range zoom); drag on the zoomed view to zoom further. In playback, the `Zoom out` button in the spectrum toolbar returns to the previous zoom range (or the full range when there is no history), and `Restore` returns directly to the full frequency range; double-clicking the spectrum or clicking `Reset view` also restores the full frequency range.
 
 The `Cursor` button shows two draggable A/B frequency cursors. The measurement box reports A/B frequencies, Δf, in-band power and RMS between the cursors. Spectrum CSV export writes both `Amplitude` and `Power (dB)` columns.
 
@@ -356,7 +356,7 @@ The playback control bar contains:
 - `Export CSV...`: exports the current file.
 - Progress slider: drag to seek. The time label shows the current position and total duration.
 
-The highlighted `Exit playback` button is placed in the top control row after `Reset view` and returns to the real-time waveform. During playback, `Auto-follow` is disabled. Changing `Window` clears the selected time range.
+The highlighted `Exit playback` button is right-aligned at the right end of the top control row and returns to the real-time waveform. During playback, `Auto-follow` is disabled. Changing `Window` clears the selected time range.
 
 ### 9.3 Time Range Selection
 

@@ -5,6 +5,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <QPixmap>
 #include <QVector>
@@ -72,11 +73,13 @@ namespace beamedge
             void setRangeSelectionEnabled(bool enabled);
             bool rangeSelectionEnabled() const { return this->rangeSelectionEnabled_; }
             void resetFrequencyZoom();
+            void zoomOutFrequency();
             bool frequencyZoomActive() const { return this->frequencyZoomActive_; }
 
         signals:
             void selectionStarted();
             void frequencyRangeSelected(double minHz, double maxHz);
+            void frequencyZoomChanged();
 
         public:
             struct ExportData
@@ -219,6 +222,7 @@ namespace beamedge
             bool frequencyZoomActive_ = false;
             double frequencyZoomMinHz_ = 0.0;
             double frequencyZoomMaxHz_ = 0.0;
+            std::vector<std::pair<double, double>> frequencyZoomHistory_;
             bool spectrumMeasureCursorsVisible_ = false;
             double spectrumCursorA_ = 0.2;
             double spectrumCursorB_ = 0.8;

@@ -1055,8 +1055,8 @@ void beamedge::client::MainWindow::buildUi()
     wave_toolbar->addWidget(this->windowSecondsSpin_);
     wave_toolbar->addWidget(this->windowApplyButton_);
     wave_toolbar->addWidget(reset_view_button);
-    wave_toolbar->addWidget(this->playbackCloseButton_);
     wave_toolbar->addStretch(1);
+    wave_toolbar->addWidget(this->playbackCloseButton_);
     wave_controls_layout->addLayout(wave_toolbar);
 
     auto *y_toolbar = new QHBoxLayout;
@@ -1247,6 +1247,22 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->spectrumFreqMenuButton_, QStringLiteral("range"), kIconIdle);
     this->spectrumFreqMenuButton_->setToolTip(I18N("设置频谱频率显示范围."));
     spectrum_bottom_row->addWidget(this->spectrumFreqMenuButton_);
+
+    this->spectrumZoomControls_ = new QWidget;
+    auto *spectrum_zoom_layout = new QHBoxLayout(this->spectrumZoomControls_);
+    spectrum_zoom_layout->setContentsMargins(0, 0, 0, 0);
+    spectrum_zoom_layout->setSpacing(6);
+    this->spectrumZoomOutButton_ = MakeButton(I18N("缩小"));
+    this->spectrumZoomOutButton_->setToolTip(
+        I18N("缩小频谱频率范围 (返回上一次放大范围)."));
+    this->spectrumResetZoomButton_ = MakeButton(I18N("恢复"));
+    this->spectrumResetZoomButton_->setToolTip(I18N("恢复完整频谱频率范围."));
+    this->spectrumZoomOutButton_->setEnabled(false);
+    this->spectrumResetZoomButton_->setEnabled(false);
+    spectrum_zoom_layout->addWidget(this->spectrumZoomOutButton_);
+    spectrum_zoom_layout->addWidget(this->spectrumResetZoomButton_);
+    this->spectrumZoomControls_->setVisible(false);
+    spectrum_bottom_row->addWidget(this->spectrumZoomControls_);
 
     spectrum_bottom_row->addWidget(new QLabel(I18N("幅度")));
     this->spectrumScaleCombo_ = new RoundedComboBox;
@@ -1869,6 +1885,18 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->waveformWidget_, &WaveformWidget::resetViewRequested, this, &MainWindow::onResetView);
     connect(this->spectrumWidget_, &SpectrumWidget::selectionStarted, this, [this]()
             { this->pausePlayback(); });
+    connect(this->spectrumWidget_, &SpectrumWidget::frequencyZoomChanged, this, [this]()
+            { this->updateSpectrumZoomButtons(); });
+    connect(this->spectrumZoomOutButton_, &QPushButton::clicked, this, [this]()
+            {
+                if (this->spectrumWidget_ != nullptr)
+                    this->spectrumWidget_->zoomOutFrequency();
+            });
+    connect(this->spectrumResetZoomButton_, &QPushButton::clicked, this, [this]()
+            {
+                if (this->spectrumWidget_ != nullptr)
+                    this->spectrumWidget_->resetFrequencyZoom();
+            });
     connect(this->spectrumWidget_, &SpectrumWidget::frequencyRangeSelected,
             this, [this](double minHz, double maxHz)
             {
@@ -5565,12 +5593,25 @@ void beamedge::client::MainWindow::updateSpectrumControls()
 {
     if (this->spectrumPlaybackControls_ != nullptr)
         this->spectrumPlaybackControls_->setVisible(this->playbackActive_);
+    if (this->spectrumZoomControls_ != nullptr)
+        this->spectrumZoomControls_->setVisible(this->playbackActive_);
     if (this->spectrumTabs_ != nullptr)
     {
         this->spectrumTabs_->setTabVisible(1, this->playbackActive_);
         if (!this->playbackActive_ && this->spectrumTabs_->currentIndex() == 1)
             this->spectrumTabs_->setCurrentIndex(0);
     }
+    this->updateSpectrumZoomButtons();
+}
+
+void beamedge::client::MainWindow::updateSpectrumZoomButtons()
+{
+    const bool zoomed = this->spectrumWidget_ != nullptr &&
+                        this->spectrumWidget_->frequencyZoomActive();
+    if (this->spectrumZoomOutButton_ != nullptr)
+        this->spectrumZoomOutButton_->setEnabled(zoomed);
+    if (this->spectrumResetZoomButton_ != nullptr)
+        this->spectrumResetZoomButton_->setEnabled(zoomed);
 }
 
 void beamedge::client::MainWindow::setConnectingUi(bool connecting)

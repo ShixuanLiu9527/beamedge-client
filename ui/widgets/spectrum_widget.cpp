@@ -226,6 +226,8 @@ void beamedge::client::SpectrumWidget::setStatusMessage(const QString &message)
 
 void beamedge::client::SpectrumWidget::clear()
 {
+    const bool had_zoom = this->frequencyZoomActive_ ||
+                          !this->frequencyZoomHistory_.empty();
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
         this->pending_ = false;
@@ -239,12 +241,15 @@ void beamedge::client::SpectrumWidget::clear()
         this->frequencyZoomActive_ = false;
         this->frequencyZoomMinHz_ = 0.0;
         this->frequencyZoomMaxHz_ = 0.0;
+        this->frequencyZoomHistory_.clear();
         this->stftMeasureDrag_ = 0;
         this->stftMeasureHover_ = 0;
         ++this->pendingGeneration_;
         ++this->resultGeneration_;
     }
     this->update();
+    if (had_zoom)
+        emit this->frequencyZoomChanged();
 }
 
 void beamedge::client::SpectrumWidget::setWindow(SpectrumWindow window)
@@ -341,19 +346,26 @@ void beamedge::client::SpectrumWidget::setStftMeasureCursorsVisible(bool visible
 
 void beamedge::client::SpectrumWidget::setFrequencyRange(double minHz, double maxHz)
 {
-    std::lock_guard<std::mutex> lock(this->mutex_);
-    if (!std::isfinite(minHz) || minHz < 0.0)
-        minHz = 0.0;
-    if (!std::isfinite(maxHz) || maxHz < 0.0)
-        maxHz = 0.0;
-    if (maxHz > 0.0 && maxHz <= minHz)
-        maxHz = minHz + 1.0;
-    this->settings_.frequencyMinHz = minHz;
-    this->settings_.frequencyLimitHz = maxHz;
-    this->frequencyZoomActive_ = false;
-    this->frequencyZoomMinHz_ = 0.0;
-    this->frequencyZoomMaxHz_ = 0.0;
-    this->selecting_ = false;
+    const bool had_zoom = this->frequencyZoomActive_ ||
+                          !this->frequencyZoomHistory_.empty();
+    {
+        std::lock_guard<std::mutex> lock(this->mutex_);
+        if (!std::isfinite(minHz) || minHz < 0.0)
+            minHz = 0.0;
+        if (!std::isfinite(maxHz) || maxHz < 0.0)
+            maxHz = 0.0;
+        if (maxHz > 0.0 && maxHz <= minHz)
+            maxHz = minHz + 1.0;
+        this->settings_.frequencyMinHz = minHz;
+        this->settings_.frequencyLimitHz = maxHz;
+        this->frequencyZoomActive_ = false;
+        this->frequencyZoomMinHz_ = 0.0;
+        this->frequencyZoomMaxHz_ = 0.0;
+        this->frequencyZoomHistory_.clear();
+        this->selecting_ = false;
+    }
+    if (had_zoom)
+        emit this->frequencyZoomChanged();
 }
 
 void beamedge::client::SpectrumWidget::setRangeSelectionEnabled(bool enabled)
@@ -371,14 +383,41 @@ void beamedge::client::SpectrumWidget::setRangeSelectionEnabled(bool enabled)
 
 void beamedge::client::SpectrumWidget::resetFrequencyZoom()
 {
-    if (!this->frequencyZoomActive_ && !this->selecting_)
+    if (!this->frequencyZoomActive_ && !this->selecting_ &&
+        this->frequencyZoomHistory_.empty())
         return;
     this->frequencyZoomActive_ = false;
     this->frequencyZoomMinHz_ = 0.0;
     this->frequencyZoomMaxHz_ = 0.0;
+    this->frequencyZoomHistory_.clear();
     this->selecting_ = false;
     this->unsetCursor();
     this->update();
+    emit this->frequencyZoomChanged();
+}
+
+void beamedge::client::SpectrumWidget::zoomOutFrequency()
+{
+    if (!this->frequencyZoomActive_ && this->frequencyZoomHistory_.empty())
+        return;
+    if (!this->frequencyZoomHistory_.empty())
+    {
+        const std::pair<double, double> previous = this->frequencyZoomHistory_.back();
+        this->frequencyZoomHistory_.pop_back();
+        this->frequencyZoomActive_ = true;
+        this->frequencyZoomMinHz_ = previous.first;
+        this->frequencyZoomMaxHz_ = previous.second;
+    }
+    else
+    {
+        this->frequencyZoomActive_ = false;
+        this->frequencyZoomMinHz_ = 0.0;
+        this->frequencyZoomMaxHz_ = 0.0;
+    }
+    this->selecting_ = false;
+    this->unsetCursor();
+    this->update();
+    emit this->frequencyZoomChanged();
 }
 
 bool beamedge::client::SpectrumWidget::hasData() const
@@ -1420,10 +1459,17 @@ void beamedge::client::SpectrumWidget::mouseReleaseEvent(QMouseEvent *event)
                         }
                         if (zoom_max > zoom_min)
                         {
+                            if (this->frequencyZoomActive_)
+                            {
+                                this->frequencyZoomHistory_.emplace_back(
+                                    this->frequencyZoomMinHz_,
+                                    this->frequencyZoomMaxHz_);
+                            }
                             this->frequencyZoomActive_ = true;
                             this->frequencyZoomMinHz_ = zoom_min;
                             this->frequencyZoomMaxHz_ = zoom_max;
                             emit this->frequencyRangeSelected(zoom_min, zoom_max);
+                            emit this->frequencyZoomChanged();
                         }
                     }
                 }
