@@ -215,7 +215,7 @@ Heat map notes:
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
 - `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
-- `Open playback...` opens a `.escn`/`.part` file. The heat map page then shows the scan playback bar with the file name, beamformer (or `Unknown` when an older file lacks the field), play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
+- `Open playback...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name and beamformer (or `Unknown` when an older file lacks the field), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
@@ -342,10 +342,13 @@ After loading completes, the client automatically switches to the `Output wavefo
 
 ### 9.2 Playback Controls
 
+The top playback info bar shows:
+
+- File name: hovering shows the full path.
+- Beamformer: shows `beamformer` from the file header; older files without the field show `Unknown`.
+
 The playback control bar contains:
 
-- File name label: hovering shows the full path.
-- Beamformer label: shows `beamformer` from the file header; older files without the field show `Unknown`.
 - `Play` / `Pause`: plays or pauses. Playback pauses automatically at the end.
 - `Time range...`: opens the time range selection dialog.
 - `-` / `+`: zoom the time axis out or in.

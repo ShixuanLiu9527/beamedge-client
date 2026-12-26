@@ -465,6 +465,7 @@ namespace beamedge
             QPushButton *playbackPanRightButton_ = nullptr;
             QPushButton *playbackCloseButton_ = nullptr;
             QPushButton *playbackExportButton_ = nullptr;
+            QWidget *playbackInfoBar_ = nullptr;
             QLabel *playbackFileLabel_ = nullptr;
             QLabel *playbackBeamformerLabel_ = nullptr;
             QSlider *playbackSlider_ = nullptr;
@@ -478,6 +479,7 @@ namespace beamedge
             QWidget *scanPlaybackBar_ = nullptr;
             QPushButton *scanPlaybackToggleButton_ = nullptr;
             QPushButton *scanPlaybackCloseButton_ = nullptr;
+            QWidget *scanPlaybackInfoBar_ = nullptr;
             QLabel *scanPlaybackFileLabel_ = nullptr;
             QLabel *scanPlaybackBeamformerLabel_ = nullptr;
             QSlider *scanPlaybackSlider_ = nullptr;

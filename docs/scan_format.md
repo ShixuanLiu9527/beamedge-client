@@ -68,6 +68,6 @@ alt,az,spl_db
 ## Playback
 
 - Use `Scan playback...` in the `Spatial scan` group or `--scan-playback file.escn`.
-- The scan playback bar shows the file name, beamformer (or `Unknown` for old files), play/pause, frame index, relative time and a frame slider.
+- The scan playback top info bar shows the file name and beamformer (or `Unknown` for old files); the playback bar shows play/pause, frame index, relative time and a frame slider.
 - While scan playback is active, live scan frames continue to be received and recorded but do not replace the displayed playback frame.
 - Switch between `SPL` and `Sound pressure` display modes at any time.

@@ -40,6 +40,12 @@ QFrame#plotCard {
     border-radius: 8px;
 }
 
+QFrame#playbackInfoBar {
+    background: #303030;
+    border: 1px solid #444444;
+    border-radius: 5px;
+}
+
 QTabWidget#mainTabs {
     background: transparent;
     border: none;
@@ -629,6 +635,12 @@ QFrame#plotCard {
     background: #ffffff;
     border: 1px solid #dcdcdc;
     border-radius: 8px;
+}
+
+QFrame#playbackInfoBar {
+    background: #f4f4f4;
+    border: 1px solid #d4d4d4;
+    border-radius: 5px;
 }
 
 QTabWidget#mainTabs {

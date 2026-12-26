@@ -27,11 +27,40 @@ namespace
     constexpr double kPi = 3.14159265358979323846;
     constexpr int kMaxStftFrames = 2000;
 
-    QString FormatFrequency(double hz)
+    QString FormatFrequency(double hz, double step = 0.0)
     {
+        const double abs_step = std::abs(step);
+        if (!std::isfinite(abs_step) || abs_step <= 0.0)
+        {
+            if (hz >= 1000.0)
+                return QStringLiteral("%1k").arg(hz / 1000.0, 0, 'f',
+                                                 hz >= 10000.0 ? 0 : 1);
+            return QStringLiteral("%1").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
+        }
         if (hz >= 1000.0)
-            return QStringLiteral("%1k").arg(hz / 1000.0, 0, 'f', hz >= 10000.0 ? 0 : 1);
-        return QStringLiteral("%1").arg(hz, 0, 'f', hz >= 100.0 ? 0 : 1);
+        {
+            const double scaled_step = abs_step / 1000.0;
+            const int needed = static_cast<int>(
+                std::ceil(-std::log10(scaled_step) - 1e-9));
+            const int decimals = std::clamp(std::max(1, needed), 1, 6);
+            return QStringLiteral("%1k").arg(hz / 1000.0, 0, 'f', decimals);
+        }
+        const int needed = static_cast<int>(
+            std::ceil(-std::log10(abs_step) - 1e-9));
+        int decimals = std::max(hz >= 100.0 ? 0 : 1, needed);
+        decimals = std::clamp(decimals, 0, 6);
+        return QStringLiteral("%1").arg(hz, 0, 'f', decimals);
+    }
+
+    QString FormatTimeAxis(double seconds, double step)
+    {
+        int decimals = 2;
+        if (std::isfinite(step) && step > 0.0)
+            decimals = std::max(
+                decimals,
+                static_cast<int>(std::ceil(-std::log10(step) - 1e-9)));
+        decimals = std::clamp(decimals, 0, 6);
+        return QString::number(seconds, 'f', decimals);
     }
 
     double WindowValue(beamedge::client::SpectrumWindow window, int index, int count)
@@ -976,13 +1005,16 @@ void beamedge::client::SpectrumWidget::drawSpectrumMeasureCursors(
     const double frequency_a = result.frequencies.value(bin_a, minFrequency);
     const double frequency_b = result.frequencies.value(bin_b, max_frequency);
     const double delta_frequency = std::abs(frequency_b - frequency_a);
+    const double bin_step =
+        bins > 1 ? std::abs(result.frequencies.value(1) - result.frequencies.value(0))
+                 : 0.0;
     const double power_db = 10.0 * std::log10(std::max(1e-24, band_power));
     const double rms = std::sqrt(std::max(0.0, band_power * 0.5));
 
     const QString line1 = QStringLiteral("A=%1 Hz  B=%2 Hz  Δf=%3 Hz")
-                               .arg(FormatFrequency(frequency_a),
-                                    FormatFrequency(frequency_b),
-                                    FormatFrequency(delta_frequency));
+                               .arg(FormatFrequency(frequency_a, bin_step),
+                                    FormatFrequency(frequency_b, bin_step),
+                                    FormatFrequency(delta_frequency, bin_step));
     const QString line2 = powerDb
                               ? QStringLiteral("P=%1 dB  RMS=%2").arg(power_db, 0, 'f', 1).arg(rms, 0, 'f', 4)
                               : QStringLiteral("P=%1  RMS=%2").arg(band_power, 0, 'e', 3).arg(rms, 0, 'f', 4);
@@ -1023,6 +1055,10 @@ void beamedge::client::SpectrumWidget::drawStftHover(QPainter &painter, const QR
         0, result.stftBins - 1);
     const double time = result.stftStartSeconds + result.stftTimes.value(frame, 0.0);
     const double frequency = result.stftFrequencies.value(bin, 0.0);
+    const double bin_step =
+        result.stftBins > 1
+            ? std::abs(result.stftFrequencies.value(1) - result.stftFrequencies.value(0))
+            : 0.0;
     const double magnitude = result.stftMagnitudes.value(frame * result.stftBins + bin, 0.0f);
     const QString value_text = powerDb
                                    ? QStringLiteral("%1 dB").arg(
@@ -1030,7 +1066,7 @@ void beamedge::client::SpectrumWidget::drawStftHover(QPainter &painter, const QR
                                    : QString::number(magnitude, 'e', 2);
     const QString text = QStringLiteral("t=%1 s  f=%2 Hz  A=%3")
                              .arg(time, 0, 'f', 3)
-                             .arg(FormatFrequency(frequency), value_text);
+                             .arg(FormatFrequency(frequency, bin_step), value_text);
 
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setPen(QPen(QColor(230, 230, 230, 150), 1.0, Qt::DashLine));
@@ -1564,6 +1600,8 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
         const double min_frequency =
             std::clamp(result.displayMinHz, 0.0, max_frequency);
         const double frequency_span = std::max(1e-9, max_frequency - min_frequency);
+        const double frequency_tick_step = frequency_span / 4.0;
+        const double time_tick_step = result.stftDurationSeconds / 4.0;
         painter.setPen(QPen(kGrid, 1));
         painter.drawRect(heat);
         for (int i = 0; i <= 4; ++i)
@@ -1571,19 +1609,20 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
             const int y = heat.top() + heat.height() * i / 4;
             painter.setPen(kAxis);
             QString frequency_text = FormatFrequency(
-                min_frequency + frequency_span * (4 - i) / 4.0);
+                min_frequency + frequency_span * (4 - i) / 4.0,
+                frequency_tick_step);
             if (i == 0)
                 frequency_text += QStringLiteral(" Hz");
             painter.drawText(QRect(2, y - 9, heat.left() - 8, 18),
                              Qt::AlignRight | Qt::AlignVCenter,
                              frequency_text);
             const int x = heat.left() + heat.width() * i / 4;
-            painter.drawText(QRect(x - 36, heat.bottom() + 4, 72, 16),
+            painter.drawText(QRect(x - 48, heat.bottom() + 4, 96, 16),
                              Qt::AlignHCenter | Qt::AlignTop,
-                             QStringLiteral("%1 s").arg(
+                             QStringLiteral("%1 s").arg(FormatTimeAxis(
                                  result.stftStartSeconds +
                                      result.stftDurationSeconds * i / 4.0,
-                                 0, 'f', 2));
+                                 time_tick_step)));
         }
 
         if (show_bar)
@@ -1624,8 +1663,12 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
             const double delta_seconds =
                 std::abs(this->stftCursorB_ - this->stftCursorA_) *
                 result.stftDurationSeconds;
+            const int delta_decimals = std::clamp(
+                std::max(3, static_cast<int>(std::ceil(
+                                -std::log10(std::max(1e-9, delta_seconds)) - 1e-9))),
+                3, 6);
             const QString delta_text =
-                QStringLiteral("Δt=%1 s").arg(delta_seconds, 0, 'f', 3);
+                QStringLiteral("Δt=%1 s").arg(delta_seconds, 0, 'f', delta_decimals);
             painter.setPen(kAxis);
             painter.setFont(this->font());
             painter.drawText(QRect(0, 6, size.width() - 16, 18),
@@ -1692,15 +1735,17 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
         painter.setPen(QPen(kGrid, 1));
     }
     painter.setPen(kAxis);
+    const double frequency_tick_step = frequency_span / 4.0;
     for (int i = 0; i <= 4; ++i)
     {
         const int x = plot.left() + plot.width() * i / 4;
         painter.setPen(QPen(kGrid, 1));
         painter.drawLine(x, plot.top(), x, plot.bottom());
         painter.setPen(kAxis);
-        painter.drawText(QRect(x - 30, plot.bottom() + 4, 60, 16),
+        painter.drawText(QRect(x - 40, plot.bottom() + 4, 80, 16),
                          Qt::AlignHCenter | Qt::AlignTop,
-                         FormatFrequency(min_frequency + frequency_span * i / 4.0));
+                         FormatFrequency(min_frequency + frequency_span * i / 4.0,
+                                         frequency_tick_step));
     }
 
     const int bins = std::min(result.frequencies.size(), result.magnitudes.size());
@@ -1881,8 +1926,12 @@ void beamedge::client::SpectrumWidget::paintScene(QPainter &painter, const QSize
             const QString amplitude_text = spectrum_power_db
                                                ? QStringLiteral("%1 dB").arg(display_value, 0, 'f', 1)
                                                : QString::number(magnitude, 'e', 2);
+            const double bin_step =
+                bins > 1 ? std::abs(result.frequencies.value(1) -
+                                    result.frequencies.value(0))
+                         : 0.0;
             const QString text = QStringLiteral("f=%1 Hz  A=%2")
-                                     .arg(FormatFrequency(frequency),
+                                     .arg(FormatFrequency(frequency, bin_step),
                                           amplitude_text);
             const QFontMetrics metrics(this->font());
             const int text_width = metrics.horizontalAdvance(text) + 14;
@@ -1927,8 +1976,8 @@ void beamedge::client::SpectrumWidget::drawFrequencySelection(
         minFrequency + static_cast<double>(right - plot.left()) /
                            std::max(1, plot.width()) * span;
     const QString text = QStringLiteral("%1 – %2 Hz")
-                             .arg(FormatFrequency(frequency_left),
-                                  FormatFrequency(frequency_right));
+                             .arg(FormatFrequency(frequency_left, frequencySpan / 4.0),
+                                  FormatFrequency(frequency_right, frequencySpan / 4.0));
     painter.setFont(this->font());
     const QFontMetrics metrics(painter.font());
     const int width = metrics.horizontalAdvance(text) + 12;

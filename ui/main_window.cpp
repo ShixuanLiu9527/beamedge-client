@@ -1153,22 +1153,29 @@ void beamedge::client::MainWindow::buildUi()
     this->playbackPanRightButton_->setFixedWidth(28);
     this->playbackPanRightButton_->setProperty("compact", true);
     this->playbackPanRightButton_->setToolTip(I18N("向右移动波形."));
+    this->playbackInfoBar_ = new QFrame;
+    this->playbackInfoBar_->setObjectName(QStringLiteral("playbackInfoBar"));
+    auto *playback_info_layout = new QHBoxLayout(this->playbackInfoBar_);
+    playback_info_layout->setContentsMargins(10, 5, 10, 5);
+    playback_info_layout->setSpacing(18);
     this->playbackFileLabel_ = new QLabel;
     this->playbackFileLabel_->setMinimumWidth(0);
-    this->playbackFileLabel_->setMaximumWidth(260);
     this->playbackFileLabel_->setToolTip(I18N("当前打开的 .ebf 回放文件."));
     this->playbackBeamformerLabel_ = new QLabel;
     this->playbackBeamformerLabel_->setProperty("role", "hint");
     this->playbackBeamformerLabel_->setToolTip(
         I18N("录制文件中标注的波束形成器; 旧版本文件缺少该字段时显示为未知."));
+    playback_info_layout->addWidget(this->playbackFileLabel_);
+    playback_info_layout->addWidget(this->playbackBeamformerLabel_);
+    playback_info_layout->addStretch(1);
+    this->playbackInfoBar_->setVisible(false);
+    wave_controls_layout->insertWidget(0, this->playbackInfoBar_);
     this->playbackSlider_ = new QSlider(Qt::Horizontal);
     this->playbackSlider_->setRange(0, 0);
     this->playbackSlider_->setToolTip(
         I18N("拖动定位回放位置;移到已选时间段之外会清除时间段."));
     this->playbackTimeLabel_ = new QLabel(QStringLiteral("00:00.000 / 00:00.000"));
     this->playbackTimeLabel_->setToolTip(I18N("当前回放位置 / 录制总时长."));
-    playback_layout->addWidget(this->playbackFileLabel_);
-    playback_layout->addWidget(this->playbackBeamformerLabel_);
     playback_layout->addWidget(this->playbackToggleButton_);
     playback_layout->addWidget(this->playbackRangeButton_);
     playback_layout->addWidget(this->playbackExportButton_);
@@ -1624,21 +1631,27 @@ void beamedge::client::MainWindow::buildUi()
     this->scanExportCsvButton_ = MakeButton(I18N("导出 CSV..."));
     this->scanExportCsvButton_->setToolTip(
         I18N("导出当前显示帧的 alt,az,SPL(dB) 三列 CSV."));
+    this->scanPlaybackInfoBar_ = new QFrame;
+    this->scanPlaybackInfoBar_->setObjectName(QStringLiteral("playbackInfoBar"));
+    auto *scan_info_layout = new QHBoxLayout(this->scanPlaybackInfoBar_);
+    scan_info_layout->setContentsMargins(10, 5, 10, 5);
+    scan_info_layout->setSpacing(18);
     this->scanPlaybackFileLabel_ = new QLabel;
     this->scanPlaybackFileLabel_->setMinimumWidth(0);
-    this->scanPlaybackFileLabel_->setMaximumWidth(240);
     this->scanPlaybackFileLabel_->setToolTip(I18N("当前打开的 .escn 扫描录制文件."));
     this->scanPlaybackBeamformerLabel_ = new QLabel;
     this->scanPlaybackBeamformerLabel_->setProperty("role", "hint");
     this->scanPlaybackBeamformerLabel_->setToolTip(
         I18N("录制文件中标注的波束形成器; 旧版本文件缺少该字段时显示为未知."));
+    scan_info_layout->addWidget(this->scanPlaybackFileLabel_);
+    scan_info_layout->addWidget(this->scanPlaybackBeamformerLabel_);
+    scan_info_layout->addStretch(1);
+    this->scanPlaybackInfoBar_->setVisible(false);
     this->scanPlaybackSlider_ = new QSlider(Qt::Horizontal);
     this->scanPlaybackSlider_->setRange(0, 0);
     this->scanPlaybackSlider_->setToolTip(I18N("拖动定位扫描录制帧."));
     this->scanPlaybackTimeLabel_ = new QLabel(I18N("帧 0/0"));
     this->scanPlaybackTimeLabel_->setToolTip(I18N("当前扫描帧 / 总帧数及相对录制时间."));
-    scan_playback_layout->addWidget(this->scanPlaybackFileLabel_);
-    scan_playback_layout->addWidget(this->scanPlaybackBeamformerLabel_);
     scan_playback_layout->addWidget(this->scanPlaybackToggleButton_);
     scan_playback_layout->addWidget(this->scanPlaybackCloseButton_);
     scan_playback_layout->addWidget(this->scanExportCsvButton_);
@@ -1672,6 +1685,7 @@ void beamedge::client::MainWindow::buildUi()
     inference_panel_layout->addWidget(inference_scroll, 1);
 
     /* Keep both data panels starting at the same vertical position. */
+    heat_controls_layout->addWidget(this->scanPlaybackInfoBar_);
     heat_controls_layout->addLayout(heat_toolbar);
     heat_controls_layout->addWidget(this->scanPlaybackBar_);
     heat_layout->addWidget(heat_controls_card);
@@ -3823,6 +3837,8 @@ void beamedge::client::MainWindow::enterPlayback()
     this->playbackRangeStart_ = 0;
     this->playbackRangeEnd_ = 0;
     this->playbackBar_->setVisible(true);
+    if (this->playbackInfoBar_ != nullptr)
+        this->playbackInfoBar_->setVisible(true);
     if (this->playbackCloseButton_ != nullptr)
         this->playbackCloseButton_->setVisible(true);
     if (this->playbackBeamformerLabel_ != nullptr)
@@ -3960,6 +3976,8 @@ void beamedge::client::MainWindow::exitPlayback()
     this->updateWaveformApplyFeedback();
     this->waveformWidget_->resetView();
     this->playbackBar_->setVisible(false);
+    if (this->playbackInfoBar_ != nullptr)
+        this->playbackInfoBar_->setVisible(false);
     this->playbackFileLabel_->clear();
     if (this->playbackBeamformerLabel_ != nullptr)
         this->playbackBeamformerLabel_->clear();
@@ -4888,6 +4906,7 @@ bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
     this->scanPlaybackIndex_ = 0;
     this->scanPlaybackIntervalMs_ = interval_ms;
     this->scanPlaybackActive_ = true;
+    this->scanPlaybackInfoBar_->setVisible(true);
     this->scanPlaybackBar_->setVisible(true);
     this->scanPlaybackFileLabel_->setText(QFileInfo(path).fileName());
     this->scanPlaybackFileLabel_->setToolTip(path);
@@ -5018,6 +5037,8 @@ void beamedge::client::MainWindow::exitScanPlayback()
     this->pauseScanPlayback();
     this->scanPlaybackActive_ = false;
     this->scanPlaybackBar_->setVisible(false);
+    if (this->scanPlaybackInfoBar_ != nullptr)
+        this->scanPlaybackInfoBar_->setVisible(false);
     this->scanPlaybackFileLabel_->clear();
     if (this->scanPlaybackBeamformerLabel_ != nullptr)
         this->scanPlaybackBeamformerLabel_->clear();
