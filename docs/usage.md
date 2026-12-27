@@ -434,7 +434,7 @@ p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
 
 The pressure waveform is resampled from the recording sample rate to the audio output device format (the source rate is used directly when the device supports it; otherwise it is resampled to a supported rate while preserving pitch and duration). New `.ebf` recordings save the server's `op_amp_gain` and `sensitivity_at_1khz_db`. Older files without calibration fields fall back to the current server calibration, then to defaults of gain 1.0 and sensitivity 0 dB.
 
-Digital full-scale peak (0 dBFS) corresponds to 20 Pa peak (120 dB SPL peak); for example, a 94 dB SPL RMS sine wave is about -23 dBFS. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
+Digital full-scale peak (0 dBFS) corresponds to 0.05 Pa peak (about 68 dB SPL peak) so lower-level recordings remain clearly audible; when playback starts the current range peak is scanned and, if it exceeds 98% of full scale, the whole segment is scaled down proportionally to avoid clipping. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
 
 ## 10. Software Settings
 

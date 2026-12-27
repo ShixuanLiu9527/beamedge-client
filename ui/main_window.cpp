@@ -4241,7 +4241,7 @@ void beamedge::client::MainWindow::startPlaybackAudio()
                          .arg(this->audioPlayer_->outputSampleRateHz(), 0, 'f', 0)
                          .arg(this->playbackOpAmpGain_, 0, 'g', 8)
                          .arg(this->playbackSensitivityDb_, 0, 'f', 2)
-                         .arg(kAudioFullScalePressurePeakPa, 0, 'f', 1));
+                         .arg(kAudioFullScalePressurePeakPa, 0, 'f', 2));
 }
 
 void beamedge::client::MainWindow::stopPlaybackAudio()

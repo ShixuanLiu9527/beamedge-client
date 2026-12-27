@@ -9,10 +9,12 @@ namespace beamedge
     namespace client
     {
         /**
-         * Peak digital audio full scale corresponds to 20 Pa, i.e. 120 dB SPL peak
-         * (20e-6 Pa reference). A 94 dB SPL RMS sine is therefore about -23 dBFS.
+         * Peak digital audio full scale corresponds to 0.05 Pa, about 68 dB SPL
+         * peak (20e-6 Pa reference), so quiet recordings remain audible. The audio
+         * player also scales down a playback segment whose peak exceeds 98% of full
+         * scale to avoid clipping.
          */
-        constexpr double kAudioFullScalePressurePeakPa = 20.0;
+        constexpr double kAudioFullScalePressurePeakPa = 0.05;
         constexpr double kSplReferencePa = 20e-6;
 
         /**
