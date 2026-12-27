@@ -235,17 +235,11 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         1.0, 1000000.0, this->algorithmValues_.snapshotWindow);
     this->covarianceIndexSpin_ = MakeDoubleSpin(
         0.0, 0.9, this->algorithmValues_.covarianceAverage);
-    auto *fs_row = new QHBoxLayout;
-    fs_row->setContentsMargins(0, 0, 0, 0);
-    fs_row->setSpacing(6);
-    fs_row->addWidget(this->samplingFrequencySpin_, 1);
+    algorithm_form->addRow(I18N("采样率 fs"), this->samplingFrequencySpin_);
     this->hardwareFsLabel_ = new QLabel(I18N("实际 -"));
-    this->hardwareFsLabel_->setObjectName(QStringLiteral("fsActualBadge"));
-    this->hardwareFsLabel_->setAlignment(Qt::AlignCenter);
-    this->hardwareFsLabel_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    this->hardwareFsLabel_->setProperty("role", "hint");
     this->hardwareFsLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
-    fs_row->addWidget(this->hardwareFsLabel_);
-    algorithm_form->addRow(I18N("采样率 fs"), fs_row);
+    algorithm_form->addRow(QString(), this->hardwareFsLabel_);
     algorithm_form->addRow(I18N("声速"), this->waveVelocitySpin_);
     algorithm_form->addRow(I18N("通带下限"), this->lowerFrequencySpin_);
     algorithm_form->addRow(I18N("通带上限"), this->upperFrequencySpin_);

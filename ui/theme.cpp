@@ -174,15 +174,6 @@ QLabel[role="status"] {
     color: #b5b5b5;
 }
 
-QLabel#fsActualBadge {
-    background: #303030;
-    color: #cfcfcf;
-    border: 1px solid #474747;
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-size: 11px;
-}
-
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
     background: #242424;
     color: #e2e2e2;
@@ -778,15 +769,6 @@ QToolButton#panelHelp:hover {
 
 QLabel[role="status"] {
     color: #555555;
-}
-
-QLabel#fsActualBadge {
-    background: #f4f4f4;
-    color: #555555;
-    border: 1px solid #d4d4d4;
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-size: 11px;
 }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {

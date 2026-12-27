@@ -891,17 +891,11 @@ void beamedge::client::MainWindow::buildUi()
     algorithm_panel->contentLayout()->addLayout(algorithm_form);
     this->fsSpin_ = MakeDoubleSpin(10.0, 120000.0, this->algorithmValues_.samplingFrequency,
                                    QStringLiteral(" Hz"));
-    auto *fs_row = new QHBoxLayout;
-    fs_row->setContentsMargins(0, 0, 0, 0);
-    fs_row->setSpacing(6);
-    fs_row->addWidget(this->fsSpin_, 1);
+    algorithm_form->addRow(I18N("采样率 fs"), this->fsSpin_);
     this->fsActualLabel_ = new QLabel(I18N("实际 -"));
-    this->fsActualLabel_->setObjectName(QStringLiteral("fsActualBadge"));
-    this->fsActualLabel_->setAlignment(Qt::AlignCenter);
-    this->fsActualLabel_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    this->fsActualLabel_->setProperty("role", "hint");
     this->fsActualLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
-    fs_row->addWidget(this->fsActualLabel_);
-    algorithm_form->addRow(I18N("采样率 fs"), fs_row);
+    algorithm_form->addRow(QString(), this->fsActualLabel_);
     this->moreAlgorithmButton_ = MakeButton(I18N("其他算法参数"));
     SetButtonIcon(this->moreAlgorithmButton_, QStringLiteral("sliders"), kIconIdle);
     this->moreAlgorithmButton_->setToolTip(
