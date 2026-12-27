@@ -23,6 +23,7 @@
 #include <QFileDialog>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
@@ -60,6 +61,7 @@
 #include <QStringConverter>
 #include <QStringList>
 #include <QStyle>
+#include <QStyleOptionSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTextDocument>
@@ -108,6 +110,38 @@ namespace
         if (!suffix.isEmpty())
             spin->setSuffix(suffix);
         return spin;
+    }
+
+    void FitSpinBoxWidth(QDoubleSpinBox *spin)
+    {
+        if (spin == nullptr)
+            return;
+        spin->ensurePolished();
+        const QString text = spin->prefix() + spin->textFromValue(spin->value()) + spin->suffix();
+        const QFontMetrics metrics(spin->font());
+        const int digit_width = std::max(1, metrics.horizontalAdvance(QStringLiteral("0")));
+        const int probe_width = 200;
+        QStyleOptionSpinBox option;
+        option.initFrom(spin);
+        option.rect = QRect(0, 0, probe_width, std::max(24, spin->sizeHint().height()));
+        option.subControls = QStyle::SC_All;
+        const QRect edit_rect = spin->style()->subControlRect(
+            QStyle::CC_SpinBox, &option, QStyle::SC_SpinBoxEditField, spin);
+        const int chrome = probe_width - std::max(0, edit_rect.width());
+        const int width = chrome + metrics.horizontalAdvance(text) + digit_width + 2;
+        spin->setFixedWidth(std::max(40, width));
+    }
+
+    void EnableFitSpinBoxWidth(QDoubleSpinBox *spin)
+    {
+        if (spin == nullptr)
+            return;
+        spin->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        spin->setMinimumWidth(0);
+        QObject::connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+                         spin, [spin](double)
+                         { FitSpinBoxWidth(spin); });
+        FitSpinBoxWidth(spin);
     }
 
     QPushButton *MakeButton(const QString &text)
@@ -891,9 +925,11 @@ void beamedge::client::MainWindow::buildUi()
     algorithm_panel->contentLayout()->addLayout(algorithm_form);
     this->fsSpin_ = MakeDoubleSpin(10.0, 120000.0, this->algorithmValues_.samplingFrequency,
                                    QStringLiteral(" Hz"));
+    EnableFitSpinBoxWidth(this->fsSpin_);
     algorithm_form->addRow(I18N("采样率 fs"), this->fsSpin_);
     this->fsActualLabel_ = new QLabel(I18N("实际硬件分频: -"));
     this->fsActualLabel_->setProperty("role", "hint");
+    this->fsActualLabel_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     this->fsActualLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
     algorithm_form->addRow(QString(), this->fsActualLabel_);
     this->moreAlgorithmButton_ = MakeButton(I18N("其他算法参数"));
@@ -917,6 +953,7 @@ void beamedge::client::MainWindow::buildUi()
 
     /* Beam control */
     auto *beam_panel = new PanelCard(I18N("波束控制"));
+    this->beamControlPanel_ = beam_panel;
     auto *beam_form = MakeFormLayout();
     beam_panel->contentLayout()->addLayout(beam_form);
     auto *beamformer_combo = new RoundedComboBox;
@@ -962,18 +999,19 @@ void beamedge::client::MainWindow::buildUi()
     beam_form->addRow(run_buttons);
     this->altSpin_ = MakeDoubleSpin(-90.0, 90.0, 90.0, QStringLiteral(" °"));
     this->altSpin_->setSingleStep(0.1);
-    this->altSpin_->setMinimumWidth(86);
+    EnableFitSpinBoxWidth(this->altSpin_);
     this->azSpin_ = MakeDoubleSpin(-180.0, 180.0, 0.0, QStringLiteral(" °"));
     this->azSpin_->setSingleStep(0.1);
-    this->azSpin_->setMinimumWidth(86);
+    EnableFitSpinBoxWidth(this->azSpin_);
     auto *direction_row = new QHBoxLayout;
     direction_row->setContentsMargins(0, 0, 0, 0);
     direction_row->setSpacing(8);
     direction_row->addWidget(new QLabel(I18N("指向")));
     direction_row->addWidget(new QLabel(QStringLiteral("alt")));
-    direction_row->addWidget(this->altSpin_, 1);
+    direction_row->addWidget(this->altSpin_);
     direction_row->addWidget(new QLabel(QStringLiteral("az")));
-    direction_row->addWidget(this->azSpin_, 1);
+    direction_row->addWidget(this->azSpin_);
+    direction_row->addStretch(1);
     beam_form->addRow(direction_row);
     this->applyRedirectButton_ = MakeButton(I18N("应用指向"));
     this->applyRedirectButton_->setProperty("accent", true);
@@ -985,11 +1023,12 @@ void beamedge::client::MainWindow::buildUi()
     this->openPlaybackButton_ = MakeButton(I18N("打开回放..."));
     SetButtonIcon(this->openPlaybackButton_, QStringLiteral("open"), kIconIdle);
     this->openPlaybackButton_->setToolTip(I18N("载入 .ebf 录制文件并在波形页回放."));
+    beam_panel->addHeaderWidget(this->openPlaybackButton_);
     auto *record_row = new QHBoxLayout;
     record_row->setContentsMargins(0, 0, 0, 0);
     record_row->setSpacing(8);
+    record_row->addStretch(1);
     record_row->addWidget(this->recordButton_);
-    record_row->addWidget(this->openPlaybackButton_);
     beam_form->addRow(record_row);
     connect(this->beamformerCombo_, &QComboBox::currentTextChanged,
             this, [this](const QString &)
@@ -1017,6 +1056,7 @@ void beamedge::client::MainWindow::buildUi()
 
     /* Scan */
     auto *scan_panel = new PanelCard(I18N("空间扫描"));
+    this->scanControlPanel_ = scan_panel;
     auto *scan_form = MakeFormLayout();
     scan_panel->contentLayout()->addLayout(scan_form);
     auto *scan_buttons = new QHBoxLayout;
@@ -1038,8 +1078,9 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->scanOpenPlaybackButton_, QStringLiteral("open"), kIconIdle);
     this->scanOpenPlaybackButton_->setToolTip(
         I18N("打开 .escn 扫描录制并在半球图上回放."));
+    scan_panel->addHeaderWidget(this->scanOpenPlaybackButton_);
+    scan_file_buttons->addStretch(1);
     scan_file_buttons->addWidget(this->scanRecordButton_);
-    scan_file_buttons->addWidget(this->scanOpenPlaybackButton_);
     scan_form->addRow(scan_file_buttons);
     scan_panel->setHelpText(
         I18N("扫描参数在 设置 中修改, 重新开启扫描后生效."));
@@ -1919,6 +1960,9 @@ void beamedge::client::MainWindow::buildUi()
             });
     connect(this->scanPlaybackSlider_, &QSlider::sliderPressed, this, [this]()
             { this->pauseScanPlayback(); });
+    connect(this->tabs_, &QTabWidget::currentChanged, this, [this](int index)
+            { this->updateLeftPanelsForTab(index); });
+    this->updateLeftPanelsForTab(this->tabs_->currentIndex());
     connect(this->recordButton_, &QPushButton::clicked, this, &MainWindow::onRecordClicked);
     connect(this->openPlaybackButton_, &QPushButton::clicked, this, &MainWindow::onOpenPlayback);
     connect(this->playbackToggleButton_, &QPushButton::clicked, this, &MainWindow::onPlaybackToggle);
@@ -6343,6 +6387,14 @@ void beamedge::client::MainWindow::updateHardwareFsUi()
     if (this->settingsDialog_ != nullptr)
         this->settingsDialog_->setHardwareSamplingFrequency(
             this->hardwareSamplingFrequency_, this->hardwareConfiguredFrequency_);
+}
+
+void beamedge::client::MainWindow::updateLeftPanelsForTab(int index)
+{
+    if (this->beamControlPanel_ != nullptr)
+        this->beamControlPanel_->setVisible(index == 0);
+    if (this->scanControlPanel_ != nullptr)
+        this->scanControlPanel_->setVisible(index == 1);
 }
 
 void beamedge::client::MainWindow::updateSaveStatusUi()

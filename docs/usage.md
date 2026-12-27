@@ -55,10 +55,10 @@ The left side is the operation area. From top to bottom:
 
 - `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
-- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback.
-- `Spatial scan`: a scan toggle, scan recording, and scan playback.
+- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback. Shown only on the `Output waveform` tab; `Open playback...` sits in the panel header to the left of `?`, and the record button is right-aligned.
+- `Spatial scan`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open playback...` sits in the panel header to the left of `?`, and the record button is right-aligned.
 
-The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
+The Connection & restart and Algorithm parameters panels are shown on both tabs. The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
 
 The right side contains tabs:
 

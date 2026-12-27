@@ -238,6 +238,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     algorithm_form->addRow(I18N("采样率 fs"), this->samplingFrequencySpin_);
     this->hardwareFsLabel_ = new QLabel(I18N("实际硬件分频: -"));
     this->hardwareFsLabel_->setProperty("role", "hint");
+    this->hardwareFsLabel_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     this->hardwareFsLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
     algorithm_form->addRow(QString(), this->hardwareFsLabel_);
     algorithm_form->addRow(I18N("声速"), this->waveVelocitySpin_);

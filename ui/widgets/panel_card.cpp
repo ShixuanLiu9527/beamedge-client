@@ -18,6 +18,7 @@ beamedge::client::PanelCard::PanelCard(const QString &title, QWidget *parent)
     auto *header = new QHBoxLayout;
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(8);
+    this->header_ = header;
 
     auto *accent = new QFrame;
     accent->setObjectName(QStringLiteral("panelAccent"));
@@ -52,4 +53,12 @@ void beamedge::client::PanelCard::setHelpText(const QString &text)
 {
     this->helpButton_->setToolTip(text);
     this->helpButton_->setVisible(!text.isEmpty());
+}
+
+void beamedge::client::PanelCard::addHeaderWidget(QWidget *widget)
+{
+    if (widget == nullptr || this->header_ == nullptr)
+        return;
+    const int index = this->header_->indexOf(this->helpButton_);
+    this->header_->insertWidget(index >= 0 ? index : this->header_->count(), widget);
 }

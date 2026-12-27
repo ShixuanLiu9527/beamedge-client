@@ -181,6 +181,7 @@ namespace beamedge
             QString activeNoBfChannel() const;
             void updateApplyFeedback();
             void updateHardwareFsUi();
+            void updateLeftPanelsForTab(int index);
             void updateSaveStatusUi();
             void updateStatusLabels();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
@@ -482,6 +483,8 @@ namespace beamedge
             QPushButton *playbackPanRightButton_ = nullptr;
             QPushButton *playbackCloseButton_ = nullptr;
             QPushButton *playbackExportButton_ = nullptr;
+            QWidget *beamControlPanel_ = nullptr;
+            QWidget *scanControlPanel_ = nullptr;
             QWidget *playbackInfoBar_ = nullptr;
             QLabel *playbackFileLabel_ = nullptr;
             QLabel *playbackBeamformerLabel_ = nullptr;
