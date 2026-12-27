@@ -10,9 +10,17 @@
 namespace
 {
     // Edge-style switch proportions (track width : height) used as the base
-    // design size before scaling to the current text line height.
+    // design size before scaling to the current text glyph height.
     constexpr double kToggleBaseWidth = 55.0;
     constexpr double kToggleBaseHeight = 31.0;
+
+    int VisualTextHeight(const QFontMetrics &metrics)
+    {
+        const int glyph_height =
+            metrics.tightBoundingRect(QStringLiteral("中Ag")).height();
+        return std::max(10, glyph_height > 0 ? glyph_height
+                                             : metrics.capHeight());
+    }
 }
 
 beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
@@ -37,13 +45,11 @@ beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
 QSize beamedge::client::ToggleSwitch::sizeHint() const
 {
     const QFontMetrics metrics = this->fontMetrics();
-    const int glyph_height =
-        metrics.tightBoundingRect(QStringLiteral("中Ag")).height();
-    const int height = std::max(10, glyph_height > 0 ? glyph_height
-                                                     : metrics.capHeight());
-    const int width = qRound(static_cast<double>(height) * kToggleBaseWidth /
-                             kToggleBaseHeight);
-    return QSize(width, height);
+    const int text_height = VisualTextHeight(metrics);
+    const int width = qRound(static_cast<double>(text_height) *
+                             kToggleBaseWidth / kToggleBaseHeight);
+    // Reserve the full text line height so layouts align the switch with labels.
+    return QSize(width, std::max(metrics.height(), text_height));
 }
 
 void beamedge::client::ToggleSwitch::setPosition(qreal position)
@@ -63,8 +69,8 @@ void beamedge::client::ToggleSwitch::setCheckedImmediately(bool checked)
 
 QRectF beamedge::client::ToggleSwitch::trackRect() const
 {
-    const qreal scale = std::min(this->width() / kToggleBaseWidth,
-                                 this->height() / kToggleBaseHeight);
+    const qreal scale = VisualTextHeight(this->fontMetrics()) /
+                        kToggleBaseHeight;
     const qreal width = kToggleBaseWidth * scale;
     const qreal height = kToggleBaseHeight * scale;
     const QRectF scaled((this->width() - width) / 2.0,
