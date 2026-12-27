@@ -792,6 +792,7 @@
   "服务端未返回 hardware_fs, 使用配置 fs 或帧采样率": "Server did not return hardware_fs; using configured fs or frame sample rate",
   "波形缓存已按实际采样率 %1 Hz 重新初始化 (配置 fs=%2 Hz)": "Waveform buffer reinitialized at actual sample rate %1 Hz (configured fs=%2 Hz)",
   "静音": "Mute",
+  "取消静音": "Unmute",
   "采样率: %1 Hz": "Sample rate: %1 Hz",
   "采样率: -": "Sample rate: -",
   "带宽: %1–%2 Hz": "Bandwidth: %1–%2 Hz",

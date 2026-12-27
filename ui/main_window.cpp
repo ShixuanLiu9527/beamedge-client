@@ -529,6 +529,17 @@ namespace
         button->setIconSize(QSize(18, 18));
     }
 
+    void SetPlaybackMuteIcon(QPushButton *button, bool muted)
+    {
+        if (button == nullptr)
+            return;
+        button->setIcon(beamedge::client::makeSvgIcon(
+            muted ? QStringLiteral(":/icons/action/volume_mute.svg")
+                  : QStringLiteral(":/icons/action/volume_on.svg"),
+            QColor(255, 255, 255), 20));
+        button->setIconSize(QSize(18, 18));
+    }
+
     void SetApplyButtonState(QPushButton *button,
                              const QString &base_text,
                              const QString &pending_text,
@@ -1235,13 +1246,17 @@ void beamedge::client::MainWindow::buildUi()
     SetPlaybackPlayPauseIcon(this->playbackToggleButton_, false);
     this->playbackToggleButton_->setToolTip(
         I18N("播放/暂停当前回放;已选择时间段时只播放该段."));
-    this->playbackMuteButton_ = MakeButton(I18N("静音"));
+    this->playbackMuteButton_ = MakeButton(QString());
     this->playbackMuteButton_->setCheckable(true);
-    this->playbackMuteButton_->setToolTip(I18N("开启/关闭回放静音."));
+    this->playbackMuteButton_->setProperty("accent", true);
+    this->playbackMuteButton_->setProperty("compact", true);
+    this->playbackMuteButton_->setFixedSize(32, 26);
     this->playbackMuted_ =
         QSettings().value(QStringLiteral("playback/muted"), false).toBool();
     this->playbackMuteButton_->setChecked(this->playbackMuted_);
-    SetButtonAccent(this->playbackMuteButton_, this->playbackMuted_);
+    SetPlaybackMuteIcon(this->playbackMuteButton_, this->playbackMuted_);
+    this->playbackMuteButton_->setToolTip(
+        this->playbackMuted_ ? I18N("取消静音") : I18N("静音"));
     this->playbackVolumeSlider_ = new QSlider(Qt::Horizontal);
     this->playbackVolumeSlider_->setRange(0, 100);
     this->playbackVolumeSlider_->setFixedWidth(90);
@@ -2002,7 +2017,9 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->playbackMuteButton_, &QPushButton::toggled, this, [this](bool muted)
             {
                 this->playbackMuted_ = muted;
-                SetButtonAccent(this->playbackMuteButton_, muted);
+                SetPlaybackMuteIcon(this->playbackMuteButton_, muted);
+                this->playbackMuteButton_->setToolTip(
+                    muted ? I18N("取消静音") : I18N("静音"));
                 QSettings().setValue(QStringLiteral("playback/muted"), muted);
                 if (this->audioPlayer_ != nullptr)
                     this->audioPlayer_->setVolume(this->effectivePlaybackVolume());
