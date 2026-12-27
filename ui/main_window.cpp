@@ -1076,7 +1076,7 @@ void beamedge::client::MainWindow::buildUi()
     left_layout->addWidget(beam_panel);
 
     /* Scan */
-    auto *scan_panel = new PanelCard(I18N("空间扫描"));
+    auto *scan_panel = new PanelCard(I18N("扫描控制"));
     this->scanControlPanel_ = scan_panel;
     auto *scan_form = MakeFormLayout();
     scan_panel->contentLayout()->addLayout(scan_form);

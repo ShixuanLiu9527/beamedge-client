@@ -56,7 +56,7 @@ The left side is the operation area. From top to bottom:
 - `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
 - `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback. Shown only on the `Output waveform` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
-- `Spatial scan`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
+- `Scan control`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
 
 The Connection & restart and Algorithm parameters panels are shown on both tabs. The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
 
@@ -216,7 +216,7 @@ Heat map notes:
 ### 6.1 Scan Recording, Playback and CSV
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
-- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- `Start recording` in the `Scan control` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
 - `Open...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name, beamformer (or `Unknown` when an older file lacks the field), sample rate and bandwidth (or `-` when missing), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
