@@ -892,7 +892,7 @@ void beamedge::client::MainWindow::buildUi()
     this->fsSpin_ = MakeDoubleSpin(10.0, 120000.0, this->algorithmValues_.samplingFrequency,
                                    QStringLiteral(" Hz"));
     algorithm_form->addRow(I18N("采样率 fs"), this->fsSpin_);
-    this->fsActualLabel_ = new QLabel(I18N("实际 -"));
+    this->fsActualLabel_ = new QLabel(I18N("实际硬件分频: -"));
     this->fsActualLabel_->setProperty("role", "hint");
     this->fsActualLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
     algorithm_form->addRow(QString(), this->fsActualLabel_);
@@ -6328,8 +6328,8 @@ void beamedge::client::MainWindow::updateHardwareFsUi()
     const bool valid = this->hardwareSamplingFrequency_ > 0.0 &&
                        this->hardwareConfiguredFrequency_ > 0.0;
     const QString text = valid
-                             ? I18N("实际 %1 Hz").arg(this->hardwareSamplingFrequency_, 0, 'f', 3)
-                             : I18N("实际 -");
+                             ? I18N("实际硬件分频: %1 Hz").arg(this->hardwareSamplingFrequency_, 0, 'f', 3)
+                             : I18N("实际硬件分频: -");
     const QString tooltip =
         valid ? I18N("服务端 hardware_fs 返回的真实采样率: %1 Hz (配置 fs=%2 Hz)")
                     .arg(this->hardwareSamplingFrequency_, 0, 'f', 3)
