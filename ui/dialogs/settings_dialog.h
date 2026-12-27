@@ -106,6 +106,7 @@ namespace beamedge
             QLabel *algorithmStatusLabel_ = nullptr;
             QWidget *algorithmPage_ = nullptr;
             QTabWidget *tabs_ = nullptr;
+            int softwareTabIndex_ = -1;
             QLineEdit *recordingDirectoryEdit_ = nullptr;
             QComboBox *recordingBitDepthCombo_ = nullptr;
             QComboBox *languageCombo_ = nullptr;
