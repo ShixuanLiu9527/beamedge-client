@@ -39,6 +39,7 @@
 #include "net/update_client.h"
 #include "net/updater_control_client.h"
 #include "ui/i18n.h"
+#include "ui/widgets/array_geometry_widget.h"
 #include "ui/widgets/toggle_switch.h"
 #include "ui/widgets/panel_card.h"
 
@@ -1580,6 +1581,7 @@ void beamedge::client::ServerManagementDialog::rebuildArrayEditor()
     this->arrayInfoFields_.clear();
     this->arrayElementKeys_.clear();
     this->arrayElementRows_.clear();
+    this->arrayGeometryWidget_ = nullptr;
     if (QWidget *old = this->arrayScrollArea_->takeWidget())
         delete old;
 
@@ -1718,6 +1720,113 @@ void beamedge::client::ServerManagementDialog::rebuildArrayEditor()
             this->arrayElementRows_.push_back(row_data);
         }
         grid->setColumnStretch(column, 1);
+
+        int x_index = -1;
+        int y_index = -1;
+        int channel_index = -1;
+        for (int index = 0; index < keys.size(); ++index)
+        {
+            const QString &key = keys.at(index);
+            if (key.compare(QStringLiteral("position-x"), Qt::CaseInsensitive) == 0)
+                x_index = index;
+            else if (key.compare(QStringLiteral("position-y"), Qt::CaseInsensitive) == 0)
+                y_index = index;
+            else if (IsChannelKey(key))
+                channel_index = index;
+        }
+        if (x_index >= 0 && y_index >= 0)
+        {
+            QVector<QDoubleSpinBox *> x_editors;
+            QVector<QDoubleSpinBox *> y_editors;
+            QVector<QComboBox *> channel_editors;
+            QVector<QPointF> positions;
+            QStringList channels;
+            for (const ArrayElementRow &row_data : this->arrayElementRows_)
+            {
+                auto *x_spin = qobject_cast<QDoubleSpinBox *>(row_data.editors.at(x_index));
+                auto *y_spin = qobject_cast<QDoubleSpinBox *>(row_data.editors.at(y_index));
+                QComboBox *channel_combo = channel_index >= 0
+                                               ? qobject_cast<QComboBox *>(
+                                                     row_data.editors.at(channel_index))
+                                               : nullptr;
+                x_editors.push_back(x_spin);
+                y_editors.push_back(y_spin);
+                channel_editors.push_back(channel_combo);
+                positions.push_back(QPointF(x_spin != nullptr ? x_spin->value() : 0.0,
+                                            y_spin != nullptr ? y_spin->value() : 0.0));
+                channels.push_back(channel_combo != nullptr ? channel_combo->currentText()
+                                                            : QString());
+            }
+            auto *geometry = new ArrayGeometryWidget;
+            geometry->setMinimumHeight(300);
+            geometry->setElements(positions, channels);
+            this->arrayGeometryWidget_ = geometry;
+            auto *layout_panel = new PanelCard(I18N("阵元位置图"));
+            layout_panel->contentLayout()->addWidget(geometry);
+            page_layout->addWidget(layout_panel);
+
+            connect(geometry, &ArrayGeometryWidget::elementPositionChanged,
+                    this, [geometry, x_editors, y_editors](int index, double x, double y)
+                    {
+                        if (index < 0 || index >= x_editors.size())
+                            return;
+                        QDoubleSpinBox *x_spin = x_editors.at(index);
+                        QDoubleSpinBox *y_spin = y_editors.at(index);
+                        if (x_spin != nullptr)
+                        {
+                            const QSignalBlocker blocker(x_spin);
+                            x_spin->setValue(x);
+                        }
+                        if (y_spin != nullptr)
+                        {
+                            const QSignalBlocker blocker(y_spin);
+                            y_spin->setValue(y);
+                        }
+                        geometry->setElementPosition(
+                            index,
+                            x_spin != nullptr ? x_spin->value() : x,
+                            y_spin != nullptr ? y_spin->value() : y, false);
+                    });
+            for (int row = 0; row < x_editors.size(); ++row)
+            {
+                QDoubleSpinBox *x_spin = x_editors.at(row);
+                QDoubleSpinBox *y_spin = y_editors.at(row);
+                if (x_spin != nullptr)
+                {
+                    connect(x_spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+                            this, [geometry, row, x_editors, y_editors](double)
+                            {
+                                const QDoubleSpinBox *x = x_editors.at(row);
+                                const QDoubleSpinBox *y = y_editors.at(row);
+                                geometry->setElementPosition(
+                                    row,
+                                    x != nullptr ? x->value() : 0.0,
+                                    y != nullptr ? y->value() : 0.0);
+                            });
+                }
+                if (y_spin != nullptr)
+                {
+                    connect(y_spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+                            this, [geometry, row, x_editors, y_editors](double)
+                            {
+                                const QDoubleSpinBox *x = x_editors.at(row);
+                                const QDoubleSpinBox *y = y_editors.at(row);
+                                geometry->setElementPosition(
+                                    row,
+                                    x != nullptr ? x->value() : 0.0,
+                                    y != nullptr ? y->value() : 0.0);
+                            });
+                }
+                QComboBox *channel_combo = channel_editors.at(row);
+                if (channel_combo != nullptr)
+                {
+                    connect(channel_combo, &QComboBox::currentTextChanged,
+                            this, [geometry, row](const QString &text)
+                            { geometry->setElementChannel(row, text); });
+                }
+            }
+        }
+
         panel->contentLayout()->addLayout(grid);
         page_layout->addWidget(panel);
     }

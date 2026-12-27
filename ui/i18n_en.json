@@ -852,5 +852,8 @@
   "阵元参数配置": "Array parameters",
   "阵列信息": "Array information",
   "请先读取阵列配置": "Read the array configuration first",
-  "阵列配置格式无效": "Invalid array configuration format"
+  "阵列配置格式无效": "Invalid array configuration format",
+  "阵元位置图": "Array layout",
+  "在图上拖动阵元可修改 X/Y 位置": "Drag elements on the plot to edit X/Y coordinates",
+  "没有阵元数据": "No element data"
 }

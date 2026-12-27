@@ -31,6 +31,7 @@ namespace beamedge
 {
     namespace client
     {
+        class ArrayGeometryWidget;
         class ControlClient;
         class UpdateClient;
         class UpdaterControlClient;
@@ -220,6 +221,7 @@ namespace beamedge
 
             // Device config tab
             QScrollArea *arrayScrollArea_ = nullptr;
+            ArrayGeometryWidget *arrayGeometryWidget_ = nullptr;
             QJsonObject arrayConfigTemplate_;
             QJsonObject pendingArrayConfig_;
             QVector<ArrayInfoField> arrayInfoFields_;

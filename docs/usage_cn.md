@@ -568,7 +568,7 @@ p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
 
 - **服务器升级**: 对话框从 GitHub 查询 `beamedge-server` 的 Release 版本并填入目标版本选择框. 点击 `下载` 获取所选 `BeamEdge-Server-<版本>-aarch64.tar.gz` 和 `SHA256SUMS.txt` (显示下载进度并缓存), 再点击 `安装更新` 校验 SHA-256 后向独立升级端口 (默认 8081, 可在 设置 -> `客户端` -> `服务器` -> `升级端口` 修改) 发送 `update_prepare`, 随后在升级端口分块续传升级包 (显示上传进度). 上传期间波束形成器保持运行; 校验通过后应用阶段会停止并重启 server 与 updater 两个服务, 并通过升级端口轮询 `update_status` 直到成功或回滚. 升级令牌在 `升级设置` 标签页中编辑, 需与板端 `configs/server_config.json` 的 `update-token` 一致 (默认 `beamedge-update`). 升级会更新服务端程序, 版本信息, updater 程序/运行脚本以及包内 `array_config.json` 的 format/info 部分; 详见 [更新流程](update_flow_cn.md). 勾选 `强制更新` 会在 `update_prepare` 中发送 `force`, 跳过 `configs/hardware/fpga_config.json` 一致性检查并安装包内硬件配置; 仅在硬件配置或 FPGA 固件变更时使用 (PCIe 无法重新枚举时可能重启板卡). 独立升级服务和端口协议需要 BeamEdge Server v1.3.0 及以上版本.
 - **模型更新**: 选择 `.rknn` 文件后点击 `开始更新`; 客户端发送 `model_update_begin`, 通过控制连接流式发送 `MODEL_DATA` 帧, 完成后发送 `model_update_end`. 新模型在重启服务器后生效 (点击主界面 `连接与重启` 中的 `重启服务器`, 或由服务器升级自动重启).
-- **设备配置**: 点击 `读取` 获取板端阵列配置 (`get_array_config`), 阵列信息与各阵元参数会按 JSON 值类型自动生成控件: 数值参数显示为数值输入框, 布尔参数 (如 `mirror`) 显示为 0/1 开关, `adc-channel` 显示为 `A1`-`A8`/`B1`-`B8` 下拉框, 避免手工输入错误. 点击 `应用` 通过 `set_array_config` 保存; 还可设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 点击主界面 `连接与重启` 中的 `重启服务器` (或给板卡断电重启) 后生效.
+- **设备配置**: 打开对话框时自动读取板端阵列配置 (`get_array_config`, 也可点击 `读取` 重新读取). 阵列信息与各阵元参数会按 JSON 值类型自动生成控件: 数值参数显示为数值输入框, 布尔参数 (如 `mirror`) 显示为 0/1 开关, `adc-channel` 显示为 `A1`-`A8`/`B1`-`B8` 下拉框, 避免手工输入错误. 同时以二维坐标图按真实 X/Y 位置显示全部阵元并标注各自通道, 可直接在图上拖动阵元修改 X/Y 位置, 下方数值输入框会同步更新; 修改数值框或通道也会实时更新图上位置和标签. 点击 `应用` 通过 `set_array_config` 保存; 还可设置 FIR 长度 (`set_fir_config`, 需为服务器范围内的 2 的幂). 配置持久化到板端, 点击主界面 `连接与重启` 中的 `重启服务器` (或给板卡断电重启) 后生效.
 
 ### 11.3 帮助和许可证
 
