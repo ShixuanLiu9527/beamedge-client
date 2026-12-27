@@ -94,7 +94,7 @@ The JSON is an object describing the recording context. The client parses it as 
 | `quantization` | string | `symmetric_per_record` for 16-bit recordings, `none` for 32-bit recordings |
 | `protocol_version` | number | Server control protocol version, currently `1` |
 | `client_version` | string | Client version, e.g. `0.1.0` |
-| `sample_rate_millihz` | number | Sample rate at recording time, `Hz * 1000` |
+| `sample_rate_millihz` | number | Actual hardware sample rate (`hardware_fs`) at recording time, `Hz * 1000` |
 | `server` | string | Server address and port, in the form `host:port` |
 | `start_utc` | string | Recording start time, ISO 8601 UTC with milliseconds, e.g. `2023-11-14T22:13:20.000Z` |
 | `task_id` | string | Task ID, 4 decimal digits, left-padded with zeros |

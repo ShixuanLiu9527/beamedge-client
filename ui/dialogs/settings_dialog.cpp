@@ -235,7 +235,17 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         1.0, 1000000.0, this->algorithmValues_.snapshotWindow);
     this->covarianceIndexSpin_ = MakeDoubleSpin(
         0.0, 0.9, this->algorithmValues_.covarianceAverage);
-    algorithm_form->addRow(I18N("采样率 fs"), this->samplingFrequencySpin_);
+    auto *fs_row = new QHBoxLayout;
+    fs_row->setContentsMargins(0, 0, 0, 0);
+    fs_row->setSpacing(6);
+    fs_row->addWidget(this->samplingFrequencySpin_, 1);
+    this->hardwareFsLabel_ = new QLabel(I18N("实际 -"));
+    this->hardwareFsLabel_->setObjectName(QStringLiteral("fsActualBadge"));
+    this->hardwareFsLabel_->setAlignment(Qt::AlignCenter);
+    this->hardwareFsLabel_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    this->hardwareFsLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
+    fs_row->addWidget(this->hardwareFsLabel_);
+    algorithm_form->addRow(I18N("采样率 fs"), fs_row);
     algorithm_form->addRow(I18N("声速"), this->waveVelocitySpin_);
     algorithm_form->addRow(I18N("通带下限"), this->lowerFrequencySpin_);
     algorithm_form->addRow(I18N("通带上限"), this->upperFrequencySpin_);
@@ -512,6 +522,21 @@ void beamedge::client::SettingsDialog::updateScanTaperVisibility()
         this->scanTaperLabelWidget_->setVisible(cbf);
     if (this->scanTaperCombo_ != nullptr)
         this->scanTaperCombo_->setVisible(cbf);
+}
+
+void beamedge::client::SettingsDialog::setHardwareSamplingFrequency(double hardwareFs,
+                                                                    double configuredFs)
+{
+    if (this->hardwareFsLabel_ == nullptr)
+        return;
+    const bool valid = hardwareFs > 0.0 && configuredFs > 0.0;
+    this->hardwareFsLabel_->setText(
+        valid ? I18N("实际 %1 Hz").arg(hardwareFs, 0, 'f', 3) : I18N("实际 -"));
+    this->hardwareFsLabel_->setToolTip(
+        valid ? I18N("服务端 hardware_fs 返回的真实采样率: %1 Hz (配置 fs=%2 Hz)")
+                    .arg(hardwareFs, 0, 'f', 3)
+                    .arg(configuredFs, 0, 'f', 1)
+              : I18N("等待服务端返回 hardware_fs 实际采样率."));
 }
 
 void beamedge::client::SettingsDialog::setScanWeighting(const QString &weighting)

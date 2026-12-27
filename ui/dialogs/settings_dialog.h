@@ -58,6 +58,7 @@ namespace beamedge
                                       bool sensitivityValid,
                                       double gain,
                                       bool gainValid);
+            void setHardwareSamplingFrequency(double hardwareFs, double configuredFs);
             void setApplyPending();
             void setApplySuccess();
             void setApplyFailure(const QString &message);
@@ -96,6 +97,7 @@ namespace beamedge
             QLineEdit *sensitivityEdit_ = nullptr;
             QLineEdit *opAmpGainEdit_ = nullptr;
             QDoubleSpinBox *samplingFrequencySpin_ = nullptr;
+            QLabel *hardwareFsLabel_ = nullptr;
             QDoubleSpinBox *waveVelocitySpin_ = nullptr;
             QDoubleSpinBox *lowerFrequencySpin_ = nullptr;
             QDoubleSpinBox *upperFrequencySpin_ = nullptr;
