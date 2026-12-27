@@ -180,10 +180,12 @@ namespace beamedge
             QString activeBeamformerKey() const;
             QString activeNoBfChannel() const;
             void updateApplyFeedback();
+            void updateHardwareFsUi();
             void updateSaveStatusUi();
             void updateStatusLabels();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
             double currentSampleRateHz() const;
+            double liveSampleRateForConfigured(double configuredFs) const;
             QJsonObject algorithmParameters(const AlgorithmValues &values) const;
             bool validateAlgorithmValues(const AlgorithmValues &values, QString *error) const;
             QJsonObject recordingMetadata(int index) const;
@@ -230,6 +232,8 @@ namespace beamedge
             AlgorithmValues algorithmValues_;
             AlgorithmValues pendingAlgorithmValues_;
             AlgorithmValues appliedAlgorithmValues_;
+            double hardwareSamplingFrequency_ = 0.0;
+            double hardwareConfiguredFrequency_ = 0.0;
             double sensitivityAt1kHzDb_ = 0.0;
             double opAmpGain_ = 1.0;
             bool sensitivityValid_ = false;
@@ -379,6 +383,7 @@ namespace beamedge
             QLabel *serverInfoLabel_ = nullptr;
 
             QDoubleSpinBox *fsSpin_ = nullptr;
+            QLabel *fsActualLabel_ = nullptr;
             QPushButton *moreAlgorithmButton_ = nullptr;
             QPushButton *applyParametersButton_ = nullptr;
 

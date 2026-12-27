@@ -236,6 +236,10 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->covarianceIndexSpin_ = MakeDoubleSpin(
         0.0, 0.9, this->algorithmValues_.covarianceAverage);
     algorithm_form->addRow(I18N("采样率 fs"), this->samplingFrequencySpin_);
+    this->hardwareFsLabel_ = new QLabel(I18N("实际硬件分频: -"));
+    this->hardwareFsLabel_->setProperty("role", "hint");
+    this->hardwareFsLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
+    algorithm_form->addRow(QString(), this->hardwareFsLabel_);
     algorithm_form->addRow(I18N("声速"), this->waveVelocitySpin_);
     algorithm_form->addRow(I18N("通带下限"), this->lowerFrequencySpin_);
     algorithm_form->addRow(I18N("通带上限"), this->upperFrequencySpin_);
@@ -512,6 +516,21 @@ void beamedge::client::SettingsDialog::updateScanTaperVisibility()
         this->scanTaperLabelWidget_->setVisible(cbf);
     if (this->scanTaperCombo_ != nullptr)
         this->scanTaperCombo_->setVisible(cbf);
+}
+
+void beamedge::client::SettingsDialog::setHardwareSamplingFrequency(double hardwareFs,
+                                                                    double configuredFs)
+{
+    if (this->hardwareFsLabel_ == nullptr)
+        return;
+    const bool valid = hardwareFs > 0.0 && configuredFs > 0.0;
+    this->hardwareFsLabel_->setText(
+        valid ? I18N("实际硬件分频: %1 Hz").arg(hardwareFs, 0, 'f', 3) : I18N("实际硬件分频: -"));
+    this->hardwareFsLabel_->setToolTip(
+        valid ? I18N("服务端 hardware_fs 返回的真实采样率: %1 Hz (配置 fs=%2 Hz)")
+                    .arg(hardwareFs, 0, 'f', 3)
+                    .arg(configuredFs, 0, 'f', 1)
+              : I18N("等待服务端返回 hardware_fs 实际采样率."));
 }
 
 void beamedge::client::SettingsDialog::setScanWeighting(const QString &weighting)

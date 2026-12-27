@@ -892,6 +892,10 @@ void beamedge::client::MainWindow::buildUi()
     this->fsSpin_ = MakeDoubleSpin(10.0, 120000.0, this->algorithmValues_.samplingFrequency,
                                    QStringLiteral(" Hz"));
     algorithm_form->addRow(I18N("采样率 fs"), this->fsSpin_);
+    this->fsActualLabel_ = new QLabel(I18N("实际硬件分频: -"));
+    this->fsActualLabel_->setProperty("role", "hint");
+    this->fsActualLabel_->setToolTip(I18N("等待服务端返回 hardware_fs 实际采样率."));
+    algorithm_form->addRow(QString(), this->fsActualLabel_);
     this->moreAlgorithmButton_ = MakeButton(I18N("其他算法参数"));
     SetButtonIcon(this->moreAlgorithmButton_, QStringLiteral("sliders"), kIconIdle);
     this->moreAlgorithmButton_->setToolTip(
@@ -2409,6 +2413,13 @@ void beamedge::client::MainWindow::onRestartServer()
 {
     if (!this->serverReady() || this->restartServerPending_)
         return;
+    if (this->recordingUi_ || this->scanRecordingUi_)
+    {
+        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
+        return;
+    }
     this->restartServerPending_ = true;
     this->logMessage(LOG("请求服务器重启"));
     this->statusBar()->showMessage(I18N("正在重启服务器..."), 4000);
@@ -2868,6 +2879,9 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     else
     {
         this->beamformerName_.clear();
+        this->hardwareSamplingFrequency_ = 0.0;
+        this->hardwareConfiguredFrequency_ = 0.0;
+        this->updateHardwareFsUi();
         this->deviceRunning_ = false;
         this->inferenceReady_ = false;
         this->scanEnabled_ = false;
@@ -3464,6 +3478,14 @@ void beamedge::client::MainWindow::onStatusTimer()
 
 void beamedge::client::MainWindow::onApplyAlgorithmFromMain()
 {
+    if (this->recordingUi_ || this->scanRecordingUi_)
+    {
+        this->logMessage(LOG("录制中不可修改采样率或算法参数"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可修改采样率或算法参数, 请先停止录制."), 4000);
+        this->updateApplyFeedback();
+        return;
+    }
     AlgorithmValues values = this->algorithmValues_;
     values.samplingFrequency = this->fsSpin_->value();
     QString error;
@@ -3522,6 +3544,13 @@ void beamedge::client::MainWindow::onStart()
 {
     if (!this->serverReady() || this->runCommandPending_)
         return;
+    if ((this->recordingUi_ || this->scanRecordingUi_) && this->deviceRunning_)
+    {
+        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
+        return;
+    }
     this->runCommandPending_ = true;
     this->updateRunButton();
     this->sendCommand(QStringLiteral("start"));
@@ -3531,6 +3560,14 @@ void beamedge::client::MainWindow::onStop()
 {
     if (!this->serverReady() || this->runCommandPending_)
         return;
+    if (this->recordingUi_ || this->scanRecordingUi_)
+    {
+        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
+        this->updateRunButton();
+        return;
+    }
     this->runCommandPending_ = true;
     this->updateRunButton();
     this->sendCommand(QStringLiteral("stop"));
@@ -3538,6 +3575,11 @@ void beamedge::client::MainWindow::onStop()
 
 void beamedge::client::MainWindow::onRunButtonClicked()
 {
+    if ((this->recordingUi_ || this->scanRecordingUi_) && this->deviceRunning_)
+    {
+        this->onStop();
+        return;
+    }
     if (this->deviceRunning_)
         this->onStop();
     else
@@ -3548,6 +3590,14 @@ void beamedge::client::MainWindow::onReset()
 {
     if (!this->serverReady())
         return;
+    if (this->recordingUi_ || this->scanRecordingUi_)
+    {
+        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
+        this->updateApplyFeedback();
+        return;
+    }
     this->sendCommand(QStringLiteral("reset"));
 }
 
@@ -4718,6 +4768,8 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
     SettingsDialog dialog(initial, dialog_algorithm, this->serverLimits_, this);
     dialog.setCalibrationValues(this->sensitivityAt1kHzDb_, this->sensitivityValid_,
                                 this->opAmpGain_, this->opAmpGainValid_);
+    dialog.setHardwareSamplingFrequency(this->hardwareSamplingFrequency_,
+                                        this->hardwareConfiguredFrequency_);
     dialog.setScanSettings(this->config_.scanPointsHalf,
                            this->config_.scanAltMinDeg,
                            this->config_.scanAlgorithm,
@@ -4800,6 +4852,14 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
         !SameValue(updated_algorithm.upperFrequency, current_algorithm.upperFrequency) ||
         !SameValue(updated_algorithm.snapshotWindow, current_algorithm.snapshotWindow) ||
         !SameValue(updated_algorithm.covarianceAverage, current_algorithm.covarianceAverage);
+    if (algorithm_changed && (this->recordingUi_ || this->scanRecordingUi_))
+    {
+        this->logMessage(LOG("录制中不可修改采样率或算法参数"));
+        this->statusBar()->showMessage(
+            I18N("录制中不可修改采样率或算法参数, 请先停止录制."), 5000);
+        dialog.setApplyFailure(I18N("录制中不可修改采样率或算法参数, 请先停止录制."));
+        return;
+    }
     if (algorithm_changed)
     {
         QString validation_error;
@@ -5794,14 +5854,18 @@ void beamedge::client::MainWindow::updateConnectionButtons()
     }
     if (this->restartServerButton_ != nullptr)
     {
+        const bool recording_locked = this->recordingUi_ || this->scanRecordingUi_;
         this->restartServerButton_->setText(
             this->restartServerPending_ ? I18N("重启中...") : I18N("重启服务器"));
         this->restartServerButton_->setEnabled(this->serverReady() &&
-                                               !this->restartServerPending_);
+                                               !this->restartServerPending_ &&
+                                               !recording_locked);
         this->restartServerButton_->setToolTip(
             this->restartServerPending_
                 ? I18N("等待服务器重启并重新连接...")
-                : I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连."));
+                : (recording_locked
+                       ? I18N("录制中不可停止或重启波束形成器, 请先停止录制.")
+                       : I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连.")));
     }
 }
 
@@ -5901,7 +5965,9 @@ void beamedge::client::MainWindow::clearData()
     if (this->scanRateLabel_ != nullptr)
         this->scanRateLabel_->setText(I18N("扫描帧率: -"));
     this->statusWindowStartMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->waveformBuffer_.configure(this->algorithmValues_.samplingFrequency, this->config_.historySeconds);
+    this->waveformBuffer_.configure(
+        this->liveSampleRateForConfigured(this->algorithmValues_.samplingFrequency),
+        this->config_.historySeconds);
     if (!this->playbackActive_)
         this->waveformWidget_->resetView();
     this->updateStatusLabels();
@@ -5970,6 +6036,8 @@ void beamedge::client::MainWindow::updateRecordingUi()
             this->scanRecordButton_->setStyleSheet(QString());
     }
     this->updateApplyFeedback();
+    this->updateConnectionButtons();
+    this->updateRunButton();
 }
 
 void beamedge::client::MainWindow::updateRecordPulse()
@@ -6069,6 +6137,7 @@ void beamedge::client::MainWindow::retranslateDynamicUi()
                 .arg(this->serverVersion_.isEmpty() ? I18N("未知") : this->serverVersion_));
     }
     this->updateBeamformerTooltip();
+    this->updateHardwareFsUi();
 
     this->updateConnectionButtons();
     this->updateScanControlsUi();
@@ -6099,10 +6168,14 @@ void beamedge::client::MainWindow::updateRunButton()
 {
     if (this->startButton_ == nullptr)
         return;
+    const bool recording_locked = this->recordingUi_ || this->scanRecordingUi_;
     if (this->deviceRunning_)
     {
         this->startButton_->setText(I18N("停止"));
-        this->startButton_->setToolTip(I18N("停止波束形成"));
+        this->startButton_->setToolTip(
+            recording_locked
+                ? I18N("录制中不可停止或重启波束形成器, 请先停止录制.")
+                : I18N("停止波束形成"));
         SetButtonIcon(this->startButton_, QStringLiteral("stop"), kIconIdle);
     }
     else
@@ -6111,7 +6184,9 @@ void beamedge::client::MainWindow::updateRunButton()
         this->startButton_->setToolTip(I18N("启动波束形成"));
         SetButtonIcon(this->startButton_, QStringLiteral("play"), kIconIdle);
     }
-    this->startButton_->setEnabled(this->serverReady() && !this->runCommandPending_);
+    this->startButton_->setEnabled(
+        this->serverReady() && !this->runCommandPending_ &&
+        !(recording_locked && this->deviceRunning_));
 }
 
 void beamedge::client::MainWindow::updateBeamformerTooltip()
@@ -6190,7 +6265,8 @@ void beamedge::client::MainWindow::updateApplyFeedback()
         SameValue(current.upperFrequency, this->appliedAlgorithmValues_.upperFrequency) &&
         SameValue(current.snapshotWindow, this->appliedAlgorithmValues_.snapshotWindow) &&
         SameValue(current.covarianceAverage, this->appliedAlgorithmValues_.covarianceAverage);
-    const bool beamformer_locked = this->recordingUi_ || this->scanRecordingUi_;
+    const bool recording_locked = this->recordingUi_ || this->scanRecordingUi_;
+    const bool beamformer_locked = recording_locked;
     const QString selected_beamformer = this->beamformerCombo_->currentData().toString();
     const bool beamformer_applied =
         this->appliedBeamformerValid_ && !this->applyBeamformerPending_ &&
@@ -6209,18 +6285,27 @@ void beamedge::client::MainWindow::updateApplyFeedback()
     SetApplyButtonState(this->applyRedirectButton_, I18N("应用指向"), I18N("应用指向中..."),
                         this->applyRedirectPending_, redirect_applied);
 
-    this->applyParametersButton_->setEnabled(this->serverReady() && !this->applyParametersPending_);
+    this->fsSpin_->setEnabled(this->serverReady() && !recording_locked);
+    this->applyParametersButton_->setEnabled(
+        this->serverReady() && !this->applyParametersPending_ && !recording_locked);
     this->beamformerCombo_->setEnabled(this->serverReady() && !beamformer_locked);
     this->applyBeamformerButton_->setEnabled(
         this->serverReady() && !this->applyBeamformerPending_ && !beamformer_locked);
     this->applyRedirectButton_->setEnabled(this->serverReady() && !this->applyRedirectPending_);
+    this->resetButton_->setEnabled(this->serverReady() && !recording_locked);
 
     this->applyParametersButton_->setToolTip(
-        algorithm_applied
-            ? I18N("当前采样率和算法参数已成功下发给服务器; 修改参数后需要重新应用.")
-            : (this->applyParametersPending_
-                   ? I18N("正在等待服务端确认参数下发...")
-                   : I18N("把当前采样率和设置中的其他算法参数下发到服务器.")));
+        recording_locked
+            ? I18N("录制中不可修改采样率或算法参数, 请先停止录制.")
+            : (algorithm_applied
+                   ? I18N("当前采样率和算法参数已成功下发给服务器; 修改参数后需要重新应用.")
+                   : (this->applyParametersPending_
+                          ? I18N("正在等待服务端确认参数下发...")
+                          : I18N("把当前采样率和设置中的其他算法参数下发到服务器."))));
+    this->resetButton_->setToolTip(
+        recording_locked
+            ? I18N("录制中不可停止或重启波束形成器, 请先停止录制.")
+            : I18N("按当前内存配置停止并重启波束形成器; 不重新读取配置文件和模型."));
     this->applyBeamformerButton_->setToolTip(
         beamformer_locked
             ? I18N("录制中不可切换波束形成器, 请先停止录制.")
@@ -6236,6 +6321,28 @@ void beamedge::client::MainWindow::updateApplyFeedback()
             : (this->applyRedirectPending_
                    ? I18N("正在等待服务端确认指向...")
                    : I18N("把当前指向 alt/az 下发到服务器.")));
+}
+
+void beamedge::client::MainWindow::updateHardwareFsUi()
+{
+    const bool valid = this->hardwareSamplingFrequency_ > 0.0 &&
+                       this->hardwareConfiguredFrequency_ > 0.0;
+    const QString text = valid
+                             ? I18N("实际硬件分频: %1 Hz").arg(this->hardwareSamplingFrequency_, 0, 'f', 3)
+                             : I18N("实际硬件分频: -");
+    const QString tooltip =
+        valid ? I18N("服务端 hardware_fs 返回的真实采样率: %1 Hz (配置 fs=%2 Hz)")
+                    .arg(this->hardwareSamplingFrequency_, 0, 'f', 3)
+                    .arg(this->hardwareConfiguredFrequency_, 0, 'f', 1)
+              : I18N("等待服务端返回 hardware_fs 实际采样率.");
+    if (this->fsActualLabel_ != nullptr)
+    {
+        this->fsActualLabel_->setText(text);
+        this->fsActualLabel_->setToolTip(tooltip);
+    }
+    if (this->settingsDialog_ != nullptr)
+        this->settingsDialog_->setHardwareSamplingFrequency(
+            this->hardwareSamplingFrequency_, this->hardwareConfiguredFrequency_);
 }
 
 void beamedge::client::MainWindow::updateSaveStatusUi()
@@ -6509,6 +6616,8 @@ void beamedge::client::MainWindow::updateScanRecordingUi()
             this->recordButton_->setStyleSheet(QString());
     }
     this->updateApplyFeedback();
+    this->updateConnectionButtons();
+    this->updateRunButton();
 }
 
 void beamedge::client::MainWindow::stopScanRecording(const QString &reason, bool notify)
@@ -6599,11 +6708,25 @@ void beamedge::client::MainWindow::maybeFinishScanRecording()
     }
 }
 
+double beamedge::client::MainWindow::liveSampleRateForConfigured(double configuredFs) const
+{
+    if (this->hardwareSamplingFrequency_ > 0.0 &&
+        this->hardwareConfiguredFrequency_ > 0.0 &&
+        SameValue(configuredFs, this->hardwareConfiguredFrequency_))
+        return this->hardwareSamplingFrequency_;
+    return configuredFs;
+}
+
 double beamedge::client::MainWindow::currentSampleRateHz() const
 {
+    const double configured = this->algorithmValues_.samplingFrequency;
+    if (this->hardwareSamplingFrequency_ > 0.0 &&
+        this->hardwareConfiguredFrequency_ > 0.0 &&
+        SameValue(configured, this->hardwareConfiguredFrequency_))
+        return this->hardwareSamplingFrequency_;
     if (this->waveformBuffer_.sampleRateHz() > 0.0)
         return this->waveformBuffer_.sampleRateHz();
-    return this->algorithmValues_.samplingFrequency;
+    return configured;
 }
 
 QJsonObject beamedge::client::MainWindow::algorithmParameters(const AlgorithmValues &values) const
@@ -6758,13 +6881,24 @@ void beamedge::client::MainWindow::applyAlgorithmValuesToUi(const AlgorithmValue
     this->algorithmValues_ = values;
     if (values.samplingFrequency > 0.0)
     {
-        this->waveformBuffer_.configure(values.samplingFrequency, this->config_.historySeconds);
-        if (old_rate <= 0.0 || std::abs(old_rate - values.samplingFrequency) > 1e-6)
+        const double buffer_rate =
+            this->liveSampleRateForConfigured(values.samplingFrequency);
+        this->waveformBuffer_.configure(buffer_rate, this->config_.historySeconds);
+        if (old_rate <= 0.0 || std::abs(old_rate - buffer_rate) > 1e-6)
         {
             this->waveformWidget_->setViewWindowSeconds(this->windowSecondsSpin_->value());
             this->waveformWidget_->resetView();
-            this->logMessage(LOG("波形缓存已按采样率 %1 Hz 重新初始化")
-                                 .arg(values.samplingFrequency, 0, 'f', 3));
+            if (std::abs(buffer_rate - values.samplingFrequency) > 1e-6)
+            {
+                this->logMessage(LOG("波形缓存已按实际采样率 %1 Hz 重新初始化 (配置 fs=%2 Hz)")
+                                     .arg(buffer_rate, 0, 'f', 3)
+                                     .arg(values.samplingFrequency, 0, 'f', 3));
+            }
+            else
+            {
+                this->logMessage(LOG("波形缓存已按采样率 %1 Hz 重新初始化")
+                                     .arg(buffer_rate, 0, 'f', 3));
+            }
         }
         if (this->fsSpin_ != nullptr)
         {
@@ -6836,8 +6970,26 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
     this->sensitivityValid_ = sensitivity_valid;
     this->opAmpGainValid_ = op_amp_gain_valid;
 
+    double hardware_fs = 0.0;
+    const bool hardware_fs_valid =
+        read_number_value(QStringLiteral("hardware_fs"), &hardware_fs) &&
+        hardware_fs > 0.0;
     AlgorithmValues server_values;
     server_values.samplingFrequency = fs > 0.0 ? fs : this->algorithmValues_.samplingFrequency;
+    this->hardwareSamplingFrequency_ = hardware_fs_valid ? hardware_fs : 0.0;
+    this->hardwareConfiguredFrequency_ =
+        hardware_fs_valid ? server_values.samplingFrequency : 0.0;
+    if (hardware_fs_valid)
+    {
+        this->logMessage(LOG("服务端实际硬件采样率: 配置 fs=%1 Hz, hardware_fs=%2 Hz")
+                             .arg(server_values.samplingFrequency, 0, 'f', 1)
+                             .arg(hardware_fs, 0, 'f', 3));
+    }
+    else
+    {
+        this->logMessage(LOG("服务端未返回 hardware_fs, 使用配置 fs 或帧采样率"));
+    }
+    this->updateHardwareFsUi();
     server_values.waveVelocity = velocity;
     server_values.lowerFrequency = lower;
     server_values.upperFrequency = upper;
@@ -6916,6 +7068,7 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
                                                     this->opAmpGainValid_);
         this->settingsDialog_->setAlgorithmStatus(I18N("已读取服务端当前算法参数."));
     }
+    this->updateHardwareFsUi();
     this->updateApplyFeedback();
 }
 

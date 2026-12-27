@@ -94,7 +94,7 @@ JSON 是一个对象, 用于描述录制上下文. 客户端解析后作为回�
 | `quantization` | string | 16 bit 录制为 `symmetric_per_record`, 32 bit 录制为 `none` |
 | `protocol_version` | number | 服务端控制协议版本, 当前为 `1` |
 | `client_version` | string | 客户端版本, 例如 `0.1.0` |
-| `sample_rate_millihz` | number | 录制时的采样率, `Hz * 1000` |
+| `sample_rate_millihz` | number | 录制时的实际硬件采样率 (`hardware_fs`), `Hz * 1000` |
 | `server` | string | 服务器地址和端口, 格式为 `host:port` |
 | `start_utc` | string | 录制开始时间, ISO 8601 UTC, 带毫秒, 例如 `2023-11-14T22:13:20.000Z` |
 | `task_id` | string | 任务 ID, 4 位十进制数字, 左侧补零 |
