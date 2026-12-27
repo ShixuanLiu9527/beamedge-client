@@ -3008,7 +3008,6 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     if (connected)
     {
         this->clearData();
-        this->mutualExclusionMemoryInitialized_ = false;
         this->sendCommand(QStringLiteral("ack"));
     }
     else
@@ -3020,7 +3019,6 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
         this->deviceRunning_ = false;
         this->inferenceReady_ = false;
         this->scanEnabled_ = false;
-        this->mutualExclusionMemoryInitialized_ = false;
         this->updateScanControlsUi();
         this->faultValid_ = false;
         this->faultIdentity_ = -1;
@@ -3197,6 +3195,10 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->logMessage(QStringLiteral("Scan enabled state: %1")
                                  .arg(this->scanEnabled_ ? QStringLiteral("on")
                                                          : QStringLiteral("off")));
+        if (this->scanEnabled_)
+            this->mutualExclusionScanOn_ = true;
+        if (this->deviceRunning_)
+            this->mutualExclusionBfOn_ = true;
         this->syncMutualExclusionMemory();
         this->applyInferenceMetadata(params);
         const QString reported_beamformer =
@@ -5300,15 +5302,7 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
         this->mutualExclusionStableTab_ =
             this->tabs_ != nullptr ? this->tabs_->currentIndex() : -1;
         if (this->config_.mutualExclusion && this->serverReady())
-        {
-            this->mutualExclusionBfOn_ = this->deviceRunning_;
-            this->mutualExclusionScanOn_ = this->scanEnabled_;
-            this->mutualExclusionMemoryInitialized_ = true;
-        }
-        else
-        {
-            this->mutualExclusionMemoryInitialized_ = false;
-        }
+            this->syncMutualExclusionMemory();
     }
     this->updateRecordingUi();
     this->updateWaveformApplyFeedback();
