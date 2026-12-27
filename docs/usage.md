@@ -446,7 +446,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 - `Client`: server address and timeouts, waveform, and recording.
 - `Algorithm & scan`: algorithm parameters and scan parameters.
 - `Developer`: local Mock connection for board-less debugging.
-- `Software settings`: interface language and theme.
+- `Software settings`: interface language, theme and update check at startup; changes apply immediately and the `Apply` button is hidden on this tab.
 
 | Tab | Group | Field | Default | Range | Takes effect |
 | :--- | :--- | :--- | ---: | ---: | :--- |
@@ -470,10 +470,11 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Algorithm & scan | Scan | Scan taper | Chebyshev | Chebyshev or None | Shown only for CBF; next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan points (half) | 100 | 1 to 10000 | Next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Minimum elevation | 15 degrees | Server `min_scan_alt_deg` to 90 (server default 1.0) | Next scan enable, or auto-restart if scan is enabled |
-| Software settings | Interface | Language | Chinese | Chinese or English | Immediately on `Apply` |
-| Software settings | Interface | Theme | Dark | Dark or light | Immediately on `Apply` |
+| Software settings | Interface | Language | Chinese | Chinese or English | Applies immediately; saved on close |
+| Software settings | Interface | Theme | Dark | Dark or light | Applies immediately; saved on close |
+| Software settings | Interface | Check for updates at startup | On | On or off | Saved immediately; takes effect next startup |
 
-All settings are saved to the local `client_config.json` when modified and restored automatically on the next startup; language and theme take effect immediately and are also saved when the Settings dialog closes. On the first launch, algorithm and scan parameters are read from the server and saved locally; later launches prefer the saved local algorithm parameters and automatically restore them to the server with `change_algorithm_parameters` if they differ after connecting. Clicking `Apply` sends them to the server only when the client is connected and the values changed; unchanged values do not restart the beamformer. When scan settings changed and scan is enabled, `Apply` sends a new `enable_scan` with the updated parameters to restart scanning.
+All settings are saved to the local `client_config.json` when modified and restored automatically on the next startup; changes on the `Software settings` tab (language, theme and check-for-updates-at-startup) take effect immediately and are also saved when the Settings dialog closes; the `Apply` button is hidden on that tab. On the first launch, algorithm and scan parameters are read from the server and saved locally; later launches prefer the saved local algorithm parameters and automatically restore them to the server with `change_algorithm_parameters` if they differ after connecting. Clicking `Apply` sends them to the server only when the client is connected and the values changed; unchanged values do not restart the beamformer. When scan settings changed and scan is enabled, `Apply` sends a new `enable_scan` with the updated parameters to restart scanning.
 
 Configuration file location:
 

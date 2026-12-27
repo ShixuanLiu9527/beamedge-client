@@ -396,7 +396,7 @@
   "主题": "Theme",
   "深色": "Dark",
   "浅色": "Light",
-  "语言和主题修改后立即生效.": "Language and theme changes apply immediately.",
+  "语言、主题和启动时检查更新修改后立即生效.": "Language, theme and update-check-at-startup changes apply immediately.",
   "界面主题: dark 或 light": "Interface theme: dark or light",
   "数据过少": "Not enough data",
   "窗函数": "Window function",

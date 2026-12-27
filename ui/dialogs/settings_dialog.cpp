@@ -390,11 +390,16 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->checkUpdatesCheck_ = new QCheckBox(I18N("启动时检查更新"));
     this->checkUpdatesCheck_->setChecked(this->config_.checkUpdatesOnStartup);
     connect(this->checkUpdatesCheck_, &QAbstractButton::toggled,
-            this, &SettingsDialog::markDirty);
+            this, [this](bool checked)
+            {
+                this->config_.checkUpdatesOnStartup = checked;
+                this->config_.hasUiSettings = true;
+                this->markDirty();
+            });
     interface_form->addRow(I18N("语言"), this->languageCombo_);
     interface_form->addRow(I18N("主题"), theme_row);
     interface_form->addRow(QString(), this->checkUpdatesCheck_);
-    interface_form->addRow(MakeHint(I18N("语言和主题修改后立即生效.")));
+    interface_form->addRow(MakeHint(I18N("语言、主题和启动时检查更新修改后立即生效.")));
     connect(this->languageCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int)
             {
@@ -419,7 +424,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
             });
     software_layout->addWidget(interface_panel);
     software_layout->addStretch(1);
-    tabs->addTab(software_page, I18N("软件设置"));
+    this->softwareTabIndex_ = tabs->addTab(software_page, I18N("软件设置"));
     tabs->addTab(developer_page, I18N("开发者"));
 
     connect(mock_button, &QPushButton::clicked, this, &SettingsDialog::mockConnectRequested);
@@ -449,6 +454,13 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                     emit this->applyRequested();
             });
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
+    auto update_apply_visibility = [this](int index)
+    {
+        if (this->applyButton_ != nullptr)
+            this->applyButton_->setVisible(index != this->softwareTabIndex_);
+    };
+    connect(tabs, &QTabWidget::currentChanged, this, update_apply_visibility);
+    update_apply_visibility(tabs->currentIndex());
 
     for (QSpinBox *spin : this->findChildren<QSpinBox *>())
         connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsDialog::markDirty);

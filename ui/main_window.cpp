@@ -5009,11 +5009,13 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
     dialog.exec();
     const AppConfig dialog_config = dialog.config();
     if (dialog_config.language != this->config_.language ||
-        dialog_config.theme != this->config_.theme)
+        dialog_config.theme != this->config_.theme ||
+        dialog_config.checkUpdatesOnStartup != this->config_.checkUpdatesOnStartup)
     {
         AppConfig updated = this->config_;
         updated.language = dialog_config.language;
         updated.theme = dialog_config.theme;
+        updated.checkUpdatesOnStartup = dialog_config.checkUpdatesOnStartup;
         updated.hasUiSettings = true;
         QString error;
         if (!saveAppConfig(updated, &error))
