@@ -412,7 +412,8 @@ namespace beamedge
             QDoubleSpinBox *azSpin_ = nullptr;
             QPushButton *applyRedirectButton_ = nullptr;
 
-            QPushButton *scanToggleButton_ = nullptr;
+            ToggleSwitch *scanToggleButton_ = nullptr;
+            QLabel *scanToggleLabel_ = nullptr;
             QLabel *scanStatusLabel_ = nullptr;
             QLabel *scanRateLabel_ = nullptr;
             quint64 lastScanFrames_ = 0;
@@ -433,7 +434,7 @@ namespace beamedge
             QLabel *saveStatusLabel_ = nullptr;
 
             ToggleSwitch *autoFollowCheck_ = nullptr;
-            ToggleSwitch *freezeCheck_ = nullptr;
+            QCheckBox *freezeCheck_ = nullptr;
             QDoubleSpinBox *windowSecondsSpin_ = nullptr;
             QPushButton *windowApplyButton_ = nullptr;
             QPushButton *yApplyButton_ = nullptr;

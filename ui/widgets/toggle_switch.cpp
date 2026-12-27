@@ -1,10 +1,19 @@
 #include "ui/widgets/toggle_switch.h"
 
 #include <algorithm>
+#include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSignalBlocker>
 #include "ui/theme.h"
+
+namespace
+{
+    // Edge-style switch proportions (track width : height) used as the base
+    // design size before scaling to the current text line height.
+    constexpr double kToggleBaseWidth = 55.0;
+    constexpr double kToggleBaseHeight = 31.0;
+}
 
 beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
     : QAbstractButton(parent)
@@ -27,7 +36,10 @@ beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
 
 QSize beamedge::client::ToggleSwitch::sizeHint() const
 {
-    return QSize(46, 28);
+    const int height = std::max(16, this->fontMetrics().height());
+    const int width = qRound(static_cast<double>(height) * kToggleBaseWidth /
+                             kToggleBaseHeight);
+    return QSize(width, height);
 }
 
 void beamedge::client::ToggleSwitch::setPosition(qreal position)
@@ -47,7 +59,15 @@ void beamedge::client::ToggleSwitch::setCheckedImmediately(bool checked)
 
 QRectF beamedge::client::ToggleSwitch::trackRect() const
 {
-    return QRectF(this->rect()).adjusted(1.5, 2.0, -1.5, -2.0);
+    const qreal scale = std::min(this->width() / kToggleBaseWidth,
+                                 this->height() / kToggleBaseHeight);
+    const qreal width = kToggleBaseWidth * scale;
+    const qreal height = kToggleBaseHeight * scale;
+    const QRectF scaled((this->width() - width) / 2.0,
+                        (this->height() - height) / 2.0,
+                        width, height);
+    const qreal inset = 0.5 * scale;
+    return scaled.adjusted(inset, inset, -inset, -inset);
 }
 
 void beamedge::client::ToggleSwitch::paintEvent(QPaintEvent *event)
@@ -58,8 +78,8 @@ void beamedge::client::ToggleSwitch::paintEvent(QPaintEvent *event)
 
     const QRectF track = this->trackRect();
     const bool dark = beamedge::client::darkTheme();
-    const QColor off = dark ? QColor(95, 95, 95) : QColor(185, 185, 185);
-    const QColor on = dark ? QColor(170, 170, 170) : QColor(90, 90, 90);
+    const QColor off = dark ? QColor(118, 121, 125) : QColor(131, 135, 139);
+    const QColor on = dark ? QColor(168, 171, 175) : QColor(80, 84, 88);
     QColor track_color(
         static_cast<int>(off.red() + (on.red() - off.red()) * this->position_),
         static_cast<int>(off.green() + (on.green() - off.green()) * this->position_),
@@ -71,11 +91,13 @@ void beamedge::client::ToggleSwitch::paintEvent(QPaintEvent *event)
     background.addRoundedRect(track, track.height() / 2.0, track.height() / 2.0);
     painter.fillPath(background, track_color);
 
-    const double radius = track.height() / 2.0 - 1.5;
-    const double start = track.left() + radius + 1.5;
-    const double end = track.right() - radius - 1.5;
+    const double scale = track.height() / (kToggleBaseHeight - 1.0);
+    const double radius = track.height() / 2.0 - 1.0 * scale;
+    const double inset = 1.0 * scale;
+    const double start = track.left() + radius + inset;
+    const double end = track.right() - radius - inset;
     const double center_x = start + (end - start) * this->position_;
-    painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0));
-    painter.setBrush(this->isEnabled() ? QColor(245, 245, 245) : QColor(190, 190, 190));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(this->isEnabled() ? QColor(242, 243, 243) : QColor(190, 192, 195));
     painter.drawEllipse(QPointF(center_x, track.center().y()), radius, radius);
 }

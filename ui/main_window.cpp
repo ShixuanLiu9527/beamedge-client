@@ -1085,10 +1085,13 @@ void beamedge::client::MainWindow::buildUi()
     auto *scan_buttons = new QHBoxLayout;
     scan_buttons->setContentsMargins(0, 0, 0, 0);
     scan_buttons->setSpacing(8);
-    this->scanToggleButton_ = MakeButton(I18N("开启扫描"));
-    SetButtonIcon(this->scanToggleButton_, QStringLiteral("radar"), kIconOnAccent);
+    this->scanToggleButton_ = new ToggleSwitch;
     this->scanToggleButton_->setToolTip(I18N("开启或关闭空间扫描."));
+    this->scanToggleLabel_ = new QLabel(I18N("开启扫描"));
+    this->scanToggleLabel_->setToolTip(this->scanToggleButton_->toolTip());
     scan_buttons->addWidget(this->scanToggleButton_);
+    scan_buttons->addWidget(this->scanToggleLabel_);
+    scan_buttons->addStretch(1);
     scan_form->addRow(scan_buttons);
     auto *scan_file_buttons = new QHBoxLayout;
     scan_file_buttons->setContentsMargins(0, 0, 0, 0);
@@ -1135,7 +1138,7 @@ void beamedge::client::MainWindow::buildUi()
     auto *wave_toolbar = new QHBoxLayout;
     this->autoFollowCheck_ = new ToggleSwitch;
     this->autoFollowCheck_->setCheckedImmediately(true);
-    this->freezeCheck_ = new ToggleSwitch;
+    this->freezeCheck_ = new QCheckBox(I18N("冻结"));
     auto *window_label = new QLabel(I18N("显示长度"));
     this->windowSecondsSpin_ = MakeDoubleSpin(0.5, 120.0, this->config_.defaultWindowSeconds, QStringLiteral(" s"));
     this->windowApplyButton_ = MakeButton(I18N("应用"));
@@ -1164,9 +1167,6 @@ void beamedge::client::MainWindow::buildUi()
     wave_toolbar->addWidget(auto_follow_label);
     wave_toolbar->addSpacing(8);
     wave_toolbar->addWidget(this->freezeCheck_);
-    auto *freeze_label = new QLabel(I18N("冻结"));
-    freeze_label->setToolTip(this->freezeCheck_->toolTip());
-    wave_toolbar->addWidget(freeze_label);
     wave_toolbar->addSpacing(16);
     wave_toolbar->addWidget(window_label);
     wave_toolbar->addWidget(this->windowSecondsSpin_);
@@ -1979,7 +1979,7 @@ void beamedge::client::MainWindow::buildUi()
     connect(this->startButton_, &QPushButton::clicked, this, &MainWindow::onRunButtonClicked);
     connect(this->resetButton_, &QPushButton::clicked, this, &MainWindow::onReset);
     connect(this->applyRedirectButton_, &QPushButton::clicked, this, &MainWindow::onApplyRedirect);
-    connect(this->scanToggleButton_, &QPushButton::clicked, this, &MainWindow::onScanToggleClicked);
+    connect(this->scanToggleButton_, &QAbstractButton::clicked, this, &MainWindow::onScanToggleClicked);
     connect(this->scanRecordButton_, &QPushButton::clicked, this, &MainWindow::onScanRecordClicked);
     connect(this->scanOpenPlaybackButton_, &QPushButton::clicked, this, &MainWindow::onOpenScanPlayback);
     connect(this->scanExportCsvButton_, &QPushButton::clicked, this, &MainWindow::onExportScanCsv);
@@ -3108,6 +3108,11 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->runCommandPending_ = false;
             this->updateRunButton();
         }
+        else if (cmd == QStringLiteral("enable_scan") ||
+                 cmd == QStringLiteral("disable_scan"))
+        {
+            this->updateScanControlsUi();
+        }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
             ((cmd == QStringLiteral("enable_scan") ||
@@ -4167,7 +4172,10 @@ void beamedge::client::MainWindow::enterPlayback()
     this->autoFollowCheck_->setCheckedImmediately(false);
     this->autoFollowCheck_->setEnabled(false);
     this->waveformWidget_->setAutoFollow(false);
-    this->freezeCheck_->setCheckedImmediately(false);
+    {
+        const QSignalBlocker blocker(this->freezeCheck_);
+        this->freezeCheck_->setChecked(false);
+    }
     this->waveformWidget_->setFrozen(false);
 
     const double duration_s = this->playbackSampleRateHz_ > 0.0
@@ -4242,7 +4250,10 @@ void beamedge::client::MainWindow::exitPlayback()
     this->autoFollowCheck_->setEnabled(true);
     this->autoFollowCheck_->setCheckedImmediately(true);
     this->waveformWidget_->setAutoFollow(true);
-    this->freezeCheck_->setCheckedImmediately(false);
+    {
+        const QSignalBlocker blocker(this->freezeCheck_);
+        this->freezeCheck_->setChecked(false);
+    }
     this->waveformWidget_->setFrozen(false);
     {
         const QSignalBlocker blocker(this->windowSecondsSpin_);
@@ -6339,16 +6350,15 @@ void beamedge::client::MainWindow::updateScanControlsUi()
 {
     if (this->scanToggleButton_ == nullptr)
         return;
-    this->scanToggleButton_->setText(this->scanEnabled_ ? I18N("关闭扫描")
-                                                        : I18N("开启扫描"));
-    SetButtonAccent(this->scanToggleButton_, this->scanEnabled_);
-    SetButtonIcon(this->scanToggleButton_, QStringLiteral("radar"),
-                  this->scanEnabled_ ? kIconOnAccent : kIconIdle);
+    this->scanToggleButton_->setCheckedImmediately(this->scanEnabled_);
     this->scanToggleButton_->setEnabled(this->serverReady());
-    this->scanToggleButton_->setToolTip(
+    const QString tooltip =
         this->scanEnabled_
             ? I18N("关闭空间扫描. 如需重新配置扫描参数, 请先关闭扫描再开启.")
-            : I18N("开启空间扫描."));
+            : I18N("开启空间扫描.");
+    this->scanToggleButton_->setToolTip(tooltip);
+    if (this->scanToggleLabel_ != nullptr)
+        this->scanToggleLabel_->setToolTip(tooltip);
 }
 
 void beamedge::client::MainWindow::updateThreeDView(bool enabled)
