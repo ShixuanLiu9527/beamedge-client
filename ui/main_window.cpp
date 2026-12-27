@@ -2975,6 +2975,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
         this->lastBeamFrameMs_ = 0;
     }
     this->identityConfirmed_ = false;
+    this->scanTogglePending_ = false;
     this->applyParametersPending_ = false;
     this->applyBeamformerPending_ = false;
     this->applyRedirectPending_ = false;
@@ -3118,6 +3119,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         else if (cmd == QStringLiteral("enable_scan") ||
                  cmd == QStringLiteral("disable_scan"))
         {
+            this->scanTogglePending_ = false;
             this->updateScanControlsUi();
         }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
@@ -3189,7 +3191,12 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         if (!this->deviceRunning_)
             this->dataStalled_ = false;
         this->inferenceReady_ = inference == QStringLiteral("1");
+        const bool previous_scan_enabled = this->scanEnabled_;
         this->scanEnabled_ = scan == QStringLiteral("1");
+        if (previous_scan_enabled != this->scanEnabled_)
+            this->logMessage(QStringLiteral("Scan enabled state: %1")
+                                 .arg(this->scanEnabled_ ? QStringLiteral("on")
+                                                         : QStringLiteral("off")));
         this->syncMutualExclusionMemory();
         this->applyInferenceMetadata(params);
         const QString reported_beamformer =
@@ -3428,8 +3435,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     }
     else if (cmd == QStringLiteral("enable_scan"))
     {
+        this->scanTogglePending_ = false;
         if (this->settingsPendingScanAcks_ > 0)
             --this->settingsPendingScanAcks_;
+    }
+    else if (cmd == QStringLiteral("disable_scan"))
+    {
+        this->scanTogglePending_ = false;
     }
     else if (cmd == QStringLiteral("restart_server"))
     {
@@ -3800,9 +3812,14 @@ void beamedge::client::MainWindow::onScanToggleClicked()
 {
     if (!this->serverReady())
         return;
+    const bool desired = this->scanToggleButton_ != nullptr
+                             ? this->scanToggleButton_->isChecked()
+                             : !this->scanEnabled_;
+    this->scanTogglePending_ = true;
+    this->scanToggleDesired_ = desired;
     if (this->tabs_ != nullptr && this->tabs_->currentIndex() == 1)
-        this->mutualExclusionScanOn_ = !this->scanEnabled_;
-    if (this->scanEnabled_)
+        this->mutualExclusionScanOn_ = desired;
+    if (!desired)
         this->sendCommand(QStringLiteral("disable_scan"));
     else
     {
@@ -6384,10 +6401,12 @@ void beamedge::client::MainWindow::updateScanControlsUi()
 {
     if (this->scanToggleButton_ == nullptr)
         return;
-    this->scanToggleButton_->setCheckedImmediately(this->scanEnabled_);
+    const bool shown = this->scanTogglePending_ ? this->scanToggleDesired_
+                                                : this->scanEnabled_;
+    this->scanToggleButton_->setCheckedImmediately(shown);
     this->scanToggleButton_->setEnabled(this->serverReady());
     const QString tooltip =
-        this->scanEnabled_
+        shown
             ? I18N("关闭空间扫描. 如需重新配置扫描参数, 请先关闭扫描再开启.")
             : I18N("开启空间扫描.");
     this->scanToggleButton_->setToolTip(tooltip);

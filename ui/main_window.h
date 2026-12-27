@@ -419,6 +419,8 @@ namespace beamedge
 
             ToggleSwitch *scanToggleButton_ = nullptr;
             QLabel *scanToggleLabel_ = nullptr;
+            bool scanTogglePending_ = false;
+            bool scanToggleDesired_ = false;
             QLabel *scanStatusLabel_ = nullptr;
             QLabel *scanRateLabel_ = nullptr;
             quint64 lastScanFrames_ = 0;
