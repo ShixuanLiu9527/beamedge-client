@@ -673,7 +673,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                                       {
                                           QMetaObject::invokeMethod(this, [this, error]()
                                                                     {
-                                                                        this->logMessage(LOG("录制错误: ") + error);
+                                                                        this->logMessage(LOG("Recording error: ") + error);
                                                                     }, Qt::QueuedConnection);
                                       });
     this->scanRecorder_ = std::make_shared<ScanRecordingWriter>();
@@ -681,7 +681,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                                           {
                                               QMetaObject::invokeMethod(this, [this, error]()
                                                                         {
-                                                                            this->logMessage(LOG("扫描录制错误: ") + error);
+                                                                            this->logMessage(LOG("Scan recording error: ") + error);
                                                                         }, Qt::QueuedConnection);
                                           });
     this->buildUi();
@@ -742,22 +742,22 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                                this->scanModeCombo_->style()->polish(this->scanModeCombo_);
                            }
                        });
-    this->logMessage(LOG("BeamEdge 上位机已启动;协议版本 1,单连接控制 + 数据推送."));
-    this->logMessage(LOG("任务ID: task%1,录制目录: %2")
+    this->logMessage(LOG("BeamEdge client started; protocol 1, single control connection + data push."));
+    this->logMessage(LOG("Task ID: task%1, recording directory: %2")
                          .arg(this->taskId_, this->recordingDirectoryPath()));
     const QStringList partial_recordings =
         QDir(this->recordingDirectoryPath()).entryList(QStringList{QStringLiteral("*.part")},
                                                        QDir::Files);
     if (!partial_recordings.isEmpty())
     {
-        this->logMessage(LOG("发现 %1 个未完成录制文件(.part), 可在 打开... 中继续查看")
+        this->logMessage(LOG("Found %1 incomplete recording file(s) (.part); open them from Open...")
                              .arg(partial_recordings.size()));
     }
-    this->logMessage(LOG("配置文件: %1%2")
+    this->logMessage(LOG("Config file: %1%2")
                          .arg(appConfigFilePath(),
-                              configCreated ? LOG("(已创建)") : QString()));
+                              configCreated ? LOG("(created)") : QString()));
     if (!configError.isEmpty())
-        this->logMessage(LOG("配置读取: ") + configError);
+        this->logMessage(LOG("Config load: ") + configError);
     this->statusBar()->showMessage(I18N("就绪"));
     this->resize(1220, 820);
 
@@ -799,7 +799,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                 };
                 if (!ok)
                 {
-                    this->logMessage(LOG("检查更新失败: ") + error);
+                    this->logMessage(LOG("Update check failed: ") + error);
                     if (manual)
                         show_update_warning(I18N("检查更新失败: %1").arg(error));
                     return;
@@ -809,20 +809,20 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                 const QVersionNumber latest = QVersionNumber::fromString(version);
                 if (latest.isNull())
                 {
-                    this->logMessage(LOG("检查更新失败: 版本号无效: ") + version);
+                    this->logMessage(LOG("Update check failed: invalid version: ") + version);
                     if (manual)
                         show_update_warning(I18N("无法解析版本号: %1").arg(version));
                     return;
                 }
                 if (latest <= current)
                 {
-                    this->logMessage(LOG("检查更新: 已是最新版本 %1").arg(version));
+                    this->logMessage(LOG("Update check: already up to date (%1)").arg(version));
                     if (manual)
                         show_update_info(I18N("检查更新"),
                                          I18N("当前已是最新版本 (%1).").arg(version));
                     return;
                 }
-                this->logMessage(LOG("检查更新: 发现新版本 %1").arg(version));
+                this->logMessage(LOG("Update check: new version %1").arg(version));
                 QMessageBox box(this);
                 const QColor info_color = beamedge::client::darkTheme()
                                               ? QColor(185, 185, 185)
@@ -2108,7 +2108,7 @@ void beamedge::client::MainWindow::buildUi()
                         .arg(minHz, 0, 'f', 1)
                         .arg(maxHz, 0, 'f', 1),
                     4000);
-                this->logMessage(LOG("频谱放大: %1 - %2 Hz")
+                this->logMessage(LOG("Spectrum zoom: %1 - %2 Hz")
                                      .arg(minHz, 0, 'f', 1)
                                      .arg(maxHz, 0, 'f', 1));
             });
@@ -2449,7 +2449,7 @@ void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
     if (this->recordingUi_ || this->recordingFinalizing_ ||
         (this->recorder_ && this->recorder_->isActive()))
     {
-        this->stopRecording(I18N("程序关闭"), false);
+        this->stopRecording(QStringLiteral("application closing"), false);
         if (this->recorder_)
             this->recorder_->wait();
         this->maybeFinishRecording();
@@ -2457,7 +2457,7 @@ void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
     if (this->scanRecordingUi_ || this->scanRecordingFinalizing_ ||
         (this->scanRecorder_ && this->scanRecorder_->isActive()))
     {
-        this->stopScanRecording(I18N("程序关闭"), false);
+        this->stopScanRecording(QStringLiteral("application closing"), false);
         if (this->scanRecorder_)
             this->scanRecorder_->wait();
         this->maybeFinishScanRecording();
@@ -2466,7 +2466,7 @@ void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
     this->config_.recordingDirectory = this->recordingDirectoryPath();
     QString config_error;
     if (!saveAppConfig(this->config_, &config_error))
-        this->logMessage(LOG("保存配置失败: ") + config_error);
+        this->logMessage(LOG("Failed to save configuration: ") + config_error);
 
     QSettings settings;
     settings.setValue(QStringLiteral("window/geometry"), this->saveGeometry());
@@ -2474,6 +2474,9 @@ void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
     QMainWindow::closeEvent(event);
 }
 
+// Software logs must be English-only: no Chinese characters are allowed in the
+// UI log panel or the rotating client log file. Keep log message literals in
+// English and translate any localized text before passing it here.
 void beamedge::client::MainWindow::logMessage(const QString &message)
 {
     if (this->logView_ == nullptr)
@@ -2533,7 +2536,7 @@ void beamedge::client::MainWindow::onDisconnectClicked()
     this->reconnectAttempt_ = 0;
     if (this->reconnectTimer_ != nullptr)
         this->reconnectTimer_->stop();
-    this->logMessage(LOG("断开服务器连接"));
+    this->logMessage(LOG("Disconnect from server"));
     this->client_->disconnectFromServer();
 }
 
@@ -2543,13 +2546,13 @@ void beamedge::client::MainWindow::onRestartServer()
         return;
     if (this->recordingUi_ || this->scanRecordingUi_)
     {
-        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->logMessage(LOG("Cannot stop or restart the beamformer while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
         return;
     }
     this->restartServerPending_ = true;
-    this->logMessage(LOG("请求服务器重启"));
+    this->logMessage(LOG("Requesting server restart"));
     this->statusBar()->showMessage(I18N("正在重启服务器..."), 4000);
     this->updateConnectionButtons();
     this->sendCommand(QStringLiteral("restart_server"));
@@ -2560,12 +2563,12 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
 {
     if (this->connected_)
     {
-        this->logMessage(LOG("已连接,忽略重复连接请求"));
+        this->logMessage(LOG("Already connected; ignoring duplicate connection request"));
         return false;
     }
     if (this->connecting_)
     {
-        this->logMessage(LOG("正在连接,忽略重复连接请求"));
+        this->logMessage(LOG("Connecting; ignoring duplicate connection request"));
         return false;
     }
     if (!reconnect)
@@ -2579,7 +2582,7 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
     const QString clean_host = host.trimmed();
     if (!isValidHost(clean_host) || port == 0)
     {
-        this->logMessage(LOG("地址或端口无效"));
+        this->logMessage(LOG("Invalid address or port"));
         this->reconnectAttempting_ = false;
         if (!reconnect)
         {
@@ -2615,7 +2618,7 @@ void beamedge::client::MainWindow::scheduleReconnect(const QString &reason)
     ++this->reconnectAttempt_;
     const int exponent = std::min(this->reconnectAttempt_ - 1, 4);
     const int delay_ms = std::min(15000, 1000 << exponent);
-    this->logMessage(LOG("连接不可用(%1), %2 秒后进行第 %3 次自动重连")
+    this->logMessage(LOG("Connection unavailable (%1); auto-reconnect attempt %3 in %2 s")
                          .arg(I18n::englishText(reason))
                          .arg(delay_ms / 1000)
                          .arg(this->reconnectAttempt_));
@@ -2674,7 +2677,7 @@ void beamedge::client::MainWindow::updateDataWatchdog(qint64 now)
             this->dataStalled_ = false;
             this->updateConnectionStatus(I18N("已连接"));
             this->statusBar()->showMessage(I18N("数据流已恢复"), 4000);
-            this->logMessage(LOG("数据流已恢复"));
+            this->logMessage(LOG("Data stream recovered"));
         }
         return;
     }
@@ -2682,7 +2685,7 @@ void beamedge::client::MainWindow::updateDataWatchdog(qint64 now)
     if (!this->dataStalled_)
     {
         this->dataStalled_ = true;
-        this->logMessage(LOG("数据流看门狗: 已 %1 秒未收到 BF 帧")
+        this->logMessage(LOG("Data watchdog: no BF frames received for %1 s")
                              .arg(silence_ms / 1000.0, 0, 'f', 1));
         this->updateConnectionStatus(I18N("数据流中断"));
         this->statusBar()->showMessage(I18N("数据流中断, 正在检查连接"), 5000);
@@ -2690,7 +2693,7 @@ void beamedge::client::MainWindow::updateDataWatchdog(qint64 now)
 
     if (silence_ms >= static_cast<qint64>(this->config_.dataTimeoutMs) * 3)
     {
-        this->logMessage(LOG("数据流持续中断, 尝试重新连接服务器"));
+        this->logMessage(LOG("Data stream still interrupted; reconnecting to the server"));
         this->dataStalled_ = false;
         this->lastBeamFrameMs_ = 0;
         if (this->client_ != nullptr)
@@ -2750,14 +2753,14 @@ void beamedge::client::MainWindow::updateDiskStatus(qint64 now)
                           : (available < 1024LL * 1024 * 1024 ? 1 : 0);
     if (level > this->diskWarningLevel_)
     {
-        this->logMessage(LOG("磁盘空间不足: 录制目录剩余 %1 GB")
+        this->logMessage(LOG("Low disk space: recording folder has %1 GB free")
                              .arg(available_gb, 0, 'f', 2));
         this->statusBar()->showMessage(
             I18N("磁盘空间不足: 录制目录剩余 %1 GB").arg(available_gb, 0, 'f', 2), 8000);
     }
     else if (level < this->diskWarningLevel_)
     {
-        this->logMessage(LOG("磁盘空间恢复: 录制目录剩余 %1 GB")
+        this->logMessage(LOG("Disk space recovered: recording folder has %1 GB free")
                              .arg(available_gb, 0, 'f', 2));
     }
     this->diskWarningLevel_ = level;
@@ -2885,11 +2888,11 @@ void beamedge::client::MainWindow::onOpenServerManagement()
                 QString error;
                 if (!saveAppConfig(updated, &error))
                 {
-                    this->logMessage(LOG("保存升级令牌失败: ") + error);
+                    this->logMessage(LOG("Failed to save update token: ") + error);
                     return;
                 }
                 this->config_ = updated;
-                this->logMessage(LOG("升级令牌已更新"));
+                this->logMessage(LOG("Update token updated"));
             });
     dialog.exec();
 }
@@ -2907,7 +2910,7 @@ bool beamedge::client::MainWindow::hasRecordingDiskSpace(qint64 required_bytes, 
     QStorageInfo storage(directory);
     if (!storage.isValid() || !storage.isReady())
     {
-        this->logMessage(LOG("无法读取录制目录磁盘空间: ") + directory);
+        this->logMessage(LOG("Unable to read free space for recording directory: ") + directory);
         return true;
     }
     const qint64 available = storage.bytesAvailable();
@@ -2919,7 +2922,9 @@ bool beamedge::client::MainWindow::hasRecordingDiskSpace(qint64 required_bytes, 
         I18N("录制目录剩余空间不足: %1 MB, 至少需要 %2 MB. 请清理磁盘后重试.")
             .arg(available / (1024.0 * 1024.0), 0, 'f', 0)
             .arg(required_bytes / (1024.0 * 1024.0), 0, 'f', 0);
-    this->logMessage(LOG("磁盘空间不足: ") + message);
+    this->logMessage(LOG("Low disk space: recording directory has %1 MB free, at least %2 MB required")
+                         .arg(available / (1024.0 * 1024.0), 0, 'f', 0)
+                         .arg(required_bytes / (1024.0 * 1024.0), 0, 'f', 0));
     if (notify)
         QMessageBox::warning(this, I18N("磁盘空间不足"), message);
     return false;
@@ -2948,7 +2953,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
         this->updateConnectionStatus(I18N("连接中..."));
         this->statusBar()->showMessage(I18N("连接中..."), 4000);
         this->updateConnectSpinnerState();
-        this->logMessage(LOG("连接状态: ") + I18n::englishText(detail));
+        this->logMessage(LOG("Connection status: ") + I18n::englishText(detail));
         return;
     }
     this->connecting_ = false;
@@ -2963,7 +2968,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
         this->lastBeamFrameMs_ = QDateTime::currentMSecsSinceEpoch();
         this->dataStalled_ = false;
         if (was_reconnect)
-            this->logMessage(LOG("自动重连成功"));
+            this->logMessage(LOG("Auto-reconnect succeeded"));
     }
     else
     {
@@ -2998,10 +3003,11 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     }
     this->updateConnectSpinnerState();
     this->updateApplyFeedback();
-    this->logMessage(LOG("连接状态: ") + I18n::englishText(detail));
+    this->logMessage(LOG("Connection status: ") + I18n::englishText(detail));
     if (connected)
     {
         this->clearData();
+        this->mutualExclusionMemoryInitialized_ = false;
         this->sendCommand(QStringLiteral("ack"));
     }
     else
@@ -3013,6 +3019,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
         this->deviceRunning_ = false;
         this->inferenceReady_ = false;
         this->scanEnabled_ = false;
+        this->mutualExclusionMemoryInitialized_ = false;
         this->updateScanControlsUi();
         this->faultValid_ = false;
         this->faultIdentity_ = -1;
@@ -3028,9 +3035,9 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
             this->inferenceBarWidget_->setExpectedLength(0);
         }
         if (this->recordingUi_)
-            this->stopRecording(I18N("连接断开"), false);
+            this->stopRecording(QStringLiteral("connection lost"), false);
         if (this->scanRecordingUi_)
-            this->stopScanRecording(I18N("连接断开"), false);
+            this->stopScanRecording(QStringLiteral("connection lost"), false);
         if (this->settingsDialog_ != nullptr)
             this->settingsDialog_->setServerReady(false);
         this->updateStatusLabels();
@@ -3052,7 +3059,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                                .arg(cmd)
                                .arg(requestId)
                                .arg(error)
-                               .arg(info);
+                               .arg(I18n::englishText(info));
     this->logMessage(QStringLiteral("<- ") + detail);
 
     if (!ok)
@@ -3068,7 +3075,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->updateConnectionButtons();
             this->statusBar()->showMessage(
                 I18N("服务器身份确认失败: %1").arg(info), 6000);
-            this->logMessage(LOG("服务器身份确认失败: ") + info);
+            this->logMessage(LOG("Server identity confirmation failed: ") + I18n::englishText(info));
             if (this->settingsDialog_ != nullptr)
                 this->settingsDialog_->setServerReady(false);
             return;
@@ -3084,7 +3091,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         {
             this->applyParametersPending_ = false;
             this->algorithmSyncAttempted_ = true;
-            this->logMessage(LOG("参数应用失败, 重新读取服务端参数"));
+            this->logMessage(LOG("Failed to apply parameters; reloading server parameters"));
             this->sendCommand(QStringLiteral("read_algorithm_parameters"));
         }
         else if (cmd == QStringLiteral("change_beamformer"))
@@ -3100,7 +3107,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         {
             this->restartServerPending_ = false;
             this->statusBar()->showMessage(I18N("重启服务器失败: %1").arg(info), 6000);
-            this->logMessage(LOG("服务器重启请求失败: ") + info);
+            this->logMessage(LOG("Server restart request failed: ") + I18n::englishText(info));
             this->updateConnectionButtons();
         }
         else if (cmd == QStringLiteral("start") || cmd == QStringLiteral("stop"))
@@ -3148,7 +3155,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         const double bins = read_number("band_bins");
         const double inference_samples = read_number("inference_frame_samples");
         const QString warnings = params.value(QStringLiteral("warnings")).toString();
-        this->logMessage(LOG("参数检查: df=%1 Hz, 通带约 %2 个频点, 推理帧 %3 点")
+        this->logMessage(LOG("Parameter check: df=%1 Hz, about %2 passband bins, inference frame %3 samples")
                              .arg(df, 0, 'f', 3)
                              .arg(bins, 0, 'f', 0)
                              .arg(inference_samples, 0, 'f', 0));
@@ -3163,7 +3170,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         }
         else
         {
-            this->logMessage(LOG("参数检查警告: ") + warnings);
+            this->logMessage(LOG("Parameter check warning: ") + warnings);
             this->statusBar()->showMessage(I18N("参数检查通过, 但有警告"), 5000);
             if (this->settingsDialog_ != nullptr)
                 this->settingsDialog_->setAlgorithmStatus(
@@ -3183,6 +3190,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->dataStalled_ = false;
         this->inferenceReady_ = inference == QStringLiteral("1");
         this->scanEnabled_ = scan == QStringLiteral("1");
+        this->syncMutualExclusionMemory();
         this->applyInferenceMetadata(params);
         const QString reported_beamformer =
             CanonicalBeamformerKey(params.value(QStringLiteral("beamformer")).toString());
@@ -3196,23 +3204,23 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                 reported_beamformer.compare(this->recordingBeamformer_,
                                             Qt::CaseInsensitive) != 0)
             {
-                this->logMessage(LOG("波束形成器已切换: %1 -> %2, 停止 BF 录制")
+                this->logMessage(LOG("Beamformer changed: %1 -> %2; stopping BF recording")
                                      .arg(this->recordingBeamformer_,
                                           reported_beamformer));
                 this->statusBar()->showMessage(
                     I18N("波束形成器已切换, 已停止录制"), 5000);
-                this->stopRecording(I18N("波束形成器已切换"), false);
+                this->stopRecording(QStringLiteral("beamformer changed"), false);
             }
             if (this->scanRecordingUi_ && !this->scanRecordingBeamformer_.isEmpty() &&
                 reported_beamformer.compare(this->scanRecordingBeamformer_,
                                             Qt::CaseInsensitive) != 0)
             {
-                this->logMessage(LOG("波束形成器已切换: %1 -> %2, 停止扫描录制")
+                this->logMessage(LOG("Beamformer changed: %1 -> %2; stopping scan recording")
                                      .arg(this->scanRecordingBeamformer_,
                                           reported_beamformer));
                 this->statusBar()->showMessage(
                     I18N("波束形成器已切换, 已停止扫描录制"), 5000);
-                this->stopScanRecording(I18N("波束形成器已切换"), false);
+                this->stopScanRecording(QStringLiteral("beamformer changed"), false);
             }
         }
         const QString no_bf_channel = params.value(QStringLiteral("no_bf_channel")).toString();
@@ -3292,7 +3300,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             QString save_error;
             if (saveAppConfig(this->config_, &save_error))
             {
-                this->logMessage(LOG("已从服务端读取默认扫描参数并保存: 点数=%1, 最低俯仰=%2°, 算法=%3, 加权=%4, 计权=%5")
+                this->logMessage(LOG("Read default scan settings from server and saved: points=%1, alt_min=%2 deg, algorithm=%3, taper=%4, weighting=%5")
                                      .arg(this->config_.scanPointsHalf)
                                      .arg(this->config_.scanAltMinDeg, 0, 'f', 1)
                                      .arg(this->config_.scanAlgorithm, this->config_.scanTaper,
@@ -3300,7 +3308,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             }
             else
             {
-                this->logMessage(LOG("已从服务端读取默认扫描参数: 点数=%1, 最低俯仰=%2°, 算法=%3, 加权=%4, 计权=%5; 保存失败: %6")
+                this->logMessage(LOG("Read default scan settings from server: points=%1, alt_min=%2 deg, algorithm=%3, taper=%4, weighting=%5; save failed: %6")
                                      .arg(this->config_.scanPointsHalf)
                                      .arg(this->config_.scanAltMinDeg, 0, 'f', 1)
                                      .arg(this->config_.scanAlgorithm, this->config_.scanTaper,
@@ -3333,8 +3341,8 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         this->statusBar()->showMessage(I18N("服务器身份已确认"), 4000);
         if (this->settingsDialog_ != nullptr)
             this->settingsDialog_->setServerReady(true);
-        this->logMessage(LOG("服务器身份已确认: %1, 协议 %2")
-                             .arg(version.isEmpty() ? LOG("未知") : version, protocol));
+        this->logMessage(LOG("Server identity confirmed: %1, protocol %2")
+                             .arg(version.isEmpty() ? LOG("Unknown") : version, protocol));
         this->serverInfoLabel_->setText(I18N("服务器: %1").arg(
             version.isEmpty() ? I18N("未知") : version));
         this->applyInferenceMetadata(params);
@@ -3343,7 +3351,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         {
             this->serverLimits_ = parseServerLimits(limits);
             this->applyServerLimits();
-            this->logMessage(LOG("服务端能力: fs %1..%2 Hz, FFT %3 点, FIR %4, DMA %5 点, 最大扫描点 %6")
+            this->logMessage(LOG("Server capabilities: fs %1..%2 Hz, FFT %3, FIR %4, DMA %5, max scan points %6")
                                  .arg(this->serverLimits_.minSamplingFrequencyHz, 0, 'f', 1)
                                  .arg(this->serverLimits_.maxSamplingFrequencyHz, 0, 'f', 1)
                                  .arg(this->serverLimits_.fftPoints)
@@ -3355,7 +3363,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         {
             this->serverLimits_ = ServerLimits();
             this->applyServerLimits();
-            this->logMessage(LOG("服务端未提供能力限制, 使用默认参数范围"));
+            this->logMessage(LOG("Server did not provide capability limits; using default ranges"));
         }
         this->sendCommand(QStringLiteral("read_algorithm_parameters"));
         this->sendCommand(QStringLiteral("get_status"));
@@ -3408,7 +3416,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         if (!taper.isEmpty() && taper != this->config_.scanTaper)
         {
             this->config_.scanTaper = taper;
-            this->logMessage(LOG("服务端扫描加权已同步为 %1").arg(taper));
+            this->logMessage(LOG("Server scan taper synced to %1").arg(taper));
         }
         const QJsonValue sidelobe_value = params.value(QStringLiteral("sidelobe_level_db"));
         bool sidelobe_ok = false;
@@ -3426,7 +3434,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     else if (cmd == QStringLiteral("restart_server"))
     {
         this->statusBar()->showMessage(I18N("服务器正在重启, 等待重新连接..."), 6000);
-        this->logMessage(LOG("服务器正在重启, 等待重新连接..."));
+        this->logMessage(LOG("Server is restarting; waiting to reconnect..."));
         this->updateConnectionButtons();
     }
     else if (cmd == QStringLiteral("start") || cmd == QStringLiteral("stop"))
@@ -3455,7 +3463,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
 
 void beamedge::client::MainWindow::onProtocolError(const QString &detail)
 {
-    this->logMessage(LOG("协议/网络错误: ") + I18n::englishText(detail));
+    this->logMessage(LOG("Protocol/network error: ") + I18n::englishText(detail));
     this->statusBar()->showMessage(detail, 5000);
 }
 
@@ -3523,7 +3531,7 @@ void beamedge::client::MainWindow::onDataTimer()
                 this->lastInferenceWarnLength_ != this->latestInference_.values.size())
             {
                 this->lastInferenceWarnLength_ = this->latestInference_.values.size();
-                this->logMessage(LOG("推理 tensor 长度 %1 与 ack 声明 %2 不一致")
+                this->logMessage(LOG("Inference tensor length %1 does not match ack value %2")
                                      .arg(this->latestInference_.values.size())
                                      .arg(this->inferenceTensorLength_));
             }
@@ -3595,14 +3603,14 @@ void beamedge::client::MainWindow::onStatusTimer()
             constexpr qint64 kMinimumRecordingBytes = 100LL * 1024 * 1024;
             if (available < kMinimumRecordingBytes)
             {
-                this->logMessage(LOG("录制磁盘剩余空间不足 (%1 MB), 停止录制")
+                this->logMessage(LOG("Recording disk has only %1 MB free; stopping recording")
                                      .arg(available / (1024.0 * 1024.0), 0, 'f', 1));
                 const bool had_bf = this->recordingUi_;
                 const bool had_scan = this->scanRecordingUi_;
                 if (had_bf)
-                    this->stopRecording(I18N("磁盘空间不足"), !had_scan);
+                    this->stopRecording(QStringLiteral("low disk space"), !had_scan);
                 if (had_scan)
-                    this->stopScanRecording(I18N("磁盘空间不足"), true);
+                    this->stopScanRecording(QStringLiteral("low disk space"), true);
             }
         }
     }
@@ -3613,7 +3621,7 @@ void beamedge::client::MainWindow::onApplyAlgorithmFromMain()
 {
     if (this->recordingUi_ || this->scanRecordingUi_)
     {
-        this->logMessage(LOG("录制中不可修改采样率或算法参数"));
+        this->logMessage(LOG("Cannot change the sample rate or algorithm parameters while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可修改采样率或算法参数, 请先停止录制."), 4000);
         this->updateApplyFeedback();
@@ -3622,18 +3630,19 @@ void beamedge::client::MainWindow::onApplyAlgorithmFromMain()
     AlgorithmValues values = this->algorithmValues_;
     values.samplingFrequency = this->fsSpin_->value();
     QString error;
-    if (!this->validateAlgorithmValues(values, &error))
+    QString english_error;
+    if (!this->validateAlgorithmValues(values, &error, &english_error))
     {
-        this->logMessage(LOG("算法参数未应用: ") + error);
+        this->logMessage(LOG("Algorithm parameters not applied: ") + english_error);
         this->statusBar()->showMessage(error, 5000);
         return;
     }
     this->algorithmValues_ = values;
     this->setConfigAlgorithmValues(values);
-    this->saveConfigWithErrorLog(LOG("算法参数"));
+    this->saveConfigWithErrorLog(LOG("Algorithm parameters"));
     if (!this->serverReady())
     {
-        this->logMessage(LOG("服务器身份未确认, 算法参数已保存到本地配置"));
+        this->logMessage(LOG("Server identity not confirmed; algorithm parameters saved to the local configuration"));
         this->updateApplyFeedback();
         return;
     }
@@ -3643,7 +3652,7 @@ void beamedge::client::MainWindow::onApplyAlgorithmFromMain()
     this->updateApplyFeedback();
     this->sendCommand(QStringLiteral("change_algorithm_parameters"),
                       this->algorithmParameters(values));
-    this->logMessage(LOG("算法参数已下发, 等待服务端重启波束形成器"));
+    this->logMessage(LOG("Algorithm parameters sent; waiting for the server to restart the beamformer"));
 }
 
 void beamedge::client::MainWindow::onApplyBeamformer()
@@ -3652,7 +3661,7 @@ void beamedge::client::MainWindow::onApplyBeamformer()
         return;
     if (this->recordingUi_ || this->scanRecordingUi_)
     {
-        this->logMessage(LOG("录制中不可切换波束形成器"));
+        this->logMessage(LOG("Cannot change the beamformer while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可切换波束形成器, 请先停止录制."), 4000);
         this->updateApplyFeedback();
@@ -3679,11 +3688,13 @@ void beamedge::client::MainWindow::onStart()
         return;
     if ((this->recordingUi_ || this->scanRecordingUi_) && this->deviceRunning_)
     {
-        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->logMessage(LOG("Cannot stop or restart the beamformer while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
         return;
     }
+    if (this->tabs_ != nullptr && this->tabs_->currentIndex() == 0)
+        this->mutualExclusionBfOn_ = true;
     this->runCommandPending_ = true;
     this->updateRunButton();
     this->sendCommand(QStringLiteral("start"));
@@ -3695,12 +3706,14 @@ void beamedge::client::MainWindow::onStop()
         return;
     if (this->recordingUi_ || this->scanRecordingUi_)
     {
-        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->logMessage(LOG("Cannot stop or restart the beamformer while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
         this->updateRunButton();
         return;
     }
+    if (this->tabs_ != nullptr && this->tabs_->currentIndex() == 0)
+        this->mutualExclusionBfOn_ = false;
     this->runCommandPending_ = true;
     this->updateRunButton();
     this->sendCommand(QStringLiteral("stop"));
@@ -3725,7 +3738,7 @@ void beamedge::client::MainWindow::onReset()
         return;
     if (this->recordingUi_ || this->scanRecordingUi_)
     {
-        this->logMessage(LOG("录制中不可停止或重启波束形成器"));
+        this->logMessage(LOG("Cannot stop or restart the beamformer while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可停止或重启波束形成器, 请先停止录制."), 4000);
         this->updateApplyFeedback();
@@ -3757,7 +3770,7 @@ void beamedge::client::MainWindow::sendChangeScanTaperCommand(const QString &rea
     QJsonObject params;
     params["taper"] = this->config_.scanTaper;
     params["sidelobe_level_db"] = QString::number(sidelobe_db, 'f', 1);
-    this->logMessage(LOG("设置扫描加权(%1): 加权=%2, 旁瓣=%3 dB")
+    this->logMessage(LOG("Set scan taper (%1): taper=%2, sidelobe=%3 dB")
                          .arg(reason, this->config_.scanTaper)
                          .arg(sidelobe_db, 0, 'f', 1));
     this->sendCommand(QStringLiteral("change_scan_taper"), params);
@@ -3771,16 +3784,16 @@ void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
         std::max(1.0, std::min(this->serverLimits_.minScanAltDeg, 90.0));
     const double alt_min = std::max(min_alt, std::min(this->config_.scanAltMinDeg, 90.0));
     if (points != this->config_.scanPointsHalf)
-        this->logMessage(LOG("扫描点数已按服务端上限调整为 %1").arg(points));
+        this->logMessage(LOG("Scan points adjusted to the server limit: %1").arg(points));
     if (alt_min != this->config_.scanAltMinDeg)
-        this->logMessage(LOG("扫描最低俯仰角已按服务端下限调整为 %1°")
+        this->logMessage(LOG("Scan min elevation adjusted to server lower bound %1 deg")
                              .arg(alt_min, 0, 'f', 1));
     QJsonObject params;
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);
     params["algorithm"] = this->config_.scanAlgorithm;
     params["weighting"] = this->config_.scanWeighting;
-    this->logMessage(LOG("开启扫描(%1): 算法=%2, 点数=%3, 最低俯仰=%4°, 计权=%5")
+    this->logMessage(LOG("Enabling scan (%1): algorithm=%2, points=%3, alt_min=%4 deg, weighting=%5")
                          .arg(reason, this->config_.scanAlgorithm)
                          .arg(points)
                          .arg(alt_min, 0, 'f', 1)
@@ -3792,13 +3805,15 @@ void beamedge::client::MainWindow::onScanToggleClicked()
 {
     if (!this->serverReady())
         return;
+    if (this->tabs_ != nullptr && this->tabs_->currentIndex() == 1)
+        this->mutualExclusionScanOn_ = !this->scanEnabled_;
     if (this->scanEnabled_)
         this->sendCommand(QStringLiteral("disable_scan"));
     else
     {
         if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
-            this->sendChangeScanTaperCommand(I18N("用户开启"));
-        this->sendEnableScanCommand(I18N("用户开启"));
+            this->sendChangeScanTaperCommand(QStringLiteral("user enabled"));
+        this->sendEnableScanCommand(QStringLiteral("user enabled"));
     }
 }
 
@@ -3806,17 +3821,17 @@ void beamedge::client::MainWindow::onRecordClicked()
 {
     if (this->recordingFinalizing_)
     {
-        this->logMessage(LOG("录制文件仍在后台保存, 请稍候"));
+        this->logMessage(LOG("The recording file is still saving; please wait"));
         return;
     }
     if (this->recordingUi_)
     {
-        this->stopRecording(I18N("用户停止"), true);
+        this->stopRecording(QStringLiteral("user stopped"), true);
         return;
     }
     if (!this->serverReady())
     {
-        this->logMessage(LOG("服务器身份未确认,无法录制"));
+        this->logMessage(LOG("Server identity not confirmed; cannot record"));
         return;
     }
 
@@ -3824,7 +3839,7 @@ void beamedge::client::MainWindow::onRecordClicked()
     if (!QDir().mkpath(directory))
     {
         const QString message = I18N("无法创建录制目录: ") + directory;
-        this->logMessage(LOG("无法创建录制目录: ") + directory);
+        this->logMessage(LOG("Cannot create recording directory: ") + directory);
         QMessageBox::warning(this, I18N("录制"), message);
         return;
     }
@@ -3833,7 +3848,7 @@ void beamedge::client::MainWindow::onRecordClicked()
         this->config_.recordingDirectory = directory;
         QString config_error;
         if (!saveAppConfig(this->config_, &config_error))
-            this->logMessage(LOG("保存录制目录失败: ") + config_error);
+            this->logMessage(LOG("Failed to save recording directory: ") + config_error);
     }
     if (!this->hasRecordingDiskSpace(512LL * 1024 * 1024, true))
         return;
@@ -3860,7 +3875,7 @@ void beamedge::client::MainWindow::onRecordClicked()
         this->recordingBeamformer_.clear();
         this->recordingBeamformerChannel_.clear();
         const QString message = I18N("录制启动失败: ") + this->recorder_->lastError();
-        this->logMessage(LOG("录制启动失败: ") + this->recorder_->lastError());
+        this->logMessage(LOG("Failed to start recording: ") + this->recorder_->lastError());
         QMessageBox::warning(this, I18N("录制"), message);
         return;
     }
@@ -3872,11 +3887,11 @@ void beamedge::client::MainWindow::onRecordClicked()
     this->recordingFinalizing_ = false;
     this->recordingFinalizeFrames_ = 0;
     this->recordingStartedMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->logMessage(LOG("开始录制 BF 波形: %1(task%2, id%3, %4 bit, 波束形成器=%5)")
+    this->logMessage(LOG("Started BF waveform recording: %1 (task%2, id%3, %4 bit, beamformer=%5)")
                          .arg(path, this->taskId_)
                          .arg(index)
                          .arg(bits)
-                         .arg(BeamformerDisplayText(beamformer, beamformer_channel)));
+                         .arg(I18n::englishText(BeamformerDisplayText(beamformer, beamformer_channel))));
     this->updateRecordingUi();
 }
 
@@ -3921,7 +3936,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     QString error;
     if (!reader.open(path, &error))
     {
-        this->logMessage(LOG("回放失败: ") + error);
+        this->logMessage(LOG("Playback failed: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
         return false;
     }
@@ -3941,14 +3956,14 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     EbfReader::Result read_result = reader.next(&first, &error);
     if (read_result == EbfReader::Result::Error)
     {
-        this->logMessage(LOG("回放失败: ") + error);
+        this->logMessage(LOG("Playback failed: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
         return false;
     }
     if (read_result == EbfReader::Result::End)
     {
         const QString message = I18N("文件中没有 BF 数据");
-        this->logMessage(LOG("回放失败: ") + message);
+        this->logMessage(LOG("Playback failed: ") + I18n::englishText(message));
         QMessageBox::warning(this, I18N("打开回放"), message);
         return false;
     }
@@ -3963,7 +3978,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     if (sample_rate_hz <= 0.0)
     {
         const QString message = I18N("无法确定采样率");
-        this->logMessage(LOG("回放失败: ") + message);
+        this->logMessage(LOG("Playback failed: ") + I18n::englishText(message));
         QMessageBox::warning(this, I18N("打开回放"), message);
         return false;
     }
@@ -3973,7 +3988,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     if (capacity > std::numeric_limits<int>::max())
     {
         const QString message = I18N("文件过大,无法载入回放");
-        this->logMessage(LOG("回放失败: ") + message);
+        this->logMessage(LOG("Playback failed: ") + I18n::englishText(message));
         QMessageBox::warning(this, I18N("打开回放"), message);
         return false;
     }
@@ -3982,7 +3997,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     if (!loaded.configureSamples(sample_rate_hz, capacity))
     {
         const QString message = I18N("创建回放波形缓存失败");
-        this->logMessage(LOG("回放失败: ") + message);
+        this->logMessage(LOG("Playback failed: ") + I18n::englishText(message));
         QMessageBox::warning(this, I18N("打开回放"), message);
         return false;
     }
@@ -4023,7 +4038,7 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
             QCoreApplication::processEvents();
             if (progress.wasCanceled())
             {
-                this->logMessage(LOG("已取消载入回放"));
+                this->logMessage(LOG("Playback load cancelled"));
                 return false;
             }
             since_progress = 0;
@@ -4032,20 +4047,20 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
     progress.setValue(1000);
     if (read_result == EbfReader::Result::Error)
     {
-        this->logMessage(LOG("回放失败: ") + error);
+        this->logMessage(LOG("Playback failed: ") + error);
         QMessageBox::warning(this, I18N("打开回放"), error);
         return false;
     }
     if (loaded.totalSamples() <= 0)
     {
         const QString message = I18N("文件中没有可显示的 BF 数据");
-        this->logMessage(LOG("回放失败: ") + message);
+        this->logMessage(LOG("Playback failed: ") + I18n::englishText(message));
         QMessageBox::warning(this, I18N("打开回放"), message);
         return false;
     }
 
     const double duration_s = static_cast<double>(loaded.totalSamples()) / sample_rate_hz;
-    this->logMessage(LOG("载入回放: %1 | %2 帧 | %3 样本 | %4 s | fs=%5 Hz")
+    this->logMessage(LOG("Playback loaded: %1 | %2 frames | %3 samples | %4 s | fs=%5 Hz")
                          .arg(path)
                          .arg(frames)
                          .arg(loaded.totalSamples())
@@ -4057,34 +4072,35 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
         if (statistics.hasQuantizationStats)
         {
             this->logMessage(
-                LOG("回放样本: 16-bit 对称量化, 全局 min=%1, max=%2, scale=%3")
+                LOG("Playback samples: 16-bit symmetric, global min=%1, max=%2, scale=%3")
                     .arg(statistics.minSample)
                     .arg(statistics.maxSample)
                     .arg(statistics.quantizationScale, 0, 'g', 8));
         }
         else
         {
-            this->logMessage(LOG("回放样本: 16-bit 对称量化(无文件尾, 无全局统计)"));
+            this->logMessage(LOG("Playback samples: 16-bit symmetric (no footer, no global stats)"));
         }
     }
     else
     {
-        this->logMessage(LOG("回放样本: 32-bit Q16.16"));
+        this->logMessage(LOG("Playback samples: 32-bit Q16.16"));
     }
     if (statistics.truncated)
-        this->logMessage(LOG("回放文件末尾不完整,已载入完整的帧"));
+        this->logMessage(LOG("Playback file ends unexpectedly; loaded the complete frames"));
     if (!statistics.hasFooter)
-        this->logMessage(LOG("回放文件缺少文件尾,可能是未正常停止的录制"));
+        this->logMessage(LOG("Playback file has no footer; the recording may not have stopped cleanly"));
     if (skipped > 0)
-        this->logMessage(LOG("回放跳过 %1 个采样率不一致的帧").arg(skipped));
+        this->logMessage(LOG("Playback skipped %1 frame(s) with a different sample rate").arg(skipped));
 
     this->playbackSpectrumMaxHz_ = 0.0;
     const QJsonObject metadata = reader.metadata();
     this->playbackBeamformerKey_ = MetadataBeamformerKey(metadata);
     this->playbackBeamformerChannel_ = MetadataBeamformerChannel(metadata);
-    this->logMessage(LOG("回放波束形成器: %1")
-                         .arg(BeamformerDisplayText(this->playbackBeamformerKey_,
-                                                    this->playbackBeamformerChannel_)));
+    this->logMessage(LOG("Playback beamformer: %1")
+                         .arg(I18n::englishText(BeamformerDisplayText(
+                             this->playbackBeamformerKey_,
+                             this->playbackBeamformerChannel_))));
     double calibration_gain = 1.0;
     double calibration_sensitivity = 0.0;
     bool gain_from_file = ReadJsonDouble(metadata, QStringLiteral("op_amp_gain"), &calibration_gain) ||
@@ -4102,12 +4118,12 @@ bool beamedge::client::MainWindow::loadPlaybackFile(const QString &path)
         calibration_sensitivity = this->sensitivityValid_ ? this->sensitivityAt1kHzDb_ : 0.0;
     this->playbackOpAmpGain_ = calibration_gain;
     this->playbackSensitivityDb_ = calibration_sensitivity;
-    this->logMessage(LOG("回放校准: 运放增益=%1, 灵敏度=%2 dB (%3)")
+    this->logMessage(LOG("Playback calibration: op-amp gain=%1, sensitivity=%2 dB (%3)")
                          .arg(this->playbackOpAmpGain_, 0, 'g', 8)
                          .arg(this->playbackSensitivityDb_, 0, 'f', 2)
                          .arg(gain_from_file && sensitivity_from_file
-                                  ? LOG("来自文件")
-                                  : LOG("部分来自当前服务器/默认值")));
+                                  ? LOG("from file")
+                                  : LOG("partly from current server/defaults")));
     const QJsonObject algorithm_metadata = metadata.value(QStringLiteral("algorithm")).toObject();
     double lower_hz = 0.0;
     double upper_hz = 0.0;
@@ -4293,7 +4309,7 @@ void beamedge::client::MainWindow::exitPlayback()
     this->lastSpectrumUpdateMs_ = 0;
     this->applySpectrumSettings();
     this->applyStftSettings();
-    this->logMessage(LOG("已退出 .ebf 回放"));
+    this->logMessage(LOG("Exited .ebf playback"));
 }
 
 double beamedge::client::MainWindow::effectivePlaybackVolume() const
@@ -4325,11 +4341,11 @@ void beamedge::client::MainWindow::startPlaybackAudio()
                                    this->playbackSensitivityDb_))
     {
         const QString error = this->audioPlayer_->errorString();
-        this->logMessage(LOG("播放声音失败: ") + error);
+        this->logMessage(LOG("Audio playback failed: ") + I18n::englishText(error));
         this->statusBar()->showMessage(I18N("播放声音失败: %1").arg(error), 5000);
         return;
     }
-    this->logMessage(LOG("播放声音: fs=%1 Hz -> %2 Hz, 运放增益=%3, 灵敏度=%4 dB, 0 dBFS 峰值=%5 Pa")
+    this->logMessage(LOG("Playing audio: fs=%1 Hz -> %2 Hz, op-amp gain=%3, sensitivity=%4 dB, 0 dBFS peak=%5 Pa")
                          .arg(this->playbackSampleRateHz_, 0, 'f', 0)
                          .arg(this->audioPlayer_->outputSampleRateHz(), 0, 'f', 0)
                          .arg(this->playbackOpAmpGain_, 0, 'g', 8)
@@ -4530,7 +4546,7 @@ void beamedge::client::MainWindow::selectPlaybackRange(qint64 startSample, qint6
     this->updatePlaybackUi();
 
     const double fs = this->playbackSampleRateHz_;
-    this->logMessage(LOG("回放时间段: %1 - %2 s(%3 - %4 样本)")
+    this->logMessage(LOG("Playback range: %1 - %2 s (%3 - %4 samples)")
                          .arg(static_cast<double>(startSample) / fs, 0, 'f', 3)
                          .arg(static_cast<double>(endSample) / fs, 0, 'f', 3)
                          .arg(startSample)
@@ -4700,7 +4716,7 @@ void beamedge::client::MainWindow::onExportPlaybackCsv()
 {
     if (!this->playbackActive_ || this->playbackPath_.isEmpty())
     {
-        this->logMessage(LOG("没有打开的回放文件"));
+        this->logMessage(LOG("No playback file is open"));
         return;
     }
 
@@ -4746,24 +4762,24 @@ void beamedge::client::MainWindow::onExportPlaybackCsv()
     {
         if (canceled)
         {
-            this->logMessage(LOG("已取消 CSV 导出"));
+            this->logMessage(LOG("CSV export cancelled"));
         }
         else
         {
-            this->logMessage(LOG("CSV 导出失败: ") + error);
+            this->logMessage(LOG("CSV export failed: ") + error);
             QMessageBox::warning(this, I18N("导出 CSV"), error);
         }
         return;
     }
 
-    this->logMessage(LOG("CSV 导出完成: %1 | 帧=%2 行=%3")
+    this->logMessage(LOG("CSV export complete: %1 | frames=%2 rows=%3")
                          .arg(csv_path)
                          .arg(result.frames)
                          .arg(result.rows));
     if (result.truncated)
-        this->logMessage(LOG("源 .ebf 末尾不完整,已导出完整的帧"));
+        this->logMessage(LOG("Source .ebf ends unexpectedly; exported the complete frames"));
     if (!result.hasFooter)
-        this->logMessage(LOG("源 .ebf 缺少文件尾,可能是未正常停止的录制"));
+        this->logMessage(LOG("Source .ebf has no footer; the recording may not have stopped cleanly"));
     this->statusBar()->showMessage(
         I18N("CSV 导出完成: %1(%2 行)").arg(QFileInfo(csv_path).fileName()).arg(result.rows),
         5000);
@@ -4836,7 +4852,7 @@ void beamedge::client::MainWindow::onExportSpectrumCsv()
     file.close();
     this->statusBar()->showMessage(
         I18N("已导出频谱 CSV: %1").arg(QFileInfo(path).fileName()), 4000);
-    this->logMessage(LOG("已导出频谱 CSV: ") + path);
+    this->logMessage(LOG("Spectrum CSV exported: ") + path);
 }
 
 void beamedge::client::MainWindow::onExportStftPng()
@@ -4869,7 +4885,7 @@ void beamedge::client::MainWindow::onExportStftPng()
     }
     this->statusBar()->showMessage(
         I18N("已导出 STFT 图片: %1").arg(QFileInfo(path).fileName()), 4000);
-    this->logMessage(LOG("已导出 STFT 图片: ") + path);
+    this->logMessage(LOG("STFT image exported: ") + path);
 }
 
 void beamedge::client::MainWindow::onExportStftCsv()
@@ -4957,12 +4973,12 @@ void beamedge::client::MainWindow::onExportStftCsv()
     {
         QFile::remove(path);
         this->statusBar()->showMessage(I18N("已取消 STFT CSV 导出"), 4000);
-        this->logMessage(LOG("已取消 STFT CSV 导出"));
+        this->logMessage(LOG("STFT CSV export canceled"));
         return;
     }
     this->statusBar()->showMessage(
         I18N("已导出 STFT CSV: %1").arg(QFileInfo(path).fileName()), 5000);
-    this->logMessage(LOG("已导出 STFT CSV: ") + path);
+    this->logMessage(LOG("STFT CSV exported: ") + path);
 }
 
 void beamedge::client::MainWindow::onOpenSettings()
@@ -5018,6 +5034,22 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
             });
     connect(&dialog, &SettingsDialog::applyRequested, this, [this, &dialog]()
             { this->applySettingsFromDialog(dialog); });
+    connect(&dialog, &SettingsDialog::mutualExclusionChanged, this, [this](bool enabled)
+            {
+                AppConfig updated = this->config_;
+                updated.mutualExclusion = enabled;
+                QString error;
+                if (!saveAppConfig(updated, &error))
+                {
+                    this->logMessage(QStringLiteral("Failed to save settings: ") + error);
+                    this->statusBar()->showMessage(I18N("保存设置失败: ") + error, 5000);
+                    return;
+                }
+                this->applyConfig(updated);
+                this->logMessage(QStringLiteral("Mutual exclusion control: %1")
+                                     .arg(enabled ? QStringLiteral("enabled")
+                                                  : QStringLiteral("disabled")));
+            });
     connect(&dialog, &SettingsDialog::mockConnectRequested, this, [this, &dialog]()
             {
                 dialog.reject();
@@ -5027,20 +5059,22 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
     const AppConfig dialog_config = dialog.config();
     if (dialog_config.language != this->config_.language ||
         dialog_config.theme != this->config_.theme ||
-        dialog_config.checkUpdatesOnStartup != this->config_.checkUpdatesOnStartup)
+        dialog_config.checkUpdatesOnStartup != this->config_.checkUpdatesOnStartup ||
+        dialog_config.mutualExclusion != this->config_.mutualExclusion)
     {
         AppConfig updated = this->config_;
         updated.language = dialog_config.language;
         updated.theme = dialog_config.theme;
         updated.checkUpdatesOnStartup = dialog_config.checkUpdatesOnStartup;
+        updated.mutualExclusion = dialog_config.mutualExclusion;
         updated.hasUiSettings = true;
         QString error;
         if (!saveAppConfig(updated, &error))
-            this->logMessage(LOG("保存界面设置失败: ") + error);
+            this->logMessage(QStringLiteral("Failed to save UI settings: ") + error);
         else
         {
-            this->config_ = updated;
-            this->logMessage(LOG("界面设置已保存: ") + appConfigFilePath());
+            this->applyConfig(updated);
+            this->logMessage(QStringLiteral("UI settings saved: ") + appConfigFilePath());
         }
     }
     this->settingsDialog_ = nullptr;
@@ -5067,7 +5101,7 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
         !SameValue(updated_algorithm.covarianceAverage, current_algorithm.covarianceAverage);
     if (algorithm_changed && (this->recordingUi_ || this->scanRecordingUi_))
     {
-        this->logMessage(LOG("录制中不可修改采样率或算法参数"));
+        this->logMessage(LOG("Cannot change the sample rate or algorithm parameters while recording"));
         this->statusBar()->showMessage(
             I18N("录制中不可修改采样率或算法参数, 请先停止录制."), 5000);
         dialog.setApplyFailure(I18N("录制中不可修改采样率或算法参数, 请先停止录制."));
@@ -5076,9 +5110,12 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
     if (algorithm_changed)
     {
         QString validation_error;
-        if (!this->validateAlgorithmValues(updated_algorithm, &validation_error))
+        QString english_validation_error;
+        if (!this->validateAlgorithmValues(updated_algorithm, &validation_error,
+                                           &english_validation_error))
         {
-            this->logMessage(LOG("算法参数未应用: ") + validation_error);
+            this->logMessage(LOG("Algorithm parameters not applied: ") +
+                             english_validation_error);
             dialog.setApplyFailure(I18N("算法参数无效: ") + validation_error);
             return;
         }
@@ -5093,12 +5130,12 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
     QString error;
     if (!saveAppConfig(updated, &error))
     {
-        this->logMessage(LOG("保存设置失败: ") + error);
+        this->logMessage(LOG("Failed to save settings: ") + error);
         dialog.setApplyFailure(I18N("保存设置失败: ") + error);
         return;
     }
     this->applyConfig(updated);
-    this->logMessage(LOG("设置已保存: ") + appConfigFilePath());
+    this->logMessage(LOG("Settings saved: ") + appConfigFilePath());
 
     this->settingsApplyActive_ = true;
     this->settingsApplyFailed_ = false;
@@ -5118,11 +5155,11 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
             this->sendCommand(QStringLiteral("change_algorithm_parameters"),
                               this->algorithmParameters(updated_algorithm));
             this->settingsPendingAlgorithmAcks_ = 1;
-            this->logMessage(LOG("算法参数已下发, 等待服务端重启波束形成器"));
+            this->logMessage(LOG("Algorithm parameters sent; waiting for the server to restart the beamformer"));
         }
         else
         {
-            this->logMessage(LOG("服务器身份未确认, 算法参数已保存到本地配置"));
+            this->logMessage(LOG("Server identity not confirmed; algorithm parameters saved to the local configuration"));
         }
     }
 
@@ -5139,7 +5176,7 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
             bool taper_sent = false;
             if (scan_taper_changed)
             {
-                this->sendChangeScanTaperCommand(I18N("设置已修改"));
+                this->sendChangeScanTaperCommand(QStringLiteral("settings changed"));
                 ++this->settingsPendingScanAcks_;
                 taper_sent = true;
             }
@@ -5147,20 +5184,20 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
             {
                 if (!taper_sent && this->config_.scanAlgorithm == QStringLiteral("cbf"))
                 {
-                    this->sendChangeScanTaperCommand(I18N("扫描设置已修改, 自动重启"));
+                    this->sendChangeScanTaperCommand(QStringLiteral("scan settings changed, auto restart"));
                     ++this->settingsPendingScanAcks_;
                 }
-                this->sendEnableScanCommand(I18N("扫描设置已修改, 自动重启"));
+                this->sendEnableScanCommand(QStringLiteral("scan settings changed, auto restart"));
                 ++this->settingsPendingScanAcks_;
             }
             else if (scan_enable_changed)
             {
-                this->logMessage(LOG("扫描设置已保存, 下次开启扫描时生效"));
+                this->logMessage(LOG("Scan settings saved; take effect the next time scan is enabled"));
             }
         }
         else
         {
-            this->logMessage(LOG("扫描设置已保存, 下次开启扫描时生效"));
+            this->logMessage(LOG("Scan settings saved; take effect the next time scan is enabled"));
         }
     }
 
@@ -5185,14 +5222,14 @@ void beamedge::client::MainWindow::finishSettingsApply()
                                   : this->settingsApplyError_;
         if (this->settingsDialog_ != nullptr)
             this->settingsDialog_->setApplyFailure(error);
-        this->logMessage(LOG("设置应用失败: ") + error);
+        this->logMessage(LOG("Failed to apply settings: ") + I18n::englishText(error));
         this->statusBar()->showMessage(I18N("设置应用失败: ") + error, 8000);
     }
     else
     {
         if (this->settingsDialog_ != nullptr)
             this->settingsDialog_->setApplySuccess();
-        this->logMessage(LOG("设置已应用"));
+        this->logMessage(LOG("Settings applied"));
         this->statusBar()->showMessage(I18N("设置已应用"), 5000);
     }
 }
@@ -5233,7 +5270,7 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
     if (previous.beamQueueFrames != this->config_.beamQueueFrames ||
         previous.commandTimeoutMs != this->config_.commandTimeoutMs)
     {
-        this->logMessage(LOG("接收队列帧数/命令超时将在下次启动后生效"));
+        this->logMessage(LOG("Receive queue frames / command timeout take effect after restart"));
     }
     if (!this->config_.autoReconnect && this->reconnectTimer_ != nullptr)
     {
@@ -5248,16 +5285,17 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
     {
         if (this->mutualExclusionTimer_ != nullptr)
             this->mutualExclusionTimer_->stop();
-        if (this->config_.mutualExclusion)
+        this->mutualExclusionStableTab_ =
+            this->tabs_ != nullptr ? this->tabs_->currentIndex() : -1;
+        if (this->config_.mutualExclusion && this->serverReady())
         {
-            this->mutualExclusionStableTab_ = -1;
-            if (this->mutualExclusionTimer_ != nullptr)
-                this->mutualExclusionTimer_->start();
+            this->mutualExclusionBfOn_ = this->deviceRunning_;
+            this->mutualExclusionScanOn_ = this->scanEnabled_;
+            this->mutualExclusionMemoryInitialized_ = true;
         }
         else
         {
-            this->mutualExclusionStableTab_ =
-                this->tabs_ != nullptr ? this->tabs_->currentIndex() : -1;
+            this->mutualExclusionMemoryInitialized_ = false;
         }
     }
     this->updateRecordingUi();
@@ -5290,7 +5328,7 @@ bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
     QString error;
     if (!reader.open(path, &error))
     {
-        this->logMessage(LOG("扫描回放失败: ") + error);
+        this->logMessage(LOG("Scan playback failed: ") + error);
         QMessageBox::warning(this, I18N("扫描回放"), error);
         return false;
     }
@@ -5308,14 +5346,14 @@ bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
     }
     if (result == ScanReader::Result::Error)
     {
-        this->logMessage(LOG("扫描回放失败: ") + error);
+        this->logMessage(LOG("Scan playback failed: ") + error);
         QMessageBox::warning(this, I18N("扫描回放"), error);
         return false;
     }
     if (frames.isEmpty())
     {
         const QString message = I18N("扫描录制中没有数据");
-        this->logMessage(LOG("扫描回放失败: ") + message);
+        this->logMessage(LOG("Scan playback failed: ") + I18n::englishText(message));
         QMessageBox::warning(this, I18N("扫描回放"), message);
         return false;
     }
@@ -5405,17 +5443,18 @@ bool beamedge::client::MainWindow::loadScanPlaybackFile(const QString &path)
     this->tabs_->setCurrentIndex(1);
     this->showScanPlaybackFrame();
 
-    this->logMessage(LOG("载入扫描回放: %1 | %2 帧 | 间隔约 %3 ms")
+    this->logMessage(LOG("Scan playback loaded: %1 | %2 frames | ~%3 ms interval")
                          .arg(path)
                          .arg(this->scanPlaybackFrames_.size())
                          .arg(this->scanPlaybackIntervalMs_));
-    this->logMessage(LOG("扫描回放波束形成器: %1")
-                         .arg(BeamformerDisplayText(this->scanPlaybackBeamformerKey_,
-                                                    this->scanPlaybackBeamformerChannel_)));
+    this->logMessage(LOG("Scan playback beamformer: %1")
+                         .arg(I18n::englishText(BeamformerDisplayText(
+                             this->scanPlaybackBeamformerKey_,
+                             this->scanPlaybackBeamformerChannel_))));
     if (reader.statistics().truncated)
-        this->logMessage(LOG("扫描录制末尾不完整,已载入完整帧"));
+        this->logMessage(LOG("Scan recording ends unexpectedly; loaded complete frames"));
     if (!reader.statistics().hasFooter)
-        this->logMessage(LOG("扫描录制缺少文件尾,可能是未正常停止的录制"));
+        this->logMessage(LOG("Scan recording has no footer; the recording may not have stopped cleanly"));
     return true;
 }
 
@@ -5546,7 +5585,7 @@ void beamedge::client::MainWindow::exitScanPlayback()
         this->hemisphereWidget_->setScanFrame(this->latestScan_);
     else
         this->hemisphereWidget_->clear();
-    this->logMessage(LOG("已退出扫描回放"));
+    this->logMessage(LOG("Exited scan playback"));
 }
 
 beamedge::client::ScanFrame beamedge::client::MainWindow::currentScanFrame() const
@@ -5567,7 +5606,7 @@ void beamedge::client::MainWindow::onExportScanCsv()
     const ScanFrame frame = this->currentScanFrame();
     if (frame.values.isEmpty())
     {
-        this->logMessage(LOG("没有可导出的扫描数据"));
+        this->logMessage(LOG("No scan data to export"));
         QMessageBox::warning(this, I18N("导出扫描 CSV"),
                              I18N("当前没有扫描数据"));
         return;
@@ -5597,11 +5636,11 @@ void beamedge::client::MainWindow::onExportScanCsv()
     QString error;
     if (!exportScanFrameToCsv(frame, path, &error))
     {
-        this->logMessage(LOG("扫描 CSV 导出失败: ") + error);
+        this->logMessage(LOG("Scan CSV export failed: ") + error);
         QMessageBox::warning(this, I18N("导出扫描 CSV"), error);
         return;
     }
-    this->logMessage(LOG("扫描 CSV 导出完成: %1 | %2 个点")
+    this->logMessage(LOG("Scan CSV export complete: %1 | %2 points")
                          .arg(path)
                          .arg(frame.values.size()));
     this->statusBar()->showMessage(I18N("扫描 CSV 已保存: %1")
@@ -5614,7 +5653,7 @@ void beamedge::client::MainWindow::onBeamDirectionPicked(double altDeg, double a
     this->altSpin_->setValue(altDeg);
     this->azSpin_->setValue(azDeg);
     this->hemisphereWidget_->setBeamDirection(altDeg, azDeg);
-    this->logMessage(LOG("从热力图选择指向 alt=%1°, az=%2°(点击应用指向下发)")
+    this->logMessage(LOG("Pointing picked from heat map alt=%1 deg, az=%2 deg (click Apply pointing to send)")
                          .arg(altDeg, 0, 'f', 2)
                          .arg(azDeg, 0, 'f', 2));
 }
@@ -6633,6 +6672,15 @@ void beamedge::client::MainWindow::scheduleMutualExclusion(int index)
         this->mutualExclusionTimer_->start();
 }
 
+void beamedge::client::MainWindow::syncMutualExclusionMemory()
+{
+    if (this->mutualExclusionMemoryInitialized_)
+        return;
+    this->mutualExclusionBfOn_ = this->deviceRunning_;
+    this->mutualExclusionScanOn_ = this->scanEnabled_;
+    this->mutualExclusionMemoryInitialized_ = true;
+}
+
 void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
 {
     if (!this->config_.mutualExclusion || this->tabs_ == nullptr ||
@@ -6643,31 +6691,79 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
     this->mutualExclusionStableTab_ = index;
     if (!this->serverReady() || this->playbackActive_ || this->scanPlaybackActive_)
         return;
+    this->syncMutualExclusionMemory();
     if (index == 0)
     {
-        if (!this->scanEnabled_)
-            return;
-        if (this->scanRecordingUi_)
+        if (this->scanEnabled_)
         {
-            this->logMessage(LOG("互斥控制: 录制中跳过关闭空间扫描"));
-            return;
+            if (this->scanRecordingUi_)
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: skipping scan disable while recording"));
+            }
+            else
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: switching to Output waveform, disabling spatial scan"));
+                this->statusBar()->showMessage(I18N("互斥控制: 正在关闭空间扫描"), 4000);
+                this->sendCommand(QStringLiteral("disable_scan"));
+            }
         }
-        this->logMessage(LOG("互斥控制: 切换到输出波形, 关闭空间扫描"));
-        this->statusBar()->showMessage(I18N("互斥控制: 正在关闭空间扫描"), 4000);
-        this->sendCommand(QStringLiteral("disable_scan"));
+        if (this->mutualExclusionBfOn_ && !this->deviceRunning_)
+        {
+            if (this->recordingUi_ || this->scanRecordingUi_)
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: skipping beamformer start while recording"));
+            }
+            else if (this->runCommandPending_)
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: skipping beamformer start, command pending"));
+            }
+            else
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: switching to Output waveform, starting beamformer"));
+                this->statusBar()->showMessage(I18N("互斥控制: 正在开启波束形成器"), 4000);
+                this->onStart();
+            }
+        }
     }
     else if (index == 1)
     {
-        if (!this->deviceRunning_)
-            return;
-        if (this->recordingUi_ || this->scanRecordingUi_)
+        if (this->deviceRunning_)
         {
-            this->logMessage(LOG("互斥控制: 录制中跳过停止波束形成器"));
-            return;
+            if (this->recordingUi_ || this->scanRecordingUi_)
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: skipping beamformer stop while recording"));
+            }
+            else
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: switching to Spatial scan, stopping beamformer"));
+                this->statusBar()->showMessage(I18N("互斥控制: 正在停止波束形成器"), 4000);
+                this->onStop();
+            }
         }
-        this->logMessage(LOG("互斥控制: 切换到空间扫描, 停止波束形成器"));
-        this->statusBar()->showMessage(I18N("互斥控制: 正在停止波束形成器"), 4000);
-        this->onStop();
+        if (this->mutualExclusionScanOn_ && !this->scanEnabled_)
+        {
+            if (this->scanRecordingUi_)
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: skipping scan enable while recording"));
+            }
+            else
+            {
+                this->logMessage(QStringLiteral(
+                    "Mutual exclusion: switching to Spatial scan, enabling spatial scan"));
+                this->statusBar()->showMessage(I18N("互斥控制: 正在开启空间扫描"), 4000);
+                if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
+                    this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
+                this->sendEnableScanCommand(QStringLiteral("mutual exclusion"));
+            }
+        }
     }
 }
 
@@ -6736,7 +6832,7 @@ void beamedge::client::MainWindow::stopRecording(const QString &reason, bool not
     this->recordingUi_ = false;
     this->recordingBeamformer_.clear();
     this->recordingBeamformerChannel_.clear();
-    this->logMessage(LOG("停止录制(%1): 后台正在保存, 帧=%2")
+    this->logMessage(LOG("Stopping recording (%1): saving in background, frames=%2")
                          .arg(reason)
                          .arg(this->recorder_->framesWritten()));
     this->updateRecordingUi();
@@ -6758,7 +6854,7 @@ void beamedge::client::MainWindow::maybeFinishRecording()
         this->recordingFinalizePath_.clear();
         this->recordingFinalizeFrames_ = 0;
 
-        this->logMessage(LOG("录制保存完成: 帧=%1, 数据=%2 MB, 丢弃=%3")
+        this->logMessage(LOG("Recording saved: frames=%1, data=%2 MB, dropped=%3")
                              .arg(this->recorder_->framesWritten())
                              .arg(this->recorder_->payloadBytes() / (1024.0 * 1024.0), 0, 'f', 2)
                              .arg(this->recorder_->droppedFrames()));
@@ -6767,7 +6863,7 @@ void beamedge::client::MainWindow::maybeFinishRecording()
             this->lastRecordingPath_ = path;
             if (!path.isEmpty())
             {
-                this->logMessage(LOG("录制文件已保存: ") + path);
+                this->logMessage(LOG("Recording file saved: ") + path);
                 this->addRecentRecording(path);
                 this->statusBar()->showMessage(
                     I18N("录制已保存: %1(%2 帧)")
@@ -6779,7 +6875,7 @@ void beamedge::client::MainWindow::maybeFinishRecording()
         else
         {
             this->lastRecordingPath_.clear();
-            this->logMessage(LOG("录制错误: ") + error);
+            this->logMessage(LOG("Recording error: ") + error);
             this->statusBar()->showMessage(I18N("录制保存失败: ") + error, 8000);
             if (notify)
                 QMessageBox::warning(this, I18N("录制失败"), error);
@@ -6798,7 +6894,7 @@ void beamedge::client::MainWindow::maybeFinishRecording()
             this->lastRecordingPath_.clear();
         this->currentRecordingPath_.clear();
         this->recordingUi_ = false;
-        this->logMessage(LOG("录制线程已结束") + (error.isEmpty() ? QString() : QStringLiteral(": ") + error));
+        this->logMessage(LOG("Recording thread finished") + (error.isEmpty() ? QString() : QStringLiteral(": ") + error));
         this->updateRecordingUi();
     }
 }
@@ -6807,17 +6903,17 @@ void beamedge::client::MainWindow::onScanRecordClicked()
 {
     if (this->scanRecordingFinalizing_)
     {
-        this->logMessage(LOG("扫描录制文件仍在后台保存, 请稍候"));
+        this->logMessage(LOG("The scan recording file is still saving; please wait"));
         return;
     }
     if (this->scanRecordingUi_)
     {
-        this->stopScanRecording(I18N("用户停止"), true);
+        this->stopScanRecording(QStringLiteral("user stopped"), true);
         return;
     }
     if (!this->serverReady())
     {
-        this->logMessage(LOG("服务器身份未确认,无法录制扫描"));
+        this->logMessage(LOG("Server identity not confirmed; cannot record scan"));
         return;
     }
 
@@ -6825,7 +6921,7 @@ void beamedge::client::MainWindow::onScanRecordClicked()
     if (!QDir().mkpath(directory))
     {
         const QString message = I18N("无法创建录制目录: ") + directory;
-        this->logMessage(LOG("无法创建录制目录: ") + directory);
+        this->logMessage(LOG("Cannot create recording directory: ") + directory);
         QMessageBox::warning(this, I18N("扫描录制"), message);
         return;
     }
@@ -6834,7 +6930,7 @@ void beamedge::client::MainWindow::onScanRecordClicked()
         this->config_.recordingDirectory = directory;
         QString config_error;
         if (!saveAppConfig(this->config_, &config_error))
-            this->logMessage(LOG("保存录制目录失败: ") + config_error);
+            this->logMessage(LOG("Failed to save recording directory: ") + config_error);
     }
     if (!this->hasRecordingDiskSpace(128LL * 1024 * 1024, true))
         return;
@@ -6860,7 +6956,7 @@ void beamedge::client::MainWindow::onScanRecordClicked()
         this->scanRecordingBeamformer_.clear();
         this->scanRecordingBeamformerChannel_.clear();
         const QString message = I18N("扫描录制启动失败: ") + this->scanRecorder_->lastError();
-        this->logMessage(LOG("扫描录制启动失败: ") + this->scanRecorder_->lastError());
+        this->logMessage(LOG("Failed to start scan recording: ") + this->scanRecorder_->lastError());
         QMessageBox::warning(this, I18N("扫描录制"), message);
         return;
     }
@@ -6872,12 +6968,12 @@ void beamedge::client::MainWindow::onScanRecordClicked()
     this->scanRecordingFinalizing_ = false;
     this->scanRecordingFinalizeFrames_ = 0;
     this->scanRecordingStartedMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->logMessage(LOG("开始录制扫描 SPL: %1(task%2, scan%3, 波束形成器=%4)")
+    this->logMessage(LOG("Started scan SPL recording: %1 (task%2, scan%3, beamformer=%4)")
                          .arg(path, this->taskId_)
                          .arg(index)
-                         .arg(BeamformerDisplayText(beamformer, beamformer_channel)));
+                         .arg(I18n::englishText(BeamformerDisplayText(beamformer, beamformer_channel))));
     if (!this->scanEnabled_)
-        this->logMessage(LOG("扫描尚未开启,录制将等待扫描数据"));
+        this->logMessage(LOG("Scan is not enabled; recording will wait for scan data"));
     this->updateScanRecordingUi();
 }
 
@@ -6970,7 +7066,7 @@ void beamedge::client::MainWindow::stopScanRecording(const QString &reason, bool
     this->scanRecordingUi_ = false;
     this->scanRecordingBeamformer_.clear();
     this->scanRecordingBeamformerChannel_.clear();
-    this->logMessage(LOG("停止扫描录制(%1): 后台正在保存, 帧=%2")
+    this->logMessage(LOG("Stopping scan recording (%1): saving in background, frames=%2")
                          .arg(reason)
                          .arg(this->scanRecorder_->framesWritten()));
     this->updateScanRecordingUi();
@@ -6992,7 +7088,7 @@ void beamedge::client::MainWindow::maybeFinishScanRecording()
         this->scanRecordingFinalizePath_.clear();
         this->scanRecordingFinalizeFrames_ = 0;
 
-        this->logMessage(LOG("扫描录制保存完成: 帧=%1, 数据=%2 KB, 丢弃=%3")
+        this->logMessage(LOG("Scan recording saved: frames=%1, data=%2 KB, dropped=%3")
                              .arg(this->scanRecorder_->framesWritten())
                              .arg(this->scanRecorder_->payloadBytes() / 1024.0, 0, 'f', 1)
                              .arg(this->scanRecorder_->droppedFrames()));
@@ -7001,7 +7097,7 @@ void beamedge::client::MainWindow::maybeFinishScanRecording()
             this->scanLastRecordingPath_ = path;
             if (!path.isEmpty())
             {
-                this->logMessage(LOG("扫描录制文件已保存: ") + path);
+                this->logMessage(LOG("Scan recording file saved: ") + path);
                 this->addRecentRecording(path);
                 this->statusBar()->showMessage(
                     I18N("扫描录制已保存: %1(%2 帧)")
@@ -7013,7 +7109,7 @@ void beamedge::client::MainWindow::maybeFinishScanRecording()
         else
         {
             this->scanLastRecordingPath_.clear();
-            this->logMessage(LOG("扫描录制错误: ") + error);
+            this->logMessage(LOG("Scan recording error: ") + error);
             this->statusBar()->showMessage(I18N("扫描录制保存失败: ") + error, 8000);
             if (notify)
                 QMessageBox::warning(this, I18N("扫描录制失败"), error);
@@ -7032,7 +7128,7 @@ void beamedge::client::MainWindow::maybeFinishScanRecording()
             this->scanLastRecordingPath_.clear();
         this->scanCurrentRecordingPath_.clear();
         this->scanRecordingUi_ = false;
-        this->logMessage(LOG("扫描录制线程已结束") +
+        this->logMessage(LOG("Scan recording thread finished") +
                          (error.isEmpty() ? QString() : QStringLiteral(": ") + error));
         this->updateScanRecordingUi();
     }
@@ -7072,18 +7168,25 @@ QJsonObject beamedge::client::MainWindow::algorithmParameters(const AlgorithmVal
 }
 
 bool beamedge::client::MainWindow::validateAlgorithmValues(const AlgorithmValues &values,
-                                                         QString *error) const
+                                                         QString *error,
+                                                         QString *englishError) const
 {
-    const auto fail = [error](const QString &message)
+    const auto fail = [error, englishError](const QString &message,
+                                            const QString &englishMessage)
     {
         if (error != nullptr)
             *error = message;
+        if (englishError != nullptr)
+            *englishError = englishMessage;
         return false;
     };
     if (!(values.samplingFrequency >= this->serverLimits_.minSamplingFrequencyHz) ||
         !(values.samplingFrequency <= this->serverLimits_.maxSamplingFrequencyHz))
     {
         return fail(I18N("fs 超出服务端范围 %1..%2 Hz")
+                        .arg(this->serverLimits_.minSamplingFrequencyHz)
+                        .arg(this->serverLimits_.maxSamplingFrequencyHz),
+                    LOG("fs out of server range %1..%2 Hz")
                         .arg(this->serverLimits_.minSamplingFrequencyHz)
                         .arg(this->serverLimits_.maxSamplingFrequencyHz));
     }
@@ -7093,15 +7196,20 @@ bool beamedge::client::MainWindow::validateAlgorithmValues(const AlgorithmValues
         values.upperFrequency >= values.samplingFrequency / 2.0)
     {
         return fail(I18N("需要 %1 <= lower < upper < fs/2")
+                        .arg(this->serverLimits_.minFrequencyHz),
+                    LOG("requires %1 <= lower < upper < fs/2")
                         .arg(this->serverLimits_.minFrequencyHz));
     }
     if (values.waveVelocity <= 0.0 || values.snapshotWindow < 1.0 ||
         values.covarianceAverage < 0.0 || values.covarianceAverage >= 1.0)
     {
-        return fail(I18N("声速/快照窗口/协方差系数无效"));
+        return fail(I18N("声速/快照窗口/协方差系数无效"),
+                    LOG("invalid wave velocity, snapshot window, or covariance"));
     }
     if (error != nullptr)
         error->clear();
+    if (englishError != nullptr)
+        englishError->clear();
     return true;
 }
 
@@ -7191,7 +7299,7 @@ bool beamedge::client::MainWindow::saveConfigWithErrorLog(const QString &context
     QString error;
     if (saveAppConfig(this->config_, &error))
         return true;
-    this->logMessage(LOG("保存配置失败") + QStringLiteral("(") + context +
+    this->logMessage(LOG("Failed to save configuration") + QStringLiteral("(") + context +
                      QStringLiteral("): ") + error);
     return false;
 }
@@ -7220,13 +7328,13 @@ void beamedge::client::MainWindow::applyAlgorithmValuesToUi(const AlgorithmValue
             this->waveformWidget_->resetView();
             if (std::abs(buffer_rate - values.samplingFrequency) > 1e-6)
             {
-                this->logMessage(LOG("波形缓存已按实际采样率 %1 Hz 重新初始化 (配置 fs=%2 Hz)")
+                this->logMessage(LOG("Waveform buffer reinitialized at actual sample rate %1 Hz (configured fs=%2 Hz)")
                                      .arg(buffer_rate, 0, 'f', 3)
                                      .arg(values.samplingFrequency, 0, 'f', 3));
             }
             else
             {
-                this->logMessage(LOG("波形缓存已按采样率 %1 Hz 重新初始化")
+                this->logMessage(LOG("Waveform buffer reinitialized for %1 Hz")
                                      .arg(buffer_rate, 0, 'f', 3));
             }
         }
@@ -7311,13 +7419,13 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
         hardware_fs_valid ? server_values.samplingFrequency : 0.0;
     if (hardware_fs_valid)
     {
-        this->logMessage(LOG("服务端实际硬件采样率: 配置 fs=%1 Hz, hardware_fs=%2 Hz")
+        this->logMessage(LOG("Server actual hardware sample rate: configured fs=%1 Hz, hardware_fs=%2 Hz")
                              .arg(server_values.samplingFrequency, 0, 'f', 1)
                              .arg(hardware_fs, 0, 'f', 3));
     }
     else
     {
-        this->logMessage(LOG("服务端未返回 hardware_fs, 使用配置 fs 或帧采样率"));
+        this->logMessage(LOG("Server did not return hardware_fs; using configured fs or frame sample rate"));
     }
     this->updateHardwareFsUi();
     server_values.waveVelocity = velocity;
@@ -7342,10 +7450,9 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
     {
         this->applyAlgorithmValuesToUi(server_values, true);
         this->setConfigAlgorithmValues(server_values);
-        const bool saved = this->saveConfigWithErrorLog(LOG("服务端默认算法参数"));
-        this->logMessage(LOG("已从服务端读取默认算法参数%1: fs=%2 Hz, 声速=%3 m/s, "
-                             "通带=%4..%5 Hz, 快照窗口=%6, 协方差平均=%7")
-                             .arg(saved ? LOG("并保存") : LOG("(保存失败)"))
+        const bool saved = this->saveConfigWithErrorLog(LOG("server default algorithm parameters"));
+        this->logMessage(LOG("Loaded %1 server default algorithm parameters: fs=%2 Hz, sound speed=%3 m/s, passband=%4..%5 Hz, snapshot window=%6, covariance average=%7")
+                             .arg(saved ? LOG("and saved") : LOG("(save failed)"))
                              .arg(server_values.samplingFrequency, 0, 'f', 1)
                              .arg(server_values.waveVelocity, 0, 'f', 1)
                              .arg(server_values.lowerFrequency, 0, 'f', 1)
@@ -7357,13 +7464,15 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
     {
         const AlgorithmValues saved_values = this->configAlgorithmValues();
         QString validation_error;
-        if (!this->validateAlgorithmValues(saved_values, &validation_error))
+        QString english_validation_error;
+        if (!this->validateAlgorithmValues(saved_values, &validation_error,
+                                           &english_validation_error))
         {
-            this->logMessage(LOG("本地保存的算法参数无效 (%1), 使用服务端参数")
-                                 .arg(validation_error));
+            this->logMessage(LOG("Saved local algorithm parameters are invalid (%1); using server parameters")
+                                 .arg(english_validation_error));
             this->applyAlgorithmValuesToUi(server_values, true);
             this->setConfigAlgorithmValues(server_values);
-            this->saveConfigWithErrorLog(LOG("服务端算法参数"));
+            this->saveConfigWithErrorLog(LOG("server algorithm parameters"));
         }
         else if (!this->algorithmSyncAttempted_ && values_differ(saved_values, server_values) &&
                  this->serverReady())
@@ -7375,7 +7484,7 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
             this->updateApplyFeedback();
             this->sendCommand(QStringLiteral("change_algorithm_parameters"),
                               this->algorithmParameters(saved_values));
-            this->logMessage(LOG("本地保存的算法参数与服务端不同, 正在恢复到服务端"));
+            this->logMessage(LOG("Saved local algorithm parameters differ from the server; restoring them to the server"));
         }
         else
         {
@@ -7383,9 +7492,9 @@ void beamedge::client::MainWindow::applyAlgorithmParameters(const QJsonObject &p
             if (values_differ(this->configAlgorithmValues(), server_values))
             {
                 this->setConfigAlgorithmValues(server_values);
-                const bool saved = this->saveConfigWithErrorLog(LOG("同步服务端算法参数"));
+                const bool saved = this->saveConfigWithErrorLog(LOG("sync server algorithm parameters"));
                 if (saved)
-                    this->logMessage(LOG("已同步服务端算法参数到本地配置"));
+                    this->logMessage(LOG("Synced server algorithm parameters to the local configuration"));
             }
         }
     }
@@ -7434,7 +7543,7 @@ void beamedge::client::MainWindow::applyInferenceMetadata(const QJsonObject &par
 
     const QString format = params.value(QStringLiteral("inference_format")).toString().trimmed().toLower();
     if (!format.isEmpty() && format != QStringLiteral("q31"))
-        this->logMessage(LOG("不支持的推理格式: ") + format);
+        this->logMessage(LOG("Unsupported inference format: ") + format);
 }
 
 void beamedge::client::MainWindow::applyServerLimits()
@@ -7447,7 +7556,7 @@ void beamedge::client::MainWindow::applyServerLimits()
     const double current_fs = this->algorithmValues_.samplingFrequency;
     if (current_fs < fs_min || current_fs > fs_max)
     {
-        this->logMessage(LOG("当前 fs=%1 Hz 超出服务端范围 %2..%3 Hz")
+        this->logMessage(LOG("Current fs=%1 Hz exceeds the server range %2..%3 Hz")
                              .arg(current_fs)
                              .arg(fs_min)
                              .arg(fs_max));

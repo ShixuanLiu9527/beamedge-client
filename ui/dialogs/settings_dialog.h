@@ -68,6 +68,7 @@ namespace beamedge
             void checkAlgorithmRequested();
             void applyRequested();
             void mockConnectRequested();
+            void mutualExclusionChanged(bool enabled);
 
         private slots:
             void browseRecordingDirectory();
@@ -107,6 +108,7 @@ namespace beamedge
             QWidget *algorithmPage_ = nullptr;
             QTabWidget *tabs_ = nullptr;
             int softwareTabIndex_ = -1;
+            int performanceTabIndex_ = -1;
             QLineEdit *recordingDirectoryEdit_ = nullptr;
             QComboBox *recordingBitDepthCombo_ = nullptr;
             QComboBox *languageCombo_ = nullptr;

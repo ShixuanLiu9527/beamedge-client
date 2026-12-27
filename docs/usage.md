@@ -445,7 +445,7 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 
 - `Client`: server address and timeouts, waveform, and recording.
 - `Algorithm & scan`: algorithm parameters and scan parameters.
-- `Performance`: `Mutual exclusion` switch.
+- `Performance`: `Mutual exclusion` switch; changes apply and save immediately.
 - `Software settings`: interface language, theme and update check at startup; changes apply immediately and the `Apply` button is hidden on this tab.
 - `Developer`: local Mock connection for board-less debugging.
 
@@ -471,12 +471,12 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Algorithm & scan | Scan | Scan taper | Chebyshev | Chebyshev or None | Shown only for CBF; next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan points (half) | 100 | 1 to 10000 | Next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Minimum elevation | 15 degrees | Server `min_scan_alt_deg` to 90 (server default 1.0) | Next scan enable, or auto-restart if scan is enabled |
-| Performance | Switching | Mutual exclusion | Off | On or off | Takes effect after `Apply` |
+| Performance | Switching | Mutual exclusion | Off | On or off | Applies and saves immediately |
 | Software settings | Interface | Language | Chinese | Chinese or English | Applies immediately; saved on close |
 | Software settings | Interface | Theme | Dark | Dark or light | Applies immediately; saved on close |
 | Software settings | Interface | Check for updates at startup | On | On or off | Saved immediately; takes effect next startup |
 
-When `Performance -> Mutual exclusion` is enabled, switching the main tabs performs a debounced mutual-exclusion action: switching to `Output waveform` disables spatial scan; switching to `Spatial scan` stops the beamformer. The action runs only after the new tab stays selected for about 400 ms; rapid back-and-forth switching does not change current settings. Operations that stop the beamformer are skipped while recording. Hover over the switch for the full description.
+When `Performance -> Mutual exclusion` is enabled, switching the main tabs performs a debounced mutual-exclusion action, with the beamformer and spatial scan treated as independently controlled: switching to `Output waveform` disables spatial scan and restarts the beamformer if it was previously running; switching back to `Spatial scan` stops the beamformer and re-enables spatial scan if it was previously enabled. The action runs only after the new tab stays selected for about 400 ms; rapid back-and-forth switching does not change current settings. Operations that stop the beamformer are skipped while recording. Hover over the switch for the full description.
 
 All settings are saved to the local `client_config.json` when modified and restored automatically on the next startup; changes on the `Software settings` tab (language, theme and check-for-updates-at-startup) take effect immediately and are also saved when the Settings dialog closes; the `Apply` button is hidden on that tab. On the first launch, algorithm and scan parameters are read from the server and saved locally; later launches prefer the saved local algorithm parameters and automatically restore them to the server with `change_algorithm_parameters` if they differ after connecting. Clicking `Apply` sends them to the server only when the client is connected and the values changed; unchanged values do not restart the beamformer. When scan settings changed and scan is enabled, `Apply` sends a new `enable_scan` with the updated parameters to restart scanning.
 
@@ -503,7 +503,7 @@ Configuration file fields:
 | `server.heartbeat_timeout_ms` | number | Heartbeat timeout, default 8000 |
 | `server.data_timeout_ms` | number | BF data-stream watchdog threshold, default 10000 |
 | `update.check_on_startup` | bool | Check GitHub releases 3 seconds after startup, default `true` |
-| `performance.mutual_exclusion` | bool | Automatically apply mutual exclusion on tab switch (disable scan / stop beamformer), default `false` |
+| `performance.mutual_exclusion` | bool | Automatically apply mutual exclusion on tab switch (disable scan and restore beamformer / stop beamformer and restore scan); saved immediately when changed, default `false` |
 | `waveform.history_seconds` | number | Waveform history length, seconds |
 | `waveform.default_window_seconds` | number | Default display window, seconds |
 | `waveform.queue_frames` | number | BF receive queue capacity |

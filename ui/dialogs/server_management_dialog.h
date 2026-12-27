@@ -127,10 +127,12 @@ namespace beamedge
             void startReleaseDownload(const ServerReleaseInfo &release);
             void beginServerUpdate();
             void startServerUpload(const QJsonObject &params);
-            void finishServerUpdate(bool ok, const QString &message);
+            void finishServerUpdate(bool ok, const QString &message,
+                                    const QString &englishMessage = QString());
             void setUpdateProgress(qint64 sent, qint64 total);
             void setDownloadProgress(qint64 received, qint64 total);
-            void finishDownloadFailure(const QString &message);
+            void finishDownloadFailure(const QString &message,
+                                       const QString &englishMessage = QString());
             void failModelUpload(const QString &message);
 
             ControlClient *client_ = nullptr;

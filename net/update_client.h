@@ -53,6 +53,7 @@ namespace beamedge
                           const QString &state,
                           const QString &info,
                           const QString &error);
+            /** Diagnostic log line; requirement: must be English-only, never Chinese. */
             void logMessage(const QString &message);
 
         private slots:

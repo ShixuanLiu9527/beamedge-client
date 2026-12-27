@@ -354,19 +354,24 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->mutualExclusionSwitch_ = new ToggleSwitch;
     this->mutualExclusionSwitch_->setCheckedImmediately(this->config_.mutualExclusion);
     connect(this->mutualExclusionSwitch_, &QAbstractButton::toggled,
-            this, &SettingsDialog::markDirty);
+            this, [this](bool checked)
+            {
+                this->config_.mutualExclusion = checked;
+                emit this->mutualExclusionChanged(checked);
+            });
     const QString mutual_exclusion_tooltip = I18N(
         "开启后，切换右侧界面时自动执行互斥控制：切换到 输出波形 会关闭空间扫描，"
-        "切换到 空间扫描 会停止波束形成器。切换后等待约 400 ms 稳定才开始执行，"
+        "并恢复此前开启的波束形成器；切换回 空间扫描 会停止波束形成器，"
+        "并恢复此前开启的空间扫描。切换后等待约 400 ms 稳定才开始执行，"
         "快速来回切换不会改变当前设置；录制期间会跳过会停止波束形成器的操作。");
     this->mutualExclusionSwitch_->setToolTip(mutual_exclusion_tooltip);
     performance_form->addRow(I18N("互斥控制"), this->mutualExclusionSwitch_);
     SetFieldToolTip(performance_form, this->mutualExclusionSwitch_, mutual_exclusion_tooltip);
     performance_form->addRow(MakeHint(
-        I18N("切换标签页时自动关闭另一模式；过快切换会被忽略.")));
+        I18N("切换标签页时自动恢复并关闭另一模式；过快切换会被忽略.")));
     performance_layout->addWidget(performance_panel);
     performance_layout->addStretch(1);
-    tabs->addTab(performance_page, I18N("性能"));
+    this->performanceTabIndex_ = tabs->addTab(performance_page, I18N("性能"));
 
     auto *developer_page = new QWidget;
     developer_page->setObjectName(QStringLiteral("settingsPage"));
@@ -482,7 +487,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     auto update_apply_visibility = [this](int index)
     {
         if (this->applyButton_ != nullptr)
-            this->applyButton_->setVisible(index != this->softwareTabIndex_);
+            this->applyButton_->setVisible(index != this->softwareTabIndex_ &&
+                                           index != this->performanceTabIndex_);
     };
     connect(tabs, &QTabWidget::currentChanged, this, update_apply_visibility);
     update_apply_visibility(tabs->currentIndex());

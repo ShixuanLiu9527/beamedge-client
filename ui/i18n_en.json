@@ -844,5 +844,9 @@
   "波束形成器已切换": "Beamformer changed",
   "波束形成器已切换, 已停止录制": "Beamformer changed; recording stopped",
   "波束形成器已切换, 已停止扫描录制": "Beamformer changed; scan recording stopped",
-  "开始录制扫描 SPL: %1(task%2, scan%3, 波束形成器=%4)": "Started scan SPL recording: %1 (task%2, scan%3, beamformer=%4)"
+  "开始录制扫描 SPL: %1(task%2, scan%3, 波束形成器=%4)": "Started scan SPL recording: %1 (task%2, scan%3, beamformer=%4)",
+  "开启后，切换右侧界面时自动执行互斥控制：切换到 输出波形 会关闭空间扫描，并恢复此前开启的波束形成器；切换回 空间扫描 会停止波束形成器，并恢复此前开启的空间扫描。切换后等待约 400 ms 稳定才开始执行，快速来回切换不会改变当前设置；录制期间会跳过会停止波束形成器的操作。": "When enabled, switching the main view applies mutual exclusion: switching to Output waveform disables spatial scan and restores a previously running beamformer; switching back to Spatial scan stops the beamformer and restores a previously enabled spatial scan. Actions run after about 400 ms of stable selection; rapid back-and-forth switching does not change current settings. Operations that stop the beamformer are skipped while recording.",
+  "切换标签页时自动恢复并关闭另一模式；过快切换会被忽略.": "Automatically restores this mode and disables the other mode on tab switch; rapid switching is ignored.",
+  "互斥控制: 正在开启波束形成器": "Mutual exclusion: starting beamformer",
+  "互斥控制: 正在开启空间扫描": "Mutual exclusion: enabling spatial scan"
 }

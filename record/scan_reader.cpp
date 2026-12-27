@@ -42,7 +42,7 @@ bool beamedge::client::ScanReader::open(const QString &path, QString *error)
     if (!this->file_.open(QIODevice::ReadOnly))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法打开 %1: %2").arg(path, this->file_.errorString());
+            *error = QStringLiteral("Failed to open %1: %2").arg(path, this->file_.errorString());
         return false;
     }
 
@@ -56,23 +56,23 @@ bool beamedge::client::ScanReader::open(const QString &path, QString *error)
 
     const QByteArray prefix = this->file_.read(16);
     if (prefix.size() != 16)
-        return fail(QStringLiteral("扫描文件头不完整"));
+        return fail(QStringLiteral("Incomplete scan file header"));
     if (prefix.left(8) != QByteArrayLiteral("BEAMSC01"))
-        return fail(QStringLiteral("不是 BeamEdge 扫描录制文件"));
+        return fail(QStringLiteral("Not a BeamEdge scan recording file"));
     if (GetU16(prefix, 8) != 1)
-        return fail(QStringLiteral("不支持的扫描文件版本"));
+        return fail(QStringLiteral("Unsupported scan file version"));
 
     const quint32 json_bytes = GetU32(prefix, 12);
     if (json_bytes == 0 || json_bytes > 4u * 1024u * 1024u)
-        return fail(QStringLiteral("扫描元数据长度异常"));
+        return fail(QStringLiteral("Invalid scan metadata length"));
     const QByteArray json = this->file_.read(json_bytes);
     if (json.size() != static_cast<int>(json_bytes))
-        return fail(QStringLiteral("扫描元数据不完整"));
+        return fail(QStringLiteral("Incomplete scan metadata"));
 
     QJsonParseError parse_error;
     const QJsonDocument document = QJsonDocument::fromJson(json, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !document.isObject())
-        return fail(QStringLiteral("扫描元数据 JSON 无效: %1").arg(parse_error.errorString()));
+        return fail(QStringLiteral("Invalid scan metadata JSON: %1").arg(parse_error.errorString()));
 
     this->metadata_ = document.object();
     this->path_ = path;
@@ -147,7 +147,7 @@ beamedge::client::ScanReader::Result beamedge::client::ScanReader::next(ScanFram
         return Result::End;
     }
     if (type != VSCAN_RECORD_SCAN)
-        return fail(QStringLiteral("未知扫描记录类型 %1").arg(type));
+        return fail(QStringLiteral("Unknown scan record type %1").arg(type));
 
     const QByteArray rest = this->file_.read(VSCAN_RECORD_HEADER_SIZE - 1);
     if (rest.size() != VSCAN_RECORD_HEADER_SIZE - 1)
@@ -164,7 +164,7 @@ beamedge::client::ScanReader::Result beamedge::client::ScanReader::next(ScanFram
     if (data_points > 16u * 1024u * 1024u ||
         data_format != VSCAN_DATA_FORMAT_MILLIDB)
     {
-        return fail(QStringLiteral("扫描记录格式无效"));
+        return fail(QStringLiteral("Invalid scan record format"));
     }
 
     const quint64 payload_bytes = static_cast<quint64>(data_points) * sizeof(qint32);

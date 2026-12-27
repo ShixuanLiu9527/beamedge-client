@@ -1186,7 +1186,7 @@ private slots:
         bool heartbeat_failure = false;
         for (const QList<QVariant> &args : changes)
         {
-            if (!args.at(0).toBool() && args.at(1).toString().contains(QStringLiteral("心跳")))
+            if (!args.at(0).toBool() && args.at(1).toString().contains(QStringLiteral("Heartbeat")))
                 heartbeat_failure = true;
         }
         QVERIFY(heartbeat_failure);

@@ -185,13 +185,15 @@ namespace beamedge
             void updateLeftPanelsForTab(int index);
             void scheduleMutualExclusion(int index);
             void applyMutualExclusionForTab(int index);
+            void syncMutualExclusionMemory();
             void updateSaveStatusUi();
             void updateStatusLabels();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
             double currentSampleRateHz() const;
             double liveSampleRateForConfigured(double configuredFs) const;
             QJsonObject algorithmParameters(const AlgorithmValues &values) const;
-            bool validateAlgorithmValues(const AlgorithmValues &values, QString *error) const;
+            bool validateAlgorithmValues(const AlgorithmValues &values, QString *error,
+                                         QString *englishError = nullptr) const;
             QJsonObject recordingMetadata(int index) const;
             QString recordingDirectoryPath() const;
             QString numberString(double value) const;
@@ -392,6 +394,9 @@ namespace beamedge
             QTimer *scanPlaybackTimer_ = nullptr;
             QTimer *mutualExclusionTimer_ = nullptr;
             int mutualExclusionStableTab_ = -1;
+            bool mutualExclusionBfOn_ = false;
+            bool mutualExclusionScanOn_ = false;
+            bool mutualExclusionMemoryInitialized_ = false;
 
             QPushButton *restartServerButton_ = nullptr;
             bool restartServerPending_ = false;

@@ -33,7 +33,14 @@ inline QString I18N(const char *source)
     return beamedge::client::I18n::text(source);
 }
 
-/** English-only text for diagnostic log messages. */
+/**
+ * English-only text for diagnostic log messages.
+ *
+ * Requirement: software logs (the UI log panel, rotating client log files, and
+ * Qt diagnostic messages) must contain English only; Chinese text is not
+ * allowed. Never pass Chinese UI strings or localized I18N() text directly to
+ * logMessage(), qInfo(), qWarning(), or other log sinks.
+ */
 inline QString LOG(const char *source)
 {
     return beamedge::client::I18n::englishText(source);

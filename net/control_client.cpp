@@ -75,7 +75,7 @@ void beamedge::client::ControlClient::initialize()
                      {
                          if (this->socket_ != nullptr &&
                              this->socket_->state() != QAbstractSocket::ConnectedState)
-                             this->abortWithError(QStringLiteral("连接超时"));
+                             this->abortWithError(QStringLiteral("Connection timeout"));
                      });
 
     this->commandTimer_ = new QTimer(this);
@@ -83,7 +83,7 @@ void beamedge::client::ControlClient::initialize()
     QObject::connect(this->commandTimer_, &QTimer::timeout, this, [this]()
                      {
                          if (this->busy_)
-                             this->finishCurrent(false, -2, QStringLiteral("命令超时"), QJsonObject());
+                             this->finishCurrent(false, -2, QStringLiteral("Command timeout"), QJsonObject());
                      });
 
     this->heartbeatTimer_ = new QTimer(this);
@@ -173,14 +173,14 @@ void beamedge::client::ControlClient::doConnect(const QString &host, quint16 por
         this->socket_->abort();
     if (host.trimmed().isEmpty())
     {
-        emit this->connectionChanged(false, QStringLiteral("服务器地址为空"));
+        emit this->connectionChanged(false, QStringLiteral("Server address is empty"));
         return;
     }
 
     this->socket_->connectToHost(host.trimmed(), port);
     if (this->connectTimer_ != nullptr)
         this->connectTimer_->start(timeoutMs <= 0 ? 3000 : timeoutMs);
-    emit this->connectionChanged(false, QStringLiteral("连接中..."));
+    emit this->connectionChanged(false, QStringLiteral("Connecting..."));
 }
 
 void beamedge::client::ControlClient::doDisconnect()
@@ -201,7 +201,7 @@ void beamedge::client::ControlClient::doDisconnect()
     if (this->parser_)
         this->parser_->reset();
     if (!this->connected_.load())
-        emit this->connectionChanged(false, QStringLiteral("未连接"));
+        emit this->connectionChanged(false, QStringLiteral("Not connected"));
 }
 
 void beamedge::client::ControlClient::doSendCommand(const QString &cmd, const QJsonObject &params)
@@ -212,7 +212,7 @@ void beamedge::client::ControlClient::doSendCommand(const QString &cmd, const QJ
         request_id = this->nextRequestId_++;
     if (!this->connected_.load())
     {
-        emit this->commandFinished(request_id, cmd, false, -1, QStringLiteral("未连接服务器"), QJsonObject());
+        emit this->commandFinished(request_id, cmd, false, -1, QStringLiteral("Not connected to server"), QJsonObject());
         return;
     }
     Command command;
@@ -238,19 +238,19 @@ void beamedge::client::ControlClient::doSendModelData(const QByteArray &payload)
 {
     if (!this->connected_.load() || this->socket_ == nullptr)
     {
-        emit this->protocolError(QStringLiteral("模型数据发送失败: 未连接服务器"));
+        emit this->protocolError(QStringLiteral("Model data send failed: not connected to server"));
         return;
     }
     if (payload.isEmpty() || static_cast<quint32>(payload.size()) > MAX_PAYLOAD_BYTES)
     {
-        emit this->protocolError(QStringLiteral("模型数据块长度无效"));
+        emit this->protocolError(QStringLiteral("Invalid model data chunk length"));
         return;
     }
     const QByteArray frame = encodeFrame(MessageType::ModelData, 0, 0, payload);
     const qint64 written = this->socket_->write(frame);
     if (written != frame.size())
     {
-        this->abortWithError(QStringLiteral("模型数据发送失败"));
+        this->abortWithError(QStringLiteral("Model data send failed"));
         return;
     }
     this->pendingWriteBytes_ += frame.size();
@@ -264,7 +264,7 @@ void beamedge::client::ControlClient::onConnected()
         this->connectTimer_->stop();
     if (this->socket_ != nullptr)
         this->socket_->setSocketOption(QAbstractSocket::LowDelayOption, 1);
-    emit this->connectionChanged(true, QStringLiteral("已连接"));
+    emit this->connectionChanged(true, QStringLiteral("Connected"));
     this->startHeartbeat();
     this->sendNext();
 }
@@ -278,13 +278,13 @@ void beamedge::client::ControlClient::onDisconnected()
     if (this->commandTimer_ != nullptr)
         this->commandTimer_->stop();
     if (this->busy_)
-        this->finishCurrent(false, -3, QStringLiteral("连接已断开"), QJsonObject());
+        this->finishCurrent(false, -3, QStringLiteral("Connection closed"), QJsonObject());
     this->commandQueue_.clear();
     this->currentCommand_ = Command();
     this->busy_ = false;
     if (this->parser_)
         this->parser_->reset();
-    emit this->connectionChanged(false, QStringLiteral("连接已断开"));
+    emit this->connectionChanged(false, QStringLiteral("Connection closed"));
 }
 
 void beamedge::client::ControlClient::onReadyRead()
@@ -303,7 +303,7 @@ void beamedge::client::ControlClient::onSocketError(QAbstractSocket::SocketError
     Q_UNUSED(error);
     if (this->socket_ == nullptr)
         return;
-    const QString detail = QStringLiteral("网络错误: ") + this->socket_->errorString();
+    const QString detail = QStringLiteral("Network error: ") + this->socket_->errorString();
     if (this->connectTimer_ != nullptr)
         this->connectTimer_->stop();
     if (!this->connected_.load())
@@ -395,7 +395,7 @@ void beamedge::client::ControlClient::onFrame(const FrameHeader &header, const Q
     }
     else
     {
-        this->abortWithError(QStringLiteral("收到非法消息类型"));
+        this->abortWithError(QStringLiteral("Received illegal message type"));
     }
 }
 
@@ -416,7 +416,7 @@ void beamedge::client::ControlClient::sendNext()
     const qint64 written = this->socket_->write(frame);
     if (written != frame.size())
     {
-        this->abortWithError(QStringLiteral("命令发送失败"));
+        this->abortWithError(QStringLiteral("Command send failed"));
         return;
     }
     this->pendingWriteBytes_ += frame.size();
@@ -492,7 +492,7 @@ void beamedge::client::ControlClient::sendHeartbeat()
     const qint64 written = this->socket_->write(frame);
     if (written != frame.size())
     {
-        this->abortWithError(QStringLiteral("心跳发送失败"));
+        this->abortWithError(QStringLiteral("Heartbeat send failed"));
         return;
     }
     this->pendingWriteBytes_ += frame.size();
@@ -513,7 +513,7 @@ void beamedge::client::ControlClient::onHeartbeatTimer()
         this->heartbeatSentClock_.hasExpired(this->heartbeatTimeoutMs_))
     {
         this->heartbeatPending_ = false;
-        this->abortWithError(QStringLiteral("心跳超时, 服务器无响应"));
+        this->abortWithError(QStringLiteral("Heartbeat timeout, server not responding"));
         return;
     }
     if (!this->heartbeatPending_)
