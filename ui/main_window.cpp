@@ -4352,7 +4352,9 @@ void beamedge::client::MainWindow::startPlaybackAudio()
     if (!this->audioPlayer_->start(&this->playbackBuffer_, this->playbackSampleRateHz_,
                                    this->playheadSample_, end_sample,
                                    this->playbackOpAmpGain_,
-                                   this->playbackSensitivityDb_))
+                                   this->playbackSensitivityDb_,
+                                   this->playbackLowerFrequencyHz_,
+                                   this->playbackUpperFrequencyHz_))
     {
         const QString error = this->audioPlayer_->errorString();
         this->logMessage(LOG("Audio playback failed: ") + I18n::englishText(error));
