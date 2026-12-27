@@ -217,7 +217,7 @@ Heat map notes:
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
 - `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
-- `Open playback...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name and beamformer (or `Unknown` when an older file lacks the field), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
+- `Open playback...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name, beamformer (or `Unknown` when an older file lacks the field), sample rate and bandwidth (or `-` when missing), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
@@ -348,11 +348,14 @@ The top playback info bar shows:
 
 - File name: hovering shows the full path.
 - Beamformer: shows `beamformer` from the file header; older files without the field show `Unknown`.
+- Sample rate: the actual sample rate of the recording.
+- Bandwidth: the recorded passband range `lower–upper Hz`; older files without passband fields show `-`.
 
 The playback control bar contains:
 
 - `Play` / `Pause`: plays or pauses. Playback pauses automatically at the end.
-- `Play audio`: enables/disables playback audio; on by default and the last state is remembered.
+- `Mute`: mutes or unmutes playback audio.
+- Volume slider: adjusts playback volume (0%-100%); both mute state and volume are remembered. It only affects this application's playback and does not change the system volume or system mute state.
 - `Time range...`: opens the time range selection dialog.
 - `-` / `+`: zoom the time axis out or in.
 - `<` / `>`: move the waveform view left or right.
@@ -426,7 +429,7 @@ Inference tensors are pushed separately and are not written to `.ebf`; the infer
 
 ### 9.5 Audio Playback
 
-`.ebf` waveform playback can play audio at the same time. The client converts BF samples (Q16.16, instantaneous ADC-measurement voltage in V) to sound pressure in Pa using the calibration in the file header:
+`.ebf` waveform playback plays audio; adjust it with the `Mute` button or the volume slider. The client converts BF samples (Q16.16, instantaneous ADC-measurement voltage in V) to sound pressure in Pa using the calibration in the file header:
 
 ```text
 p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
@@ -434,7 +437,7 @@ p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
 
 The pressure waveform is resampled from the recording sample rate to the audio output device format (the source rate is used directly when the device supports it; otherwise it is resampled to a supported rate while preserving pitch and duration). New `.ebf` recordings save the server's `op_amp_gain` and `sensitivity_at_1khz_db`. Older files without calibration fields fall back to the current server calibration, then to defaults of gain 1.0 and sensitivity 0 dB.
 
-Digital full-scale peak (0 dBFS) corresponds to 0.05 Pa peak (about 68 dB SPL peak) so lower-level recordings remain clearly audible; when playback starts the current range peak is scanned and, if it exceeds 98% of full scale, the whole segment is scaled down proportionally to avoid clipping. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
+Digital full-scale peak (0 dBFS) corresponds to 0.05 Pa peak (about 68 dB SPL peak) so lower-level recordings remain clearly audible; when playback starts the current range peak is scanned and, if it exceeds 98% of full scale, the whole segment is scaled down proportionally to avoid clipping. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. The playback volume slider and mute button only control this application's audio output and do not change the Windows system volume or system mute state. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
 
 ## 10. Software Settings
 

@@ -303,7 +303,7 @@ bool beamedge::client::PlaybackAudioPlayer::start(const WaveformBuffer *buffer,
     if (buffer_bytes > 0)
         sink->setBufferSize(static_cast<int>(
             std::min<qint64>(buffer_bytes, std::numeric_limits<int>::max())));
-    sink->setVolume(1.0);
+    sink->setVolume(this->volume_);
     connect(sink, &QAudioSink::stateChanged, this, [this, sink](QAudio::State state)
             {
                 if (this->sink_ != sink)
@@ -324,6 +324,15 @@ bool beamedge::client::PlaybackAudioPlayer::start(const WaveformBuffer *buffer,
         return false;
     }
     return true;
+}
+
+void beamedge::client::PlaybackAudioPlayer::setVolume(double volume)
+{
+    if (!std::isfinite(volume))
+        volume = 0.0;
+    this->volume_ = std::clamp(volume, 0.0, 1.0);
+    if (this->sink_ != nullptr)
+        this->sink_->setVolume(this->volume_);
 }
 
 void beamedge::client::PlaybackAudioPlayer::stop()

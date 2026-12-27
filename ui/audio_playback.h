@@ -35,6 +35,7 @@ namespace beamedge
             void stop();
 
             bool isActive() const;
+            void setVolume(double volume);
             double outputSampleRateHz() const { return this->output_rate_hz_; }
             const QString &errorString() const { return this->error_; }
 
@@ -42,6 +43,7 @@ namespace beamedge
             QAudioSink *sink_ = nullptr;
             QIODevice *source_ = nullptr;
             double output_rate_hz_ = 0.0;
+            double volume_ = 1.0;
             QString error_;
         };
     }
