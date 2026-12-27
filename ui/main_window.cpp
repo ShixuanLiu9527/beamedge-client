@@ -92,6 +92,7 @@
 #include "ui/dialogs/server_management_dialog.h"
 #include "ui/dialogs/settings_dialog.h"
 #include "ui/widgets/spectrum_widget.h"
+#include "ui/widgets/toggle_switch.h"
 #include "ui/dialogs/time_range_dialog.h"
 #include "ui/widgets/waveform_widget.h"
 #include "ui/i18n.h"
@@ -500,6 +501,7 @@ namespace
     const QColor kIconOnAccent(255, 255, 255);
     const QColor kIconRecording(226, 66, 66);
     constexpr double kPi = 3.14159265358979323846;
+    constexpr int kMutualExclusionDelayMs = 400;
 
     QColor BlendColor(const QColor &a, const QColor &b, double t)
     {
@@ -1131,9 +1133,9 @@ void beamedge::client::MainWindow::buildUi()
     wave_controls_layout->setContentsMargins(8, 6, 8, 6);
     wave_controls_layout->setSpacing(6);
     auto *wave_toolbar = new QHBoxLayout;
-    this->autoFollowCheck_ = new QCheckBox(I18N("自动跟随"));
-    this->autoFollowCheck_->setChecked(true);
-    this->freezeCheck_ = new QCheckBox(I18N("冻结"));
+    this->autoFollowCheck_ = new ToggleSwitch;
+    this->autoFollowCheck_->setCheckedImmediately(true);
+    this->freezeCheck_ = new ToggleSwitch;
     auto *window_label = new QLabel(I18N("显示长度"));
     this->windowSecondsSpin_ = MakeDoubleSpin(0.5, 120.0, this->config_.defaultWindowSeconds, QStringLiteral(" s"));
     this->windowApplyButton_ = MakeButton(I18N("应用"));
@@ -1157,7 +1159,14 @@ void beamedge::client::MainWindow::buildUi()
     reset_view_button->setToolTip(
         I18N("实时模式恢复自动跟随;回放模式恢复完整录制视图并清除已选时间段."));
     wave_toolbar->addWidget(this->autoFollowCheck_);
+    auto *auto_follow_label = new QLabel(I18N("自动跟随"));
+    auto_follow_label->setToolTip(this->autoFollowCheck_->toolTip());
+    wave_toolbar->addWidget(auto_follow_label);
+    wave_toolbar->addSpacing(8);
     wave_toolbar->addWidget(this->freezeCheck_);
+    auto *freeze_label = new QLabel(I18N("冻结"));
+    freeze_label->setToolTip(this->freezeCheck_->toolTip());
+    wave_toolbar->addWidget(freeze_label);
     wave_toolbar->addSpacing(16);
     wave_toolbar->addWidget(window_label);
     wave_toolbar->addWidget(this->windowSecondsSpin_);
@@ -2008,8 +2017,20 @@ void beamedge::client::MainWindow::buildUi()
             });
     connect(this->scanPlaybackSlider_, &QSlider::sliderPressed, this, [this]()
             { this->pauseScanPlayback(); });
+    this->mutualExclusionTimer_ = new QTimer(this);
+    this->mutualExclusionTimer_->setSingleShot(true);
+    this->mutualExclusionTimer_->setInterval(kMutualExclusionDelayMs);
+    connect(this->mutualExclusionTimer_, &QTimer::timeout, this, [this]()
+            {
+                if (this->tabs_ != nullptr)
+                    this->applyMutualExclusionForTab(this->tabs_->currentIndex());
+            });
     connect(this->tabs_, &QTabWidget::currentChanged, this, [this](int index)
-            { this->updateLeftPanelsForTab(index); });
+            {
+                this->updateLeftPanelsForTab(index);
+                this->scheduleMutualExclusion(index);
+            });
+    this->mutualExclusionStableTab_ = this->tabs_->currentIndex();
     this->updateLeftPanelsForTab(this->tabs_->currentIndex());
     connect(this->recordButton_, &QPushButton::clicked, this, &MainWindow::onRecordClicked);
     connect(this->openPlaybackButton_, &QPushButton::clicked, this, &MainWindow::onOpenPlayback);
@@ -2092,8 +2113,8 @@ void beamedge::client::MainWindow::buildUi()
                                      .arg(maxHz, 0, 'f', 1));
             });
     connect(this->playbackSlider_, &QSlider::valueChanged, this, &MainWindow::onPlaybackSliderMoved);
-    connect(this->autoFollowCheck_, &QCheckBox::toggled, this, &MainWindow::onAutoFollowChanged);
-    connect(this->freezeCheck_, &QCheckBox::toggled, this, &MainWindow::onFreezeChanged);
+    connect(this->autoFollowCheck_, &QAbstractButton::toggled, this, &MainWindow::onAutoFollowChanged);
+    connect(this->freezeCheck_, &QAbstractButton::toggled, this, &MainWindow::onFreezeChanged);
     connect(this->windowSecondsSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, &MainWindow::onWindowSecondsEdited);
     connect(this->windowApplyButton_, &QPushButton::clicked,
@@ -2217,10 +2238,7 @@ void beamedge::client::MainWindow::buildUi()
             this, &MainWindow::onYViewChanged);
     connect(reset_view_button, &QPushButton::clicked, this, &MainWindow::onResetView);
     connect(this->waveformWidget_, &WaveformWidget::autoFollowChanged, this, [this](bool enabled)
-            {
-                const QSignalBlocker blocker(this->autoFollowCheck_);
-                this->autoFollowCheck_->setChecked(enabled);
-            });
+            { this->autoFollowCheck_->setCheckedImmediately(enabled); });
     connect(this->hemisphereWidget_, &HemisphereWidget::beamDirectionPicked, this, &MainWindow::onBeamDirectionPicked);
     connect(this->altSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this](double)
             { this->hemisphereWidget_->setBeamDirection(this->altSpin_->value(), this->azSpin_->value()); });
@@ -4146,16 +4164,10 @@ void beamedge::client::MainWindow::enterPlayback()
         this->spectrumWidget_->setRangeSelectionEnabled(true);
         this->spectrumWidget_->resetFrequencyZoom();
     }
-    {
-        const QSignalBlocker blocker(this->autoFollowCheck_);
-        this->autoFollowCheck_->setChecked(false);
-    }
+    this->autoFollowCheck_->setCheckedImmediately(false);
     this->autoFollowCheck_->setEnabled(false);
     this->waveformWidget_->setAutoFollow(false);
-    {
-        const QSignalBlocker blocker(this->freezeCheck_);
-        this->freezeCheck_->setChecked(false);
-    }
+    this->freezeCheck_->setCheckedImmediately(false);
     this->waveformWidget_->setFrozen(false);
 
     const double duration_s = this->playbackSampleRateHz_ > 0.0
@@ -4228,15 +4240,9 @@ void beamedge::client::MainWindow::exitPlayback()
     this->waveformWidget_->setPlayheadSample(0, false);
     this->waveformWidget_->setBuffer(&this->waveformBuffer_);
     this->autoFollowCheck_->setEnabled(true);
-    {
-        const QSignalBlocker blocker(this->autoFollowCheck_);
-        this->autoFollowCheck_->setChecked(true);
-    }
+    this->autoFollowCheck_->setCheckedImmediately(true);
     this->waveformWidget_->setAutoFollow(true);
-    {
-        const QSignalBlocker blocker(this->freezeCheck_);
-        this->freezeCheck_->setChecked(false);
-    }
+    this->freezeCheck_->setCheckedImmediately(false);
     this->waveformWidget_->setFrozen(false);
     {
         const QSignalBlocker blocker(this->windowSecondsSpin_);
@@ -5227,6 +5233,22 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
             this->updateConnectSpinnerState();
         }
     }
+    if (previous.mutualExclusion != this->config_.mutualExclusion)
+    {
+        if (this->mutualExclusionTimer_ != nullptr)
+            this->mutualExclusionTimer_->stop();
+        if (this->config_.mutualExclusion)
+        {
+            this->mutualExclusionStableTab_ = -1;
+            if (this->mutualExclusionTimer_ != nullptr)
+                this->mutualExclusionTimer_->start();
+        }
+        else
+        {
+            this->mutualExclusionStableTab_ =
+                this->tabs_ != nullptr ? this->tabs_->currentIndex() : -1;
+        }
+    }
     this->updateRecordingUi();
     this->updateWaveformApplyFeedback();
 }
@@ -5740,8 +5762,7 @@ void beamedge::client::MainWindow::onResetView()
         this->statusBar()->showMessage(I18N("已恢复完整回放视图"), 3000);
         return;
     }
-    const QSignalBlocker blocker(this->autoFollowCheck_);
-    this->autoFollowCheck_->setChecked(true);
+    this->autoFollowCheck_->setCheckedImmediately(true);
     this->waveformWidget_->resetView();
 }
 
@@ -6585,6 +6606,59 @@ void beamedge::client::MainWindow::updateLeftPanelsForTab(int index)
         this->beamControlPanel_->setVisible(index == 0);
     if (this->scanControlPanel_ != nullptr)
         this->scanControlPanel_->setVisible(index == 1);
+}
+
+void beamedge::client::MainWindow::scheduleMutualExclusion(int index)
+{
+    if (this->mutualExclusionTimer_ != nullptr)
+        this->mutualExclusionTimer_->stop();
+    if (!this->config_.mutualExclusion)
+    {
+        this->mutualExclusionStableTab_ = index;
+        return;
+    }
+    if (index == this->mutualExclusionStableTab_)
+        return;
+    if (this->mutualExclusionTimer_ != nullptr)
+        this->mutualExclusionTimer_->start();
+}
+
+void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
+{
+    if (!this->config_.mutualExclusion || this->tabs_ == nullptr ||
+        this->tabs_->currentIndex() != index)
+        return;
+    if (index == this->mutualExclusionStableTab_)
+        return;
+    this->mutualExclusionStableTab_ = index;
+    if (!this->serverReady() || this->playbackActive_ || this->scanPlaybackActive_)
+        return;
+    if (index == 0)
+    {
+        if (!this->scanEnabled_)
+            return;
+        if (this->scanRecordingUi_)
+        {
+            this->logMessage(LOG("互斥控制: 录制中跳过关闭空间扫描"));
+            return;
+        }
+        this->logMessage(LOG("互斥控制: 切换到输出波形, 关闭空间扫描"));
+        this->statusBar()->showMessage(I18N("互斥控制: 正在关闭空间扫描"), 4000);
+        this->sendCommand(QStringLiteral("disable_scan"));
+    }
+    else if (index == 1)
+    {
+        if (!this->deviceRunning_)
+            return;
+        if (this->recordingUi_ || this->scanRecordingUi_)
+        {
+            this->logMessage(LOG("互斥控制: 录制中跳过停止波束形成器"));
+            return;
+        }
+        this->logMessage(LOG("互斥控制: 切换到空间扫描, 停止波束形成器"));
+        this->statusBar()->showMessage(I18N("互斥控制: 正在停止波束形成器"), 4000);
+        this->onStop();
+    }
 }
 
 void beamedge::client::MainWindow::updateSaveStatusUi()

@@ -34,6 +34,7 @@
 #include "net/update_client.h"
 #include "net/updater_control_client.h"
 #include "ui/i18n.h"
+#include "ui/widgets/toggle_switch.h"
 #include "ui/widgets/panel_card.h"
 
 namespace
@@ -238,11 +239,19 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     this->updateStatusLabel_ = new QLabel;
     this->updateStatusLabel_->setWordWrap(true);
     install_form->addRow(I18N("状态"), this->updateStatusLabel_);
-    this->forceUpdateCheck_ = new QCheckBox(I18N("忽略FPGA硬件差异"));
+    this->forceUpdateCheck_ = new ToggleSwitch;
     this->forceUpdateCheck_->setToolTip(
         I18N("跳过板端与升级包中 configs/hardware/fpga_config.json 的一致性检查; "
              "强制更新会替换该配置, PCIe 无法重新枚举时可能重启板卡."));
-    install_form->addRow(I18N("强制更新"), this->forceUpdateCheck_);
+    auto *force_row = new QHBoxLayout;
+    force_row->setContentsMargins(0, 0, 0, 0);
+    force_row->setSpacing(8);
+    force_row->addWidget(this->forceUpdateCheck_);
+    auto *force_label = new QLabel(I18N("忽略FPGA硬件差异"));
+    force_label->setToolTip(this->forceUpdateCheck_->toolTip());
+    force_row->addWidget(force_label);
+    force_row->addStretch(1);
+    install_form->addRow(I18N("强制更新"), force_row);
 
     auto *install_buttons = new QHBoxLayout;
     install_buttons->setContentsMargins(0, 0, 0, 0);

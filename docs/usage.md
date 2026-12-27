@@ -437,16 +437,17 @@ p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
 
 The pressure waveform is resampled from the recording sample rate to the audio output device format (the source rate is used directly when the device supports it; otherwise it is resampled to a supported rate while preserving pitch and duration). New `.ebf` recordings save the server's `op_amp_gain` and `sensitivity_at_1khz_db`. Older files without calibration fields fall back to the current server calibration, then to defaults of gain 1.0 and sensitivity 0 dB.
 
-Digital full-scale peak (0 dBFS) corresponds to 0.05 Pa peak (about 68 dB SPL peak) so lower-level recordings remain clearly audible; when playback starts the current range peak is scanned and, if it exceeds 98% of full scale, the whole segment is scaled down proportionally to avoid clipping. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. The playback volume slider and mute button only control this application's audio output and do not change the Windows system volume or system mute state. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
+Digital full-scale peak (0 dBFS) corresponds to 0.2 Pa peak (about 80 dB SPL peak) so lower-level recordings remain clearly audible without overdriving typical speakers; when playback starts DC offset is removed and the current range peak is scanned, and if it exceeds 90% of full scale the whole segment is scaled down proportionally to avoid clipping. Output uses the device preferred sample rate (typically 48 kHz) with band-limited resampling, avoiding non-standard rates such as 79872 Hz or aliasing noise. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. The playback volume slider and mute button only control this application's audio output and do not change the Windows system volume or system mute state. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
 
 ## 10. Software Settings
 
-Open the `Software settings` dialog via the top-bar `Settings` button or the `Ctrl+,` shortcut. The `Apply` button saves the settings without closing the dialog and shows `✓` when the server confirms; `Close` discards unapplied edits. The dialog has four tabs:
+Open the `Software settings` dialog via the top-bar `Settings` button or the `Ctrl+,` shortcut. The `Apply` button saves the settings without closing the dialog and shows `✓` when the server confirms; `Close` discards unapplied edits. The dialog has five tabs:
 
 - `Client`: server address and timeouts, waveform, and recording.
 - `Algorithm & scan`: algorithm parameters and scan parameters.
-- `Developer`: local Mock connection for board-less debugging.
+- `Performance`: `Mutual exclusion` switch.
 - `Software settings`: interface language, theme and update check at startup; changes apply immediately and the `Apply` button is hidden on this tab.
+- `Developer`: local Mock connection for board-less debugging.
 
 | Tab | Group | Field | Default | Range | Takes effect |
 | :--- | :--- | :--- | ---: | ---: | :--- |
@@ -470,9 +471,12 @@ Open the `Software settings` dialog via the top-bar `Settings` button or the `Ct
 | Algorithm & scan | Scan | Scan taper | Chebyshev | Chebyshev or None | Shown only for CBF; next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Scan points (half) | 100 | 1 to 10000 | Next scan enable, or auto-restart if scan is enabled |
 | Algorithm & scan | Scan | Minimum elevation | 15 degrees | Server `min_scan_alt_deg` to 90 (server default 1.0) | Next scan enable, or auto-restart if scan is enabled |
+| Performance | Switching | Mutual exclusion | Off | On or off | Takes effect after `Apply` |
 | Software settings | Interface | Language | Chinese | Chinese or English | Applies immediately; saved on close |
 | Software settings | Interface | Theme | Dark | Dark or light | Applies immediately; saved on close |
 | Software settings | Interface | Check for updates at startup | On | On or off | Saved immediately; takes effect next startup |
+
+When `Performance -> Mutual exclusion` is enabled, switching the main tabs performs a debounced mutual-exclusion action: switching to `Output waveform` disables spatial scan; switching to `Spatial scan` stops the beamformer. The action runs only after the new tab stays selected for about 400 ms; rapid back-and-forth switching does not change current settings. Operations that stop the beamformer are skipped while recording. Hover over the switch for the full description.
 
 All settings are saved to the local `client_config.json` when modified and restored automatically on the next startup; changes on the `Software settings` tab (language, theme and check-for-updates-at-startup) take effect immediately and are also saved when the Settings dialog closes; the `Apply` button is hidden on that tab. On the first launch, algorithm and scan parameters are read from the server and saved locally; later launches prefer the saved local algorithm parameters and automatically restore them to the server with `change_algorithm_parameters` if they differ after connecting. Clicking `Apply` sends them to the server only when the client is connected and the values changed; unchanged values do not restart the beamformer. When scan settings changed and scan is enabled, `Apply` sends a new `enable_scan` with the updated parameters to restart scanning.
 
@@ -499,6 +503,7 @@ Configuration file fields:
 | `server.heartbeat_timeout_ms` | number | Heartbeat timeout, default 8000 |
 | `server.data_timeout_ms` | number | BF data-stream watchdog threshold, default 10000 |
 | `update.check_on_startup` | bool | Check GitHub releases 3 seconds after startup, default `true` |
+| `performance.mutual_exclusion` | bool | Automatically apply mutual exclusion on tab switch (disable scan / stop beamformer), default `false` |
 | `waveform.history_seconds` | number | Waveform history length, seconds |
 | `waveform.default_window_seconds` | number | Default display window, seconds |
 | `waveform.queue_frames` | number | BF receive queue capacity |

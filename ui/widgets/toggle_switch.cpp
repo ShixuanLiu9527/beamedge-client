@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSignalBlocker>
 #include "ui/theme.h"
 
 beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
@@ -26,7 +27,7 @@ beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
 
 QSize beamedge::client::ToggleSwitch::sizeHint() const
 {
-    return QSize(42, 24);
+    return QSize(46, 28);
 }
 
 void beamedge::client::ToggleSwitch::setPosition(qreal position)
@@ -35,9 +36,18 @@ void beamedge::client::ToggleSwitch::setPosition(qreal position)
     this->update();
 }
 
+void beamedge::client::ToggleSwitch::setCheckedImmediately(bool checked)
+{
+    QSignalBlocker blocker(this);
+    this->setChecked(checked);
+    if (this->animation_ != nullptr)
+        this->animation_->stop();
+    this->setPosition(checked ? 1.0 : 0.0);
+}
+
 QRectF beamedge::client::ToggleSwitch::trackRect() const
 {
-    return QRectF(this->rect()).adjusted(2.0, 4.0, -2.0, -4.0);
+    return QRectF(this->rect()).adjusted(1.5, 2.0, -1.5, -2.0);
 }
 
 void beamedge::client::ToggleSwitch::paintEvent(QPaintEvent *event)
@@ -61,9 +71,9 @@ void beamedge::client::ToggleSwitch::paintEvent(QPaintEvent *event)
     background.addRoundedRect(track, track.height() / 2.0, track.height() / 2.0);
     painter.fillPath(background, track_color);
 
-    const double radius = track.height() / 2.0 - 2.0;
-    const double start = track.left() + radius + 2.0;
-    const double end = track.right() - radius - 2.0;
+    const double radius = track.height() / 2.0 - 1.5;
+    const double start = track.left() + radius + 1.5;
+    const double end = track.right() - radius - 1.5;
     const double center_x = start + (end - start) * this->position_;
     painter.setPen(QPen(QColor(255, 255, 255, 210), 1.0));
     painter.setBrush(this->isEnabled() ? QColor(245, 245, 245) : QColor(190, 190, 190));

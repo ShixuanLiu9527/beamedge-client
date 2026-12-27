@@ -45,6 +45,7 @@ namespace beamedge
         class HemisphereWidget;
         class InferenceBarWidget;
         class PlaybackAudioPlayer;
+        class ToggleSwitch;
 
         class MainWindow : public QMainWindow
         {
@@ -182,6 +183,8 @@ namespace beamedge
             void updateApplyFeedback();
             void updateHardwareFsUi();
             void updateLeftPanelsForTab(int index);
+            void scheduleMutualExclusion(int index);
+            void applyMutualExclusionForTab(int index);
             void updateSaveStatusUi();
             void updateStatusLabels();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
@@ -387,6 +390,8 @@ namespace beamedge
             int connectSpinnerAngle_ = 0;
             QTimer *playbackTimer_ = nullptr;
             QTimer *scanPlaybackTimer_ = nullptr;
+            QTimer *mutualExclusionTimer_ = nullptr;
+            int mutualExclusionStableTab_ = -1;
 
             QPushButton *restartServerButton_ = nullptr;
             bool restartServerPending_ = false;
@@ -427,8 +432,8 @@ namespace beamedge
             QLabel *dataStatusLabel_ = nullptr;
             QLabel *saveStatusLabel_ = nullptr;
 
-            QCheckBox *autoFollowCheck_ = nullptr;
-            QCheckBox *freezeCheck_ = nullptr;
+            ToggleSwitch *autoFollowCheck_ = nullptr;
+            ToggleSwitch *freezeCheck_ = nullptr;
             QDoubleSpinBox *windowSecondsSpin_ = nullptr;
             QPushButton *windowApplyButton_ = nullptr;
             QPushButton *yApplyButton_ = nullptr;

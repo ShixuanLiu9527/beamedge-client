@@ -746,6 +746,7 @@ private slots:
         config.hasAlgorithmSettings = true;
         config.language = QStringLiteral("en");
         config.theme = QStringLiteral("light");
+        config.mutualExclusion = true;
         config.hasUiSettings = true;
 
         QString error;
@@ -792,6 +793,7 @@ private slots:
         QCOMPARE(loaded.algorithmCovarianceAverage, 0.5);
         QCOMPARE(loaded.language, QStringLiteral("en"));
         QCOMPARE(loaded.theme, QStringLiteral("light"));
+        QVERIFY(loaded.mutualExclusion);
         QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
         QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
         QCOMPARE(beamedge::client::AppConfig().scanTaper, QStringLiteral("chebyshev"));

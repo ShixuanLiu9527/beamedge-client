@@ -28,6 +28,7 @@ namespace beamedge
         class ControlClient;
         class UpdateClient;
         class UpdaterControlClient;
+        class ToggleSwitch;
 
         /**
          * Maintenance dialog for BeamEdge server operations:
@@ -159,7 +160,7 @@ namespace beamedge
             QProgressBar *downloadProgress_ = nullptr;
             QProgressBar *updateProgress_ = nullptr;
             QLabel *updateStatusLabel_ = nullptr;
-            QCheckBox *forceUpdateCheck_ = nullptr;
+            ToggleSwitch *forceUpdateCheck_ = nullptr;
             QPushButton *downloadButton_ = nullptr;
             QPushButton *installUpdateButton_ = nullptr;
             QPushButton *cancelUpdateButton_ = nullptr;

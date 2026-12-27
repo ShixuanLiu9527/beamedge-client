@@ -111,6 +111,10 @@ namespace
         config.checkUpdatesOnStartup =
             ReadBool(update, QStringLiteral("check_on_startup"), config.checkUpdatesOnStartup);
 
+        const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
+        config.mutualExclusion =
+            ReadBool(performance, QStringLiteral("mutual_exclusion"), config.mutualExclusion);
+
         const QJsonObject waveform = root.value(QStringLiteral("waveform")).toObject();
         config.historySeconds = ReadInt(waveform, QStringLiteral("history_seconds"), config.historySeconds);
         config.defaultWindowSeconds = ReadInt(waveform, QStringLiteral("default_window_seconds"), config.defaultWindowSeconds);
@@ -246,6 +250,9 @@ namespace
         QJsonObject update;
         update["check_on_startup"] = config.checkUpdatesOnStartup;
 
+        QJsonObject performance;
+        performance["mutual_exclusion"] = config.mutualExclusion;
+
         QJsonObject waveform;
         waveform["history_seconds"] = config.historySeconds;
         waveform["default_window_seconds"] = config.defaultWindowSeconds;
@@ -273,6 +280,7 @@ namespace
         root["config_version"] = 1;
         root["server"] = server;
         root["update"] = update;
+        root["performance"] = performance;
         root["waveform"] = waveform;
         root["recording"] = recording;
         root["heatmap"] = heatmap;

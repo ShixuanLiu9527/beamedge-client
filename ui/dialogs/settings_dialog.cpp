@@ -128,15 +128,15 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->connectTimeoutSpin_->setSingleStep(500);
     this->commandTimeoutSpin_ = MakeSpin(500, 30000, this->config_.commandTimeoutMs, QStringLiteral(" ms"));
     this->commandTimeoutSpin_->setSingleStep(500);
-    this->autoReconnectCheck_ = new QCheckBox(I18N("断线自动重连"));
-    this->autoReconnectCheck_->setChecked(this->config_.autoReconnect);
+    this->autoReconnectCheck_ = new ToggleSwitch;
+    this->autoReconnectCheck_->setCheckedImmediately(this->config_.autoReconnect);
     connect(this->autoReconnectCheck_, &QAbstractButton::toggled, this, &SettingsDialog::markDirty);
     server_form->addRow(I18N("板卡地址"), this->hostEdit_);
     server_form->addRow(I18N("板卡端口"), this->portSpin_);
     server_form->addRow(I18N("升级端口"), this->updatePortSpin_);
     server_form->addRow(I18N("连接超时"), this->connectTimeoutSpin_);
     server_form->addRow(I18N("命令超时"), this->commandTimeoutSpin_);
-    server_form->addRow(QString(), this->autoReconnectCheck_);
+    server_form->addRow(I18N("断线自动重连"), this->autoReconnectCheck_);
     SetFieldToolTip(server_form, this->hostEdit_,
                     I18N("连接板卡按钮使用的板卡 IP 或主机名. 保存到 client_config.json."));
     SetFieldToolTip(server_form, this->portSpin_,
@@ -147,8 +147,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                     I18N("TCP 连接超时时间, 下次连接时生效."));
     SetFieldToolTip(server_form, this->commandTimeoutSpin_,
                     I18N("单条控制命令等待响应的超时时间, 下次启动后生效."));
-    this->autoReconnectCheck_->setToolTip(
-        I18N("心跳超时或网络意外断开后自动重连; 手动点击断开不重连."));
+    SetFieldToolTip(server_form, this->autoReconnectCheck_,
+                    I18N("心跳超时或网络意外断开后自动重连; 手动点击断开不重连."));
     client_layout->addWidget(server_panel);
 
     auto *waveform_panel = new PanelCard(I18N("波形"));
@@ -343,6 +343,31 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     algorithm_layout->addStretch(1);
     tabs->addTab(algorithm_page, I18N("算法与扫描"));
 
+    auto *performance_page = new QWidget;
+    performance_page->setObjectName(QStringLiteral("settingsPage"));
+    auto *performance_layout = new QVBoxLayout(performance_page);
+    performance_layout->setContentsMargins(10, 10, 10, 10);
+    performance_layout->setSpacing(8);
+    auto *performance_panel = new PanelCard(I18N("性能"));
+    auto *performance_form = MakeFormLayout();
+    performance_panel->contentLayout()->addLayout(performance_form);
+    this->mutualExclusionSwitch_ = new ToggleSwitch;
+    this->mutualExclusionSwitch_->setCheckedImmediately(this->config_.mutualExclusion);
+    connect(this->mutualExclusionSwitch_, &QAbstractButton::toggled,
+            this, &SettingsDialog::markDirty);
+    const QString mutual_exclusion_tooltip = I18N(
+        "开启后，切换右侧界面时自动执行互斥控制：切换到 输出波形 会关闭空间扫描，"
+        "切换到 空间扫描 会停止波束形成器。切换后等待约 400 ms 稳定才开始执行，"
+        "快速来回切换不会改变当前设置；录制期间会跳过会停止波束形成器的操作。");
+    this->mutualExclusionSwitch_->setToolTip(mutual_exclusion_tooltip);
+    performance_form->addRow(I18N("互斥控制"), this->mutualExclusionSwitch_);
+    SetFieldToolTip(performance_form, this->mutualExclusionSwitch_, mutual_exclusion_tooltip);
+    performance_form->addRow(MakeHint(
+        I18N("切换标签页时自动关闭另一模式；过快切换会被忽略.")));
+    performance_layout->addWidget(performance_panel);
+    performance_layout->addStretch(1);
+    tabs->addTab(performance_page, I18N("性能"));
+
     auto *developer_page = new QWidget;
     developer_page->setObjectName(QStringLiteral("settingsPage"));
     auto *developer_layout = new QVBoxLayout(developer_page);
@@ -379,7 +404,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->languageCombo_->setCurrentIndex(language_index >= 0 ? language_index : 0);
     const bool dark_theme = beamedge::client::darkTheme();
     this->themeSwitch_ = new ToggleSwitch;
-    this->themeSwitch_->setChecked(dark_theme);
+    this->themeSwitch_->setCheckedImmediately(dark_theme);
     this->themeValueLabel_ = new QLabel(dark_theme ? I18N("深色") : I18N("浅色"));
     auto *theme_row = new QHBoxLayout;
     theme_row->setContentsMargins(0, 0, 0, 0);
@@ -387,8 +412,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     theme_row->addWidget(this->themeSwitch_);
     theme_row->addWidget(this->themeValueLabel_);
     theme_row->addStretch(1);
-    this->checkUpdatesCheck_ = new QCheckBox(I18N("启动时检查更新"));
-    this->checkUpdatesCheck_->setChecked(this->config_.checkUpdatesOnStartup);
+    this->checkUpdatesCheck_ = new ToggleSwitch;
+    this->checkUpdatesCheck_->setCheckedImmediately(this->config_.checkUpdatesOnStartup);
     connect(this->checkUpdatesCheck_, &QAbstractButton::toggled,
             this, [this](bool checked)
             {
@@ -398,7 +423,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
             });
     interface_form->addRow(I18N("语言"), this->languageCombo_);
     interface_form->addRow(I18N("主题"), theme_row);
-    interface_form->addRow(QString(), this->checkUpdatesCheck_);
+    interface_form->addRow(I18N("启动时检查更新"), this->checkUpdatesCheck_);
     interface_form->addRow(MakeHint(I18N("语言、主题和启动时检查更新修改后立即生效.")));
     connect(this->languageCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int)
@@ -671,6 +696,8 @@ bool beamedge::client::SettingsDialog::applyChanges()
     this->config_.commandTimeoutMs = this->commandTimeoutSpin_->value();
     this->config_.autoReconnect = this->autoReconnectCheck_->isChecked();
     this->config_.checkUpdatesOnStartup = this->checkUpdatesCheck_->isChecked();
+    this->config_.mutualExclusion = this->mutualExclusionSwitch_ != nullptr &&
+                                    this->mutualExclusionSwitch_->isChecked();
     this->config_.historySeconds = this->historySpin_->value();
     this->config_.defaultWindowSeconds = this->defaultWindowSpin_->value();
     this->config_.beamQueueFrames = this->beamQueueSpin_->value();

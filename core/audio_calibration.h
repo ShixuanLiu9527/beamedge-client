@@ -9,12 +9,12 @@ namespace beamedge
     namespace client
     {
         /**
-         * Peak digital audio full scale corresponds to 0.05 Pa, about 68 dB SPL
-         * peak (20e-6 Pa reference), so quiet recordings remain audible. The audio
-         * player also scales down a playback segment whose peak exceeds 98% of full
-         * scale to avoid clipping.
+         * Peak digital audio full scale corresponds to 0.2 Pa, about 80 dB SPL
+         * peak (20e-6 Pa reference), so quiet recordings remain audible without
+         * overdriving typical speakers. The audio player also removes DC offset and
+         * scales down a playback segment whose peak exceeds 90% of full scale.
          */
-        constexpr double kAudioFullScalePressurePeakPa = 0.05;
+        constexpr double kAudioFullScalePressurePeakPa = 0.2;
         constexpr double kSplReferencePa = 20e-6;
 
         /**
