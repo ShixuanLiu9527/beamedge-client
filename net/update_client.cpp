@@ -16,7 +16,7 @@ namespace
         if (parse_error.error != QJsonParseError::NoError || !document.isObject())
         {
             if (error != nullptr)
-                *error = QStringLiteral("升级响应 JSON 无效: %1").arg(parse_error.errorString());
+                *error = QStringLiteral("Invalid update response JSON: %1").arg(parse_error.errorString());
             return false;
         }
         if (object != nullptr)
@@ -112,25 +112,25 @@ void beamedge::client::UpdateClient::start(const QString &host,
 
     if (this->host_.isEmpty())
     {
-        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("服务器地址为空"),
+        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("Server address is empty"),
                             QStringLiteral("invalid_host"));
         return;
     }
     if (this->token_.isEmpty())
     {
-        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("升级令牌为空"),
+        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("Update token is empty"),
                             QStringLiteral("invalid_token"));
         return;
     }
     if (port == 0)
     {
-        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("升级端口无效"),
+        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("Invalid updater port"),
                             QStringLiteral("invalid_port"));
         return;
     }
     if (this->expectedSha256_.size() != 64)
     {
-        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("SHA-256 格式无效"),
+        emit this->finished(false, QStringLiteral("failed"), QStringLiteral("Invalid SHA-256 format"),
                             QStringLiteral("invalid_sha256"));
         return;
     }
@@ -139,7 +139,7 @@ void beamedge::client::UpdateClient::start(const QString &host,
     if (!this->file_.open(QIODevice::ReadOnly))
     {
         emit this->finished(false, QStringLiteral("failed"),
-                            QStringLiteral("无法打开升级包: ") + this->file_.errorString(),
+                            QStringLiteral("Failed to open update package: ") + this->file_.errorString(),
                             QStringLiteral("open_failed"));
         return;
     }
@@ -148,7 +148,7 @@ void beamedge::client::UpdateClient::start(const QString &host,
     {
         this->file_.close();
         emit this->finished(false, QStringLiteral("failed"),
-                            QStringLiteral("升级包大小必须在 1 字节到 64 MiB 之间"),
+                            QStringLiteral("Update package size must be between 1 byte and 64 MiB"),
                             QStringLiteral("invalid_size"));
         return;
     }
@@ -156,7 +156,7 @@ void beamedge::client::UpdateClient::start(const QString &host,
     this->state_ = State::Connecting;
     this->socket_->connectToHost(this->host_, this->port_);
     this->restartTimer();
-    emit this->logMessage(QStringLiteral("连接升级端口 %1:%2").arg(this->host_).arg(this->port_));
+    emit this->logMessage(QStringLiteral("Connecting to updater port %1:%2").arg(this->host_).arg(this->port_));
 }
 
 void beamedge::client::UpdateClient::cancel()
@@ -168,8 +168,8 @@ void beamedge::client::UpdateClient::cancel()
     this->socket_->abort();
     if (this->file_.isOpen())
         this->file_.close();
-    emit this->logMessage(QStringLiteral("已取消服务器升级上传"));
-    emit this->finished(false, QStringLiteral("cancelled"), QStringLiteral("已取消"),
+    emit this->logMessage(QStringLiteral("Server update upload cancelled"));
+    emit this->finished(false, QStringLiteral("cancelled"), QStringLiteral("Cancelled"),
                         QStringLiteral("cancelled"));
 }
 
@@ -190,7 +190,7 @@ void beamedge::client::UpdateClient::onDisconnected()
 {
     if (this->state_ == State::Done || this->state_ == State::Idle)
         return;
-    this->fail(QStringLiteral("connection_closed"), QStringLiteral("升级连接已断开"));
+    this->fail(QStringLiteral("connection_closed"), QStringLiteral("Update connection closed"));
 }
 
 void beamedge::client::UpdateClient::onReadyRead()
@@ -208,14 +208,14 @@ void beamedge::client::UpdateClient::onSocketError(QAbstractSocket::SocketError 
     if (this->state_ == State::Done || this->state_ == State::Idle)
         return;
     this->fail(QStringLiteral("network_error"),
-               QStringLiteral("升级连接错误: ") + this->socket_->errorString());
+               QStringLiteral("Update connection error: ") + this->socket_->errorString());
 }
 
 void beamedge::client::UpdateClient::onTimeout()
 {
     if (this->state_ == State::Done || this->state_ == State::Idle)
         return;
-    this->fail(QStringLiteral("timeout"), QStringLiteral("等待服务器升级响应超时"));
+    this->fail(QStringLiteral("timeout"), QStringLiteral("Timed out waiting for server update response"));
 }
 
 void beamedge::client::UpdateClient::onParserError(const QString &error)
@@ -233,7 +233,7 @@ void beamedge::client::UpdateClient::sendHello()
     const qint64 written = this->socket_->write(frame);
     if (written != frame.size())
     {
-        this->fail(QStringLiteral("send_failed"), QStringLiteral("发送升级请求失败"));
+        this->fail(QStringLiteral("send_failed"), QStringLiteral("Failed to send update request"));
         return;
     }
     this->state_ = State::WaitReady;
@@ -249,7 +249,7 @@ void beamedge::client::UpdateClient::sendNextChunk()
     }
     if (!this->file_.seek(this->sentBytes_))
     {
-        this->fail(QStringLiteral("seek_failed"), QStringLiteral("无法定位升级包偏移"));
+        this->fail(QStringLiteral("seek_failed"), QStringLiteral("Failed to seek in update package"));
         return;
     }
     const qint64 remaining = this->totalBytes_ - this->sentBytes_;
@@ -257,7 +257,7 @@ void beamedge::client::UpdateClient::sendNextChunk()
     const QByteArray chunk = this->file_.read(to_read);
     if (chunk.size() != to_read)
     {
-        this->fail(QStringLiteral("read_failed"), QStringLiteral("读取升级包失败"));
+        this->fail(QStringLiteral("read_failed"), QStringLiteral("Failed to read update package"));
         return;
     }
     quint32 request_id = this->nextRequestId_++;
@@ -270,7 +270,7 @@ void beamedge::client::UpdateClient::sendNextChunk()
     const qint64 written = this->socket_->write(frame);
     if (written != frame.size())
     {
-        this->fail(QStringLiteral("send_failed"), QStringLiteral("发送升级数据块失败"));
+        this->fail(QStringLiteral("send_failed"), QStringLiteral("Failed to send update data chunk"));
         return;
     }
     this->pendingRequestId_ = request_id;
@@ -284,12 +284,12 @@ void beamedge::client::UpdateClient::sendFinish()
     const qint64 written = this->socket_->write(frame);
     if (written != frame.size())
     {
-        this->fail(QStringLiteral("send_failed"), QStringLiteral("发送升级完成请求失败"));
+        this->fail(QStringLiteral("send_failed"), QStringLiteral("Failed to send update complete request"));
         return;
     }
     this->state_ = State::WaitResult;
     this->restartTimer();
-    emit this->logMessage(QStringLiteral("升级包上传完成, 等待服务器校验"));
+    emit this->logMessage(QStringLiteral("Update package upload complete; waiting for server verification"));
 }
 
 void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QByteArray &payload)
@@ -303,7 +303,7 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
     {
         if (this->state_ != State::WaitReady)
         {
-            this->fail(QStringLiteral("unexpected_frame"), QStringLiteral("收到非预期的 UPDATE_READY"));
+            this->fail(QStringLiteral("unexpected_frame"), QStringLiteral("Unexpected UPDATE_READY received"));
             return;
         }
         if (!ParseJsonObject(payload, &object, &parse_error))
@@ -316,7 +316,7 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
             const QString error = ReadString(object.value(QStringLiteral("error")),
                                              QStringLiteral("begin_upload_failed"));
             const QString info = ReadString(object.value(QStringLiteral("info")));
-            this->fail(error, info.isEmpty() ? QStringLiteral("服务器拒绝升级上传") : info);
+            this->fail(error, info.isEmpty() ? QStringLiteral("Server rejected update upload") : info);
             return;
         }
         const qint64 resume_offset = ReadInteger(object.value(QStringLiteral("resume_offset")), 0);
@@ -324,7 +324,7 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
                                               this->chunkBytes_);
         if (resume_offset < 0 || resume_offset > this->totalBytes_)
         {
-            this->fail(QStringLiteral("invalid_resume"), QStringLiteral("服务器返回的续传偏移无效"));
+            this->fail(QStringLiteral("invalid_resume"), QStringLiteral("Server returned invalid resume offset"));
             return;
         }
         if (chunk_size > 0)
@@ -334,7 +334,7 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
         this->sentBytes_ = resume_offset;
         emit this->progress(this->sentBytes_, this->totalBytes_);
         if (resume_offset > 0)
-            emit this->logMessage(QStringLiteral("从 %1 字节处继续上传").arg(resume_offset));
+            emit this->logMessage(QStringLiteral("Resuming upload from byte %1").arg(resume_offset));
         this->sendNextChunk();
         return;
     }
@@ -343,12 +343,12 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
     {
         if (this->state_ != State::WaitAck)
         {
-            this->fail(QStringLiteral("unexpected_frame"), QStringLiteral("收到非预期的 UPDATE_ACK"));
+            this->fail(QStringLiteral("unexpected_frame"), QStringLiteral("Unexpected UPDATE_ACK received"));
             return;
         }
         if (header.requestId != this->pendingRequestId_)
         {
-            this->fail(QStringLiteral("unexpected_ack"), QStringLiteral("升级数据块确认 ID 不匹配"));
+            this->fail(QStringLiteral("unexpected_ack"), QStringLiteral("Update chunk acknowledgement ID mismatch"));
             return;
         }
         if (!ParseJsonObject(payload, &object, &parse_error))
@@ -361,13 +361,13 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
             const QString error = ReadString(object.value(QStringLiteral("error")),
                                              QStringLiteral("chunk_failed"));
             const QString info = ReadString(object.value(QStringLiteral("info")));
-            this->fail(error, info.isEmpty() ? QStringLiteral("升级数据块上传失败") : info);
+            this->fail(error, info.isEmpty() ? QStringLiteral("Update data chunk upload failed") : info);
             return;
         }
         const qint64 received = ReadInteger(object.value(QStringLiteral("received")), -1);
         if (received < this->sentBytes_ || received > this->totalBytes_)
         {
-            this->fail(QStringLiteral("invalid_ack"), QStringLiteral("服务器返回的已接收字节数无效"));
+            this->fail(QStringLiteral("invalid_ack"), QStringLiteral("Server returned invalid received byte count"));
             return;
         }
         this->sentBytes_ = received;
@@ -383,7 +383,7 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
     {
         if (this->state_ != State::WaitResult)
         {
-            this->fail(QStringLiteral("unexpected_frame"), QStringLiteral("收到非预期的 UPDATE_RESULT"));
+            this->fail(QStringLiteral("unexpected_frame"), QStringLiteral("Unexpected UPDATE_RESULT received"));
             return;
         }
         if (!ParseJsonObject(payload, &object, &parse_error))
@@ -400,12 +400,12 @@ void beamedge::client::UpdateClient::onFrame(const FrameHeader &header, const QB
         }
         const QString error = ReadString(object.value(QStringLiteral("error")),
                                          QStringLiteral("verify_failed"));
-        this->fail(error, info.isEmpty() ? QStringLiteral("服务器校验升级包失败") : info);
+        this->fail(error, info.isEmpty() ? QStringLiteral("Server failed to verify update package") : info);
         return;
     }
 
     this->fail(QStringLiteral("unexpected_frame"),
-               QStringLiteral("收到非预期的消息类型: ") + messageTypeName(header.type));
+               QStringLiteral("Received unexpected message type: ") + messageTypeName(header.type));
 }
 
 void beamedge::client::UpdateClient::fail(const QString &error, const QString &info)
@@ -418,7 +418,7 @@ void beamedge::client::UpdateClient::fail(const QString &error, const QString &i
     if (this->file_.isOpen())
         this->file_.close();
     const QString message = info.isEmpty() ? error : info;
-    emit this->logMessage(QStringLiteral("升级失败: ") + message);
+    emit this->logMessage(QStringLiteral("Update failed: ") + message);
     emit this->finished(false, QStringLiteral("failed"), info.isEmpty() ? error : info, error);
 }
 
@@ -431,6 +431,6 @@ void beamedge::client::UpdateClient::succeed(const QString &state, const QString
     this->socket_->abort();
     if (this->file_.isOpen())
         this->file_.close();
-    emit this->logMessage(QStringLiteral("升级包校验通过, 服务器状态: ") + state);
+    emit this->logMessage(QStringLiteral("Update package verified, server state: ") + state);
     emit this->finished(true, state, info, QString());
 }

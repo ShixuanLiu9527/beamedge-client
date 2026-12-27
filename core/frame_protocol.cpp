@@ -154,12 +154,12 @@ bool beamedge::client::decodeFrameHeader(const QByteArray &bytes, FrameHeader *h
 {
     if (header == nullptr || bytes.size() < FRAME_HEADER_SIZE)
     {
-        SetError(error, QStringLiteral("帧头长度不足"));
+        SetError(error, QStringLiteral("Frame header too short"));
         return false;
     }
     if (std::memcmp(bytes.constData(), FRAME_MAGIC.constData(), 4) != 0)
     {
-        SetError(error, QStringLiteral("帧 magic 错误"));
+        SetError(error, QStringLiteral("Invalid frame magic"));
         return false;
     }
     header->version = GetU16(bytes, 4);
@@ -171,17 +171,17 @@ bool beamedge::client::decodeFrameHeader(const QByteArray &bytes, FrameHeader *h
     header->timestampNs = GetU64(bytes, 32);
     if (header->version != PROTOCOL_VERSION)
     {
-        SetError(error, QStringLiteral("协议版本不匹配"));
+        SetError(error, QStringLiteral("Protocol version mismatch"));
         return false;
     }
     if (!IsKnownType(header->type))
     {
-        SetError(error, QStringLiteral("未知消息类型"));
+        SetError(error, QStringLiteral("Unknown message type"));
         return false;
     }
     if (header->payloadBytes > MAX_PAYLOAD_BYTES)
     {
-        SetError(error, QStringLiteral("payload 超过最大长度"));
+        SetError(error, QStringLiteral("Payload exceeds maximum length"));
         return false;
     }
     return true;
@@ -194,12 +194,12 @@ bool beamedge::client::parseBfFrame(const FrameHeader &header,
 {
     if (frame == nullptr || header.type != MessageType::BfData)
     {
-        SetError(error, QStringLiteral("不是 BF 帧"));
+        SetError(error, QStringLiteral("Not a BF frame"));
         return false;
     }
     if (payload.size() < DATA_HEADER_SIZE)
     {
-        SetError(error, QStringLiteral("BF 数据头长度不足"));
+        SetError(error, QStringLiteral("BF data header too short"));
         return false;
     }
     BfDataHeader data;
@@ -208,13 +208,13 @@ bool beamedge::client::parseBfFrame(const FrameHeader &header,
     data.sampleFormat = GetU32(payload, 8);
     if (data.sampleFormat != 1)
     {
-        SetError(error, QStringLiteral("不支持的 BF 量化格式"));
+        SetError(error, QStringLiteral("Unsupported BF quantization format"));
         return false;
     }
     const quint64 expected = static_cast<quint64>(DATA_HEADER_SIZE) + static_cast<quint64>(data.sampleCount) * 4ULL;
     if (expected != static_cast<quint64>(payload.size()))
     {
-        SetError(error, QStringLiteral("BF 采样点数与 payload 不匹配"));
+        SetError(error, QStringLiteral("BF sample count does not match payload"));
         return false;
     }
     frame->sequence = header.sequence;
@@ -237,12 +237,12 @@ bool beamedge::client::parseInferenceFrame(const FrameHeader &header,
 {
     if (frame == nullptr || header.type != MessageType::InferenceData)
     {
-        SetError(error, QStringLiteral("不是推理帧"));
+        SetError(error, QStringLiteral("Not an inference frame"));
         return false;
     }
     if (payload.size() < DATA_HEADER_SIZE)
     {
-        SetError(error, QStringLiteral("推理数据头长度不足"));
+        SetError(error, QStringLiteral("Inference data header too short"));
         return false;
     }
     InferenceDataHeader data;
@@ -250,14 +250,14 @@ bool beamedge::client::parseInferenceFrame(const FrameHeader &header,
     data.dataFormat = GetU32(payload, 4);
     if (data.dataFormat != 1)
     {
-        SetError(error, QStringLiteral("不支持的推理量化格式"));
+        SetError(error, QStringLiteral("Unsupported inference quantization format"));
         return false;
     }
     const quint64 expected = static_cast<quint64>(DATA_HEADER_SIZE) +
                              static_cast<quint64>(data.tensorLength) * 4ULL;
     if (expected != static_cast<quint64>(payload.size()))
     {
-        SetError(error, QStringLiteral("推理 tensor 长度与 payload 不匹配"));
+        SetError(error, QStringLiteral("Inference tensor length does not match payload"));
         return false;
     }
     frame->sequence = header.sequence;
@@ -279,12 +279,12 @@ bool beamedge::client::parseScanFrame(const FrameHeader &header,
 {
     if (frame == nullptr || header.type != MessageType::ScanData)
     {
-        SetError(error, QStringLiteral("不是扫描帧"));
+        SetError(error, QStringLiteral("Not a scan frame"));
         return false;
     }
     if (payload.size() < DATA_HEADER_SIZE)
     {
-        SetError(error, QStringLiteral("扫描数据头长度不足"));
+        SetError(error, QStringLiteral("Scan data header too short"));
         return false;
     }
     ScanDataHeader data;
@@ -297,13 +297,13 @@ bool beamedge::client::parseScanFrame(const FrameHeader &header,
     data.scanFormat = GetU32(payload, 24);
     if (data.scanFormat != 1)
     {
-        SetError(error, QStringLiteral("不支持的扫描格式"));
+        SetError(error, QStringLiteral("Unsupported scan format"));
         return false;
     }
     const quint64 expected = static_cast<quint64>(DATA_HEADER_SIZE) + static_cast<quint64>(data.dataPoints) * 2ULL;
     if (expected != static_cast<quint64>(payload.size()))
     {
-        SetError(error, QStringLiteral("扫描点数与 payload 不匹配"));
+        SetError(error, QStringLiteral("Scan point count does not match payload"));
         return false;
     }
     frame->sequence = header.sequence;
@@ -328,14 +328,14 @@ bool beamedge::client::parseControlResponse(const FrameHeader &header,
 {
     if (response == nullptr || header.type != MessageType::ControlResponse)
     {
-        SetError(error, QStringLiteral("不是控制响应帧"));
+        SetError(error, QStringLiteral("Not a control response frame"));
         return false;
     }
     QJsonParseError parse_error;
     const QJsonDocument document = QJsonDocument::fromJson(payload, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !document.isObject())
     {
-        SetError(error, QStringLiteral("控制响应 JSON 解析失败"));
+        SetError(error, QStringLiteral("Failed to parse control response JSON"));
         return false;
     }
     const QJsonObject object = document.object();
@@ -347,7 +347,7 @@ bool beamedge::client::parseControlResponse(const FrameHeader &header,
     response->params = object.value("params").toObject();
     if (!object.contains("ok"))
     {
-        SetError(error, QStringLiteral("控制响应缺少 ok 字段"));
+        SetError(error, QStringLiteral("Control response missing ok field"));
         return false;
     }
     return true;

@@ -26,6 +26,7 @@ namespace beamedge
             int commandTimeoutMs = 5000;
             bool autoReconnect = true;
             bool checkUpdatesOnStartup = true;
+            bool mutualExclusion = false;
             int heartbeatIntervalMs = 2000;
             int heartbeatTimeoutMs = 8000;
             int dataTimeoutMs = 10000;

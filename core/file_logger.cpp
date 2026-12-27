@@ -69,7 +69,7 @@ namespace
         if (!g_file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
         {
             if (error != nullptr)
-                *error = QStringLiteral("无法打开日志文件 %1: %2").arg(path, g_file.errorString());
+                *error = QStringLiteral("Failed to open log file %1: %2").arg(path, g_file.errorString());
             return false;
         }
         g_bytes_written = g_file.size();
@@ -111,6 +111,9 @@ namespace
         g_bytes_written += bytes.size();
     }
 
+    // Software logs must be English-only: no Chinese text is allowed in log
+    // files. All qInfo/qWarning messages and emitted log strings must already
+    // be English before they reach this handler.
     void MessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
     {
         Q_UNUSED(context);
@@ -150,7 +153,7 @@ bool beamedge::client::initializeFileLogging(QString *error)
     if (!QDir().mkpath(directory))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法创建日志目录: ") + directory;
+            *error = QStringLiteral("Failed to create log directory: ") + directory;
         return false;
     }
 

@@ -26,14 +26,14 @@ bool beamedge::client::ScanRecordingWriter::start(const QString &path, const QJs
     Q_UNUSED(queueFrames);
     if (path.trimmed().isEmpty())
     {
-        this->setError(QStringLiteral("扫描录制路径为空"));
+        this->setError(QStringLiteral("Scan recording path is empty"));
         return false;
     }
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
         if (this->running_.load())
         {
-            this->lastError_ = QStringLiteral("上一段扫描录制仍在后台保存, 请稍后开始新录制");
+            this->lastError_ = QStringLiteral("Previous scan recording is still saving in background; please wait");
             return false;
         }
     }
@@ -46,12 +46,12 @@ bool beamedge::client::ScanRecordingWriter::start(const QString &path, const QJs
     const QFileInfo info(finalPath);
     if (!QDir().mkpath(info.absolutePath()))
     {
-        this->setError(QStringLiteral("无法创建扫描录制目录: ") + info.absolutePath());
+        this->setError(QStringLiteral("Failed to create scan recording directory: ") + info.absolutePath());
         return false;
     }
     if (QFile::exists(finalPath))
     {
-        this->setError(QStringLiteral("扫描录制文件已存在: ") + finalPath);
+        this->setError(QStringLiteral("Scan recording file already exists: ") + finalPath);
         return false;
     }
     const QString partPath = finalPath + QStringLiteral(".part");
@@ -86,7 +86,7 @@ bool beamedge::client::ScanRecordingWriter::start(const QString &path, const QJs
             this->running_.store(false);
             this->accepting_.store(false);
         }
-        this->setError(QStringLiteral("无法启动扫描录制线程: ") + QString::fromUtf8(e.what()));
+        this->setError(QStringLiteral("Failed to start scan recording thread: ") + QString::fromUtf8(e.what()));
         return false;
     }
     return true;
@@ -193,7 +193,7 @@ void beamedge::client::ScanRecordingWriter::loop(const QString &partPath,
     RecordingFile file;
     bool ok = file.open(partPath);
     if (!ok)
-        this->setError(QStringLiteral("无法打开扫描录制文件: ") + partPath);
+        this->setError(QStringLiteral("Failed to open scan recording file: ") + partPath);
 
     quint64 lastTimestampNs = 0;
     if (ok)
@@ -201,7 +201,7 @@ void beamedge::client::ScanRecordingWriter::loop(const QString &partPath,
         const QByteArray header = makeScanFileHeader(metadata);
         if (!file.write(header))
         {
-            this->setError(QStringLiteral("写入扫描录制文件头失败"));
+            this->setError(QStringLiteral("Failed to write scan recording file header"));
             ok = false;
         }
     }
@@ -228,7 +228,7 @@ void beamedge::client::ScanRecordingWriter::loop(const QString &partPath,
         const QByteArray record = makeScanRecord(frame);
         if (!file.write(record))
         {
-            this->setError(QStringLiteral("写入扫描记录失败"));
+            this->setError(QStringLiteral("Failed to write scan record"));
             ok = false;
             break;
         }
@@ -251,7 +251,7 @@ void beamedge::client::ScanRecordingWriter::loop(const QString &partPath,
         const QByteArray footer = makeScanFooter(frames, bytes, lastTimestampNs);
         if (!file.write(footer))
         {
-            this->setError(QStringLiteral("写入扫描文件尾失败"));
+            this->setError(QStringLiteral("Failed to write scan recording file trailer"));
             ok = false;
         }
     }
@@ -264,7 +264,7 @@ void beamedge::client::ScanRecordingWriter::loop(const QString &partPath,
     if (ok)
     {
         if (!RecordingFile::replaceFile(partPath, finalPath))
-            this->setError(QStringLiteral("无法完成扫描录制文件: ") + finalPath);
+            this->setError(QStringLiteral("Failed to finalize scan recording file: ") + finalPath);
     }
 
     this->active_.store(false);

@@ -69,12 +69,12 @@ void beamedge::client::UpdaterControlClient::request(const QString &host,
     const QString clean_host = host.trimmed();
     if (clean_host.isEmpty())
     {
-        emit this->finished(false, -2, cmd, QStringLiteral("升级服务地址为空"), QJsonObject());
+        emit this->finished(false, -2, cmd, QStringLiteral("Updater service address is empty"), QJsonObject());
         return;
     }
     if (port == 0)
     {
-        emit this->finished(false, -2, cmd, QStringLiteral("升级服务端口无效"), QJsonObject());
+        emit this->finished(false, -2, cmd, QStringLiteral("Invalid updater service port"), QJsonObject());
         return;
     }
 
@@ -105,7 +105,7 @@ void beamedge::client::UpdaterControlClient::onConnected()
     const qint64 written = this->socket_->write(this->requestFrame_);
     if (written != this->requestFrame_.size())
     {
-        this->finish(false, -3, QStringLiteral("发送升级服务请求失败"), QJsonObject());
+        this->finish(false, -3, QStringLiteral("Failed to send updater service request"), QJsonObject());
     }
 }
 
@@ -113,7 +113,7 @@ void beamedge::client::UpdaterControlClient::onDisconnected()
 {
     if (!this->active_)
         return;
-    this->finish(false, -4, QStringLiteral("升级服务连接已断开"), QJsonObject());
+    this->finish(false, -4, QStringLiteral("Updater service connection closed"), QJsonObject());
 }
 
 void beamedge::client::UpdaterControlClient::onReadyRead()
@@ -130,7 +130,7 @@ void beamedge::client::UpdaterControlClient::onSocketError(QAbstractSocket::Sock
     Q_UNUSED(error);
     if (!this->active_ || this->socket_ == nullptr)
         return;
-    this->finish(false, -5, QStringLiteral("升级服务连接错误: ") + this->socket_->errorString(),
+    this->finish(false, -5, QStringLiteral("Updater service connection error: ") + this->socket_->errorString(),
                  QJsonObject());
 }
 
@@ -138,7 +138,7 @@ void beamedge::client::UpdaterControlClient::onTimeout()
 {
     if (!this->active_)
         return;
-    this->finish(false, -6, QStringLiteral("等待升级服务响应超时"), QJsonObject());
+    this->finish(false, -6, QStringLiteral("Timed out waiting for updater service response"), QJsonObject());
 }
 
 void beamedge::client::UpdaterControlClient::onParserError(const QString &error)
@@ -155,7 +155,7 @@ void beamedge::client::UpdaterControlClient::onFrame(const FrameHeader &header,
         return;
     if (header.type != MessageType::ControlResponse)
     {
-        this->finish(false, -8, QStringLiteral("升级服务收到非预期消息类型"), QJsonObject());
+        this->finish(false, -8, QStringLiteral("Updater service received unexpected message type"), QJsonObject());
         return;
     }
     ControlResponse response;
@@ -167,7 +167,7 @@ void beamedge::client::UpdaterControlClient::onFrame(const FrameHeader &header,
     }
     if (response.requestId != this->requestId_)
     {
-        this->finish(false, -8, QStringLiteral("升级服务响应 ID 不匹配"), QJsonObject());
+        this->finish(false, -8, QStringLiteral("Updater service response ID mismatch"), QJsonObject());
         return;
     }
     this->finish(response.ok, response.error, response.info, response.params);

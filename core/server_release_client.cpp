@@ -30,7 +30,7 @@ QList<beamedge::client::ServerReleaseInfo> beamedge::client::parseServerReleases
     const QJsonDocument document = QJsonDocument::fromJson(json, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !document.isArray())
     {
-        SetError(error, QStringLiteral("服务器版本列表解析失败"));
+        SetError(error, QStringLiteral("Failed to parse server release list"));
         return releases;
     }
 
@@ -84,7 +84,7 @@ QList<beamedge::client::ServerReleaseInfo> beamedge::client::parseServerReleases
             releases.append(info);
     }
     if (releases.isEmpty())
-        SetError(error, QStringLiteral("未找到可用的服务器版本"));
+        SetError(error, QStringLiteral("No available server release found"));
     return releases;
 }
 
@@ -190,7 +190,7 @@ void beamedge::client::ServerReleaseClient::downloadFile(const QUrl &url,
     const QFileInfo info(destinationPath);
     if (!QDir().mkpath(info.absolutePath()))
     {
-        emit this->downloadReady(false, destinationPath, QStringLiteral("无法创建下载目录"));
+        emit this->downloadReady(false, destinationPath, QStringLiteral("Failed to create download directory"));
         return;
     }
     auto *file = new QSaveFile(destinationPath);

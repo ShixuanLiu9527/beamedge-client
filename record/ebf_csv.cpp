@@ -23,7 +23,7 @@ bool beamedge::client::exportEbfToCsv(const QString &ebfPath,
     if (!file.open(QIODevice::WriteOnly))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法写入 %1: %2").arg(csvPath, file.errorString());
+            *error = QStringLiteral("Failed to write %1: %2").arg(csvPath, file.errorString());
         return false;
     }
 
@@ -43,9 +43,9 @@ bool beamedge::client::exportEbfToCsv(const QString &ebfPath,
     header += "frame_index,sequence,timestamp_ns,arrival_ms,sample_rate_hz,sample_index,global_sample,"
               "time_s,global_time_s,amplitude,raw_q16_16,inference_identity,inference_valid\n";
     if (file.write(header) != header.size())
-        return fail(QStringLiteral("写入 CSV 失败: %1").arg(file.errorString()));
+        return fail(QStringLiteral("Failed to write CSV: %1").arg(file.errorString()));
     if (progress && !progress(0, reader.fileSize()))
-        return fail(QStringLiteral("已取消"));
+        return fail(QStringLiteral("Cancelled"));
 
     QByteArray block;
     block.reserve(1024 * 1024);
@@ -60,11 +60,11 @@ bool beamedge::client::exportEbfToCsv(const QString &ebfPath,
         if (file.write(block) != block.size())
         {
             block.clear();
-            return fail(QStringLiteral("写入 CSV 失败: %1").arg(file.errorString()));
+            return fail(QStringLiteral("Failed to write CSV: %1").arg(file.errorString()));
         }
         block.clear();
         if (progress && !progress(reader.position(), reader.fileSize()))
-            return fail(QStringLiteral("已取消"));
+            return fail(QStringLiteral("Cancelled"));
         return true;
     };
 
@@ -121,18 +121,18 @@ bool beamedge::client::exportEbfToCsv(const QString &ebfPath,
     if (read_result == EbfReader::Result::Error)
     {
         if (error != nullptr && error->isEmpty())
-            *error = QStringLiteral("读取 .ebf 失败");
+            *error = QStringLiteral("Failed to read .ebf");
         file.cancelWriting();
         return false;
     }
     if (!flush())
         return false;
     if (progress && !progress(reader.fileSize(), reader.fileSize()))
-        return fail(QStringLiteral("已取消"));
+        return fail(QStringLiteral("Cancelled"));
     if (!file.commit())
     {
         if (error != nullptr)
-            *error = QStringLiteral("保存 CSV 失败: %1").arg(file.errorString());
+            *error = QStringLiteral("Failed to save CSV: %1").arg(file.errorString());
         return false;
     }
 

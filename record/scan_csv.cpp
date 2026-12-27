@@ -16,7 +16,7 @@ bool beamedge::client::exportScanFrameToCsv(const ScanFrame &frame,
         frame.dataPoints != static_cast<quint32>(frame.values.size()))
     {
         if (error != nullptr)
-            *error = QStringLiteral("扫描网格与数据点数不一致,无法导出 CSV");
+            *error = QStringLiteral("Scan grid does not match data point count; cannot export CSV");
         return false;
     }
 
@@ -24,7 +24,7 @@ bool beamedge::client::exportScanFrameToCsv(const ScanFrame &frame,
     if (!file.open(QIODevice::WriteOnly))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法写入 %1: %2").arg(csvPath, file.errorString());
+            *error = QStringLiteral("Failed to write %1: %2").arg(csvPath, file.errorString());
         return false;
     }
 
@@ -46,13 +46,13 @@ bool beamedge::client::exportScanFrameToCsv(const ScanFrame &frame,
         const QString message = file.errorString();
         file.cancelWriting();
         if (error != nullptr)
-            *error = QStringLiteral("写入 CSV 失败: %1").arg(message);
+            *error = QStringLiteral("Failed to write CSV: %1").arg(message);
         return false;
     }
     if (!file.commit())
     {
         if (error != nullptr)
-            *error = QStringLiteral("保存 CSV 失败: %1").arg(file.errorString());
+            *error = QStringLiteral("Failed to save CSV: %1").arg(file.errorString());
         return false;
     }
     return true;

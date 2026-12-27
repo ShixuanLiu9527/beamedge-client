@@ -34,6 +34,7 @@
 #include "net/update_client.h"
 #include "net/updater_control_client.h"
 #include "ui/i18n.h"
+#include "ui/widgets/toggle_switch.h"
 #include "ui/widgets/panel_card.h"
 
 namespace
@@ -107,6 +108,44 @@ namespace
         return text;
     }
 
+    QString ControlErrorTextEnglish(int error, const QString &info)
+    {
+        QString text;
+        switch (error)
+        {
+        case 1:
+            text = QStringLiteral("Invalid request JSON");
+            break;
+        case 2:
+            text = QStringLiteral("Server does not support this command");
+            break;
+        case 3:
+            text = QStringLiteral("Invalid parameter");
+            break;
+        case 4:
+            text = QStringLiteral("Server not ready");
+            break;
+        case 5:
+            text = QStringLiteral("Server busy");
+            break;
+        case 6:
+            text = QStringLiteral("Server internal error");
+            break;
+        case 7:
+            text = QStringLiteral("Invalid update token");
+            break;
+        case 8:
+            text = QStringLiteral("Server is updating; operation unavailable");
+            break;
+        default:
+            text = QStringLiteral("Command failed");
+            break;
+        }
+        if (error != 0 && !info.isEmpty())
+            text += QStringLiteral(": ") + info;
+        return text;
+    }
+
     QString ServerUpdateCacheDir()
     {
         QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -126,7 +165,7 @@ namespace
         if (!file.open(QIODevice::ReadOnly))
         {
             if (error != nullptr)
-                *error = QStringLiteral("无法读取校验文件");
+                *error = QStringLiteral("Failed to read checksum file");
             return false;
         }
         static const QRegularExpression whitespace(QStringLiteral("\\s+"));
@@ -151,7 +190,7 @@ namespace
             return true;
         }
         if (error != nullptr)
-            *error = QStringLiteral("校验文件中没有升级包哈希");
+            *error = QStringLiteral("No update package hash found in checksum file");
         return false;
     }
 }
@@ -238,11 +277,19 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     this->updateStatusLabel_ = new QLabel;
     this->updateStatusLabel_->setWordWrap(true);
     install_form->addRow(I18N("状态"), this->updateStatusLabel_);
-    this->forceUpdateCheck_ = new QCheckBox(I18N("忽略FPGA硬件差异"));
+    this->forceUpdateCheck_ = new ToggleSwitch;
     this->forceUpdateCheck_->setToolTip(
         I18N("跳过板端与升级包中 configs/hardware/fpga_config.json 的一致性检查; "
              "强制更新会替换该配置, PCIe 无法重新枚举时可能重启板卡."));
-    install_form->addRow(I18N("强制更新"), this->forceUpdateCheck_);
+    auto *force_row = new QHBoxLayout;
+    force_row->setContentsMargins(0, 0, 0, 0);
+    force_row->setSpacing(8);
+    force_row->addWidget(this->forceUpdateCheck_);
+    auto *force_label = new QLabel(I18N("忽略FPGA硬件差异"));
+    force_label->setToolTip(this->forceUpdateCheck_->toolTip());
+    force_row->addWidget(force_label);
+    force_row->addStretch(1);
+    install_form->addRow(I18N("强制更新"), force_row);
 
     auto *install_buttons = new QHBoxLayout;
     install_buttons->setContentsMargins(0, 0, 0, 0);
@@ -478,6 +525,8 @@ beamedge::client::ServerManagementDialog::~ServerManagementDialog()
         this->modelFile_.close();
 }
 
+// Software logs must be English-only: messages forwarded to the main log panel
+// and log file must not contain Chinese text.
 void beamedge::client::ServerManagementDialog::appendLog(const QString &text)
 {
     if (text.trimmed().isEmpty())
@@ -751,13 +800,15 @@ void beamedge::client::ServerManagementDialog::setDownloadProgress(qint64 receiv
     this->updateStatusLabel_->setText(I18N("正在下载 %1%").arg(percent));
 }
 
-void beamedge::client::ServerManagementDialog::finishDownloadFailure(const QString &message)
+void beamedge::client::ServerManagementDialog::finishDownloadFailure(
+    const QString &message, const QString &englishMessage)
 {
     this->serverStage_ = ServerStage::Idle;
     this->downloadProgress_->setRange(0, 100);
     this->downloadProgress_->setValue(0);
     this->updateStatusLabel_->setText(message);
-    this->appendLog(QStringLiteral("Server update download failed: ") + message);
+    this->appendLog(QStringLiteral("Server update download failed: ") +
+                    (englishMessage.isEmpty() ? message : englishMessage));
     this->updateControls();
 }
 
@@ -780,12 +831,17 @@ void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
             this->updateControls();
             return;
         }
+        const bool checksum_stage =
+            this->serverStage_ == ServerStage::DownloadingChecksum;
         const QString message =
-            (this->serverStage_ == ServerStage::DownloadingChecksum
-                 ? I18N("获取校验信息失败: ")
-                 : I18N("下载升级包失败: ")) +
+            (checksum_stage ? I18N("获取校验信息失败: ")
+                            : I18N("下载升级包失败: ")) +
             error;
-        this->finishDownloadFailure(message);
+        const QString english_message =
+            (checksum_stage ? QStringLiteral("Failed to fetch checksum info: ")
+                            : QStringLiteral("Failed to download update package: ")) +
+            error;
+        this->finishDownloadFailure(message, english_message);
         return;
     }
 
@@ -795,7 +851,8 @@ void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
         QString parse_error;
         if (!ParseChecksumFile(path, this->pendingPackageName_, &sha, &parse_error))
         {
-            this->finishDownloadFailure(I18N("校验信息无效: ") + parse_error);
+            this->finishDownloadFailure(I18N("校验信息无效: ") + parse_error,
+                                        QStringLiteral("Invalid checksum info: ") + parse_error);
             return;
         }
         this->pendingSha256_ = sha;
@@ -823,7 +880,7 @@ void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
         const ServerReleaseInfo *release = this->selectedRelease();
         if (release == nullptr)
         {
-            this->finishDownloadFailure(I18N("请选择版本"));
+            this->finishDownloadFailure(I18N("请选择版本"), QStringLiteral("No release selected"));
             return;
         }
         this->serverStage_ = ServerStage::DownloadingPackage;
@@ -845,7 +902,8 @@ void beamedge::client::ServerManagementDialog::onDownloadReady(bool ok,
             sha != this->pendingSha256_)
         {
             QFile::remove(this->packagePath_);
-            this->finishDownloadFailure(I18N("升级包校验失败"));
+            this->finishDownloadFailure(I18N("升级包校验失败"),
+                                        QStringLiteral("Update package verification failed"));
             return;
         }
         const ServerReleaseInfo *release = this->selectedRelease();
@@ -979,7 +1037,8 @@ void beamedge::client::ServerManagementDialog::startServerUpload(const QJsonObje
         params.value(QStringLiteral("update_port")), this->updatePort_));
     if (port <= 0 || port > 65535)
     {
-        this->finishServerUpdate(false, I18N("服务器返回的升级端口无效"));
+        this->finishServerUpdate(false, I18N("服务器返回的升级端口无效"),
+                                  QStringLiteral("Server returned invalid update port"));
         return;
     }
     const QString current = params.value(QStringLiteral("current_version")).toString();
@@ -1054,7 +1113,8 @@ void beamedge::client::ServerManagementDialog::onUpdateFinished(bool ok,
     this->sendUpdaterCommand(QStringLiteral("update_cancel"), params, 5000);
 }
 
-void beamedge::client::ServerManagementDialog::finishServerUpdate(bool ok, const QString &message)
+void beamedge::client::ServerManagementDialog::finishServerUpdate(
+    bool ok, const QString &message, const QString &englishMessage)
 {
     this->pollTimer_->stop();
     this->serverStage_ = ServerStage::Idle;
@@ -1062,8 +1122,9 @@ void beamedge::client::ServerManagementDialog::finishServerUpdate(bool ok, const
         this->forceUpdateCheck_->setChecked(false);
     if (this->updateStatusLabel_ != nullptr)
         this->updateStatusLabel_->setText(message);
-    this->appendLog(ok ? QStringLiteral("Server update finished: ") + message
-                       : QStringLiteral("Server update error: ") + message);
+    const QString log_message = englishMessage.isEmpty() ? message : englishMessage;
+    this->appendLog(ok ? QStringLiteral("Server update finished: ") + log_message
+                       : QStringLiteral("Server update error: ") + log_message);
     this->updateControls();
 }
 
@@ -1316,6 +1377,8 @@ void beamedge::client::ServerManagementDialog::onUpdaterControlFinished(bool ok,
 {
     this->updaterBusy_ = false;
     const QString detail = ok ? info : (error < 0 ? info : ControlErrorText(error, info));
+    const QString english_detail =
+        ok ? info : (error < 0 ? info : ControlErrorTextEnglish(error, info));
 
     if (cmd == QStringLiteral("update_prepare"))
     {
@@ -1323,7 +1386,8 @@ void beamedge::client::ServerManagementDialog::onUpdaterControlFinished(bool ok,
         {
             if (!ok)
             {
-                this->finishServerUpdate(false, I18N("准备升级失败: ") + detail);
+                this->finishServerUpdate(false, I18N("准备升级失败: ") + detail,
+                                             QStringLiteral("Failed to prepare update: ") + english_detail);
             }
             else
             {
@@ -1390,20 +1454,28 @@ void beamedge::client::ServerManagementDialog::onUpdaterControlFinished(bool ok,
                 {
                     this->finishServerUpdate(
                         true,
-                        I18N("升级成功，当前版本 %1").arg(current.isEmpty() ? to : current));
+                        I18N("升级成功，当前版本 %1").arg(current.isEmpty() ? to : current),
+                        QStringLiteral("Update succeeded, current version ") +
+                            (current.isEmpty() ? to : current));
                 }
                 else if (state == QStringLiteral("failed") ||
                          state == QStringLiteral("rolled_back"))
                 {
+                    const bool rolled_back = state == QStringLiteral("rolled_back");
                     this->finishServerUpdate(
                         false,
                         I18N("升级%1: %2")
-                            .arg(state == QStringLiteral("rolled_back") ? I18N("已回滚") : I18N("失败"),
+                            .arg(rolled_back ? I18N("已回滚") : I18N("失败"),
+                                 message.isEmpty() ? state : message),
+                        QStringLiteral("Update %1: %2")
+                            .arg(rolled_back ? QStringLiteral("rolled back")
+                                             : QStringLiteral("failed"),
                                  message.isEmpty() ? state : message));
                 }
                 else if (state == QStringLiteral("idle"))
                 {
-                    this->finishServerUpdate(true, I18N("服务器已重启"));
+                    this->finishServerUpdate(true, I18N("服务器已重启"),
+                                             QStringLiteral("Server restarted"));
                 }
                 else
                 {

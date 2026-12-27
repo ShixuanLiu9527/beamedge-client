@@ -30,14 +30,14 @@ bool beamedge::client::RecordingWriter::start(const QString &path, const QJsonOb
     Q_UNUSED(queueFrames);
     if (path.trimmed().isEmpty())
     {
-        this->setError(QStringLiteral("录制路径为空"));
+        this->setError(QStringLiteral("Recording path is empty"));
         return false;
     }
     {
         std::lock_guard<std::mutex> lock(this->mutex_);
         if (this->running_.load())
         {
-            this->lastError_ = QStringLiteral("上一段录制仍在后台保存, 请稍后开始新录制");
+            this->lastError_ = QStringLiteral("Previous recording is still saving in background; please wait");
             return false;
         }
     }
@@ -50,12 +50,12 @@ bool beamedge::client::RecordingWriter::start(const QString &path, const QJsonOb
     const QFileInfo info(finalPath);
     if (!QDir().mkpath(info.absolutePath()))
     {
-        this->setError(QStringLiteral("无法创建录制目录: ") + info.absolutePath());
+        this->setError(QStringLiteral("Failed to create recording directory: ") + info.absolutePath());
         return false;
     }
     if (QFile::exists(finalPath))
     {
-        this->setError(QStringLiteral("录制文件已存在: ") + finalPath);
+        this->setError(QStringLiteral("Recording file already exists: ") + finalPath);
         return false;
     }
     const QString partPath = finalPath + QStringLiteral(".part");
@@ -90,7 +90,7 @@ bool beamedge::client::RecordingWriter::start(const QString &path, const QJsonOb
             this->running_.store(false);
             this->accepting_.store(false);
         }
-        this->setError(QStringLiteral("无法启动录制线程: ") + QString::fromUtf8(e.what()));
+        this->setError(QStringLiteral("Failed to start recording thread: ") + QString::fromUtf8(e.what()));
         return false;
     }
     return true;
@@ -198,7 +198,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
     bool ok = file.open(partPath);
     if (!ok)
     {
-        this->setError(QStringLiteral("无法打开录制文件: ") + partPath);
+        this->setError(QStringLiteral("Failed to open recording file: ") + partPath);
     }
 
     quint64 lastTimestampNs = 0;
@@ -210,7 +210,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
         const QByteArray header = makeEbfFileHeader(metadata, bits);
         if (!file.write(header))
         {
-            this->setError(QStringLiteral("写入录制文件头失败"));
+            this->setError(QStringLiteral("Failed to write recording file header"));
             ok = false;
         }
     }
@@ -238,7 +238,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
         const QByteArray record = makeEbfRecord(frame, bits, &record_info);
         if (!file.write(record))
         {
-            this->setError(QStringLiteral("写入录制帧失败"));
+            this->setError(QStringLiteral("Failed to write recording frame"));
             ok = false;
             break;
         }
@@ -283,7 +283,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
                                                 global_min, global_max, global_scale);
         if (!file.write(footer))
         {
-            this->setError(QStringLiteral("写入录制文件尾失败"));
+            this->setError(QStringLiteral("Failed to write recording file trailer"));
             ok = false;
         }
     }
@@ -296,7 +296,7 @@ void beamedge::client::RecordingWriter::loop(const QString &partPath, const QStr
     if (ok)
     {
         if (!RecordingFile::replaceFile(partPath, finalPath))
-            this->setError(QStringLiteral("无法完成录制文件: ") + finalPath);
+            this->setError(QStringLiteral("Failed to finalize recording file: ") + finalPath);
     }
 
     this->active_.store(false);

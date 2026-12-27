@@ -18,7 +18,7 @@ bool beamedge::client::computeFileSha256(const QString &path,
     if (path.trimmed().isEmpty())
     {
         if (error != nullptr)
-            *error = QStringLiteral("文件路径为空");
+            *error = QStringLiteral("File path is empty");
         return false;
     }
 
@@ -26,7 +26,7 @@ bool beamedge::client::computeFileSha256(const QString &path,
     if (!file.open(QIODevice::ReadOnly))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法打开文件 %1: %2").arg(path, file.errorString());
+            *error = QStringLiteral("Failed to open file %1: %2").arg(path, file.errorString());
         return false;
     }
 
@@ -38,7 +38,7 @@ bool beamedge::client::computeFileSha256(const QString &path,
         if (chunk.isEmpty() && file.error() != QFileDevice::NoError)
         {
             if (error != nullptr)
-                *error = QStringLiteral("读取文件失败 %1: %2").arg(path, file.errorString());
+                *error = QStringLiteral("Failed to read file %1: %2").arg(path, file.errorString());
             return false;
         }
         hash.addData(chunk);
@@ -47,7 +47,7 @@ bool beamedge::client::computeFileSha256(const QString &path,
     if (file.size() >= 0 && total != file.size())
     {
         if (error != nullptr)
-            *error = QStringLiteral("读取文件长度不完整: %1").arg(path);
+            *error = QStringLiteral("Incomplete read length for file: %1").arg(path);
         return false;
     }
     if (sha256 != nullptr)

@@ -45,6 +45,7 @@ namespace beamedge
         class HemisphereWidget;
         class InferenceBarWidget;
         class PlaybackAudioPlayer;
+        class ToggleSwitch;
 
         class MainWindow : public QMainWindow
         {
@@ -182,13 +183,17 @@ namespace beamedge
             void updateApplyFeedback();
             void updateHardwareFsUi();
             void updateLeftPanelsForTab(int index);
+            void scheduleMutualExclusion(int index);
+            void applyMutualExclusionForTab(int index);
+            void syncMutualExclusionMemory();
             void updateSaveStatusUi();
             void updateStatusLabels();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
             double currentSampleRateHz() const;
             double liveSampleRateForConfigured(double configuredFs) const;
             QJsonObject algorithmParameters(const AlgorithmValues &values) const;
-            bool validateAlgorithmValues(const AlgorithmValues &values, QString *error) const;
+            bool validateAlgorithmValues(const AlgorithmValues &values, QString *error,
+                                         QString *englishError = nullptr) const;
             QJsonObject recordingMetadata(int index) const;
             QString recordingDirectoryPath() const;
             QString numberString(double value) const;
@@ -387,6 +392,11 @@ namespace beamedge
             int connectSpinnerAngle_ = 0;
             QTimer *playbackTimer_ = nullptr;
             QTimer *scanPlaybackTimer_ = nullptr;
+            QTimer *mutualExclusionTimer_ = nullptr;
+            int mutualExclusionStableTab_ = -1;
+            bool mutualExclusionBfOn_ = false;
+            bool mutualExclusionScanOn_ = false;
+            bool mutualExclusionMemoryInitialized_ = false;
 
             QPushButton *restartServerButton_ = nullptr;
             bool restartServerPending_ = false;
@@ -407,7 +417,10 @@ namespace beamedge
             QDoubleSpinBox *azSpin_ = nullptr;
             QPushButton *applyRedirectButton_ = nullptr;
 
-            QPushButton *scanToggleButton_ = nullptr;
+            ToggleSwitch *scanToggleButton_ = nullptr;
+            QLabel *scanToggleLabel_ = nullptr;
+            bool scanTogglePending_ = false;
+            bool scanToggleDesired_ = false;
             QLabel *scanStatusLabel_ = nullptr;
             QLabel *scanRateLabel_ = nullptr;
             quint64 lastScanFrames_ = 0;
@@ -427,7 +440,7 @@ namespace beamedge
             QLabel *dataStatusLabel_ = nullptr;
             QLabel *saveStatusLabel_ = nullptr;
 
-            QCheckBox *autoFollowCheck_ = nullptr;
+            ToggleSwitch *autoFollowCheck_ = nullptr;
             QCheckBox *freezeCheck_ = nullptr;
             QDoubleSpinBox *windowSecondsSpin_ = nullptr;
             QPushButton *windowApplyButton_ = nullptr;

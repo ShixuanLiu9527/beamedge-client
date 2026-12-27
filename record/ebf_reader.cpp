@@ -52,7 +52,7 @@ bool beamedge::client::EbfReader::open(const QString &path, QString *error)
     if (!this->file_.open(QIODevice::ReadOnly))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法打开 %1: %2").arg(path, this->file_.errorString());
+            *error = QStringLiteral("Failed to open %1: %2").arg(path, this->file_.errorString());
         return false;
     }
 
@@ -66,26 +66,26 @@ bool beamedge::client::EbfReader::open(const QString &path, QString *error)
 
     const QByteArray prefix = this->file_.read(16);
     if (prefix.size() != 16)
-        return fail(QStringLiteral("文件头不完整"));
+        return fail(QStringLiteral("Incomplete file header"));
     if (prefix.left(8) != QByteArrayLiteral("BEAMBF01"))
-        return fail(QStringLiteral("不是 BeamEdge .ebf 文件"));
+        return fail(QStringLiteral("Not a BeamEdge .ebf file"));
 
     const quint16 version = GetU16(prefix, 8);
     if (version != EBF_FILE_VERSION)
-        return fail(QStringLiteral("不支持的 .ebf 版本: %1").arg(version));
+        return fail(QStringLiteral("Unsupported .ebf version: %1").arg(version));
 
     const quint32 json_bytes = GetU32(prefix, 12);
     if (json_bytes == 0 || json_bytes > 4u * 1024u * 1024u)
-        return fail(QStringLiteral("元数据长度异常"));
+        return fail(QStringLiteral("Invalid metadata length"));
 
     const QByteArray json = this->file_.read(json_bytes);
     if (json.size() != static_cast<int>(json_bytes))
-        return fail(QStringLiteral("元数据不完整"));
+        return fail(QStringLiteral("Incomplete metadata"));
 
     QJsonParseError parse_error;
     const QJsonDocument document = QJsonDocument::fromJson(json, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !document.isObject())
-        return fail(QStringLiteral("元数据 JSON 无效: %1").arg(parse_error.errorString()));
+        return fail(QStringLiteral("Invalid metadata JSON: %1").arg(parse_error.errorString()));
 
     this->metadata_ = document.object();
     this->version_ = version;
@@ -109,7 +109,7 @@ bool beamedge::client::EbfReader::open(const QString &path, QString *error)
         bits = format.startsWith(QStringLiteral("int16")) ? 16 : 32;
     }
     if (bits != 16 && bits != 32)
-        return fail(QStringLiteral("不支持的采样位宽: %1").arg(bits));
+        return fail(QStringLiteral("Unsupported sample bit depth: %1").arg(bits));
     this->bitsPerSample_ = bits;
     this->path_ = path;
     this->fileSize_ = this->file_.size();
@@ -192,7 +192,7 @@ beamedge::client::EbfReader::Result beamedge::client::EbfReader::next(BeamFrame 
     }
 
     if (type != EBF_RECORD_BF)
-        return fail(QStringLiteral("未知记录类型 %1(偏移 %2)")
+        return fail(QStringLiteral("Unknown record type %1 (offset %2)")
                         .arg(type)
                         .arg(this->file_.pos() - 1));
 
@@ -207,7 +207,7 @@ beamedge::client::EbfReader::Result beamedge::client::EbfReader::next(BeamFrame 
     if (sample_count > 16u * 1024u * 1024u ||
         payload_bytes != static_cast<quint64>(sample_count) * bytes_per_sample)
     {
-        return fail(QStringLiteral("BF 记录长度无效(偏移 %1)")
+        return fail(QStringLiteral("Invalid BF record length (offset %1)")
                         .arg(this->file_.pos() - EBF_RECORD_HEADER_SIZE));
     }
 

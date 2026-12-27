@@ -22,6 +22,7 @@ namespace beamedge
 
             qreal position() const { return this->position_; }
             void setPosition(qreal position);
+            void setCheckedImmediately(bool checked);
 
         protected:
             void paintEvent(QPaintEvent *event) override;

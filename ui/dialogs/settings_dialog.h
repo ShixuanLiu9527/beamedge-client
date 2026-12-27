@@ -68,6 +68,7 @@ namespace beamedge
             void checkAlgorithmRequested();
             void applyRequested();
             void mockConnectRequested();
+            void mutualExclusionChanged(bool enabled);
 
         private slots:
             void browseRecordingDirectory();
@@ -84,7 +85,7 @@ namespace beamedge
             QSpinBox *updatePortSpin_ = nullptr;
             QSpinBox *connectTimeoutSpin_ = nullptr;
             QSpinBox *commandTimeoutSpin_ = nullptr;
-            QCheckBox *autoReconnectCheck_ = nullptr;
+            ToggleSwitch *autoReconnectCheck_ = nullptr;
             QSpinBox *historySpin_ = nullptr;
             QSpinBox *defaultWindowSpin_ = nullptr;
             QSpinBox *beamQueueSpin_ = nullptr;
@@ -107,11 +108,13 @@ namespace beamedge
             QWidget *algorithmPage_ = nullptr;
             QTabWidget *tabs_ = nullptr;
             int softwareTabIndex_ = -1;
+            int performanceTabIndex_ = -1;
             QLineEdit *recordingDirectoryEdit_ = nullptr;
             QComboBox *recordingBitDepthCombo_ = nullptr;
             QComboBox *languageCombo_ = nullptr;
-            QCheckBox *checkUpdatesCheck_ = nullptr;
+            ToggleSwitch *checkUpdatesCheck_ = nullptr;
             ToggleSwitch *themeSwitch_ = nullptr;
+            ToggleSwitch *mutualExclusionSwitch_ = nullptr;
             QLabel *themeValueLabel_ = nullptr;
             QPushButton *applyButton_ = nullptr;
             bool serverReady_ = true;

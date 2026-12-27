@@ -17,13 +17,16 @@
 
 namespace
 {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kAudioPeakHeadroom = 0.90;
+
     class PlaybackAudioSource : public QIODevice
     {
     public:
         PlaybackAudioSource(const beamedge::client::WaveformBuffer *buffer,
                             double sourceRateHz, qint64 startSample, qint64 endSample,
                             double opAmpGain, double sensitivityDb,
-                            double outputScale,
+                            double meanVoltage, double outputScale,
                             const QAudioFormat &format, QObject *parent = nullptr)
             : QIODevice(parent), buffer_(buffer), source_rate_(sourceRateHz),
               out_rate_(format.sampleRate()), channels_(std::max(1, format.channelCount())),
@@ -32,7 +35,7 @@ namespace
               start_sample_(startSample), end_sample_(endSample),
               source_position_(static_cast<double>(startSample)),
               op_amp_gain_(opAmpGain), sensitivity_db_(sensitivityDb),
-              output_scale_(outputScale)
+              mean_voltage_(meanVoltage), output_scale_(outputScale)
         {
             this->open(QIODevice::ReadOnly);
         }
@@ -75,7 +78,8 @@ namespace
             {
                 if (this->source_position_ >= static_cast<double>(this->end_sample_))
                     break;
-                const double sample_voltage = this->sampleAtPosition(this->source_position_, step);
+                const double sample_voltage =
+                    this->sampleAtPosition(this->source_position_, step) - this->mean_voltage_;
                 const double pressure = beamedge::client::SoundPressurePaFromAdcVoltage(
                     sample_voltage, this->op_amp_gain_, this->sensitivity_db_);
                 const double pcm = std::clamp(
@@ -100,38 +104,35 @@ namespace
 
         double sampleAtPosition(double position, double step) const
         {
-            const qint64 last_index = this->end_sample_ - 1;
-            if (step > 1.0)
+            // Lanczos-4 band-limited resampling; when downsampling, scale the
+            // kernel support to suppress aliasing above the output Nyquist.
+            const double scale = std::max(1.0, step);
+            constexpr double kLanczosA = 4.0;
+            const double support = kLanczosA * scale;
+            const qint64 first = static_cast<qint64>(std::ceil(position - support));
+            const qint64 last = static_cast<qint64>(std::floor(position + support));
+            const auto sinc = [](double x)
             {
-                /* Downsampling: average source samples covered by this output frame. */
-                const qint64 begin = static_cast<qint64>(std::floor(position));
-                const qint64 end = std::min(
-                    last_index + 1,
-                    std::max(begin + 1, static_cast<qint64>(std::floor(position + step))));
-                double sum = 0.0;
-                int count = 0;
-                for (qint64 index = begin; index < end; ++index)
-                {
-                    float value = 0.0f;
-                    if (this->buffer_->sampleAt(index, &value))
-                    {
-                        sum += static_cast<double>(value);
-                        ++count;
-                    }
-                }
-                return count > 0 ? sum / static_cast<double>(count) : 0.0;
+                if (std::abs(x) < 1e-12)
+                    return 1.0;
+                const double px = kPi * x;
+                return std::sin(px) / px;
+            };
+            double weighted_sum = 0.0;
+            double weight_sum = 0.0;
+            for (qint64 index = first; index <= last; ++index)
+            {
+                const double x = (static_cast<double>(index) - position) / scale;
+                if (std::abs(x) >= kLanczosA)
+                    continue;
+                float value = 0.0f;
+                if (!this->buffer_->sampleAt(index, &value))
+                    continue;
+                const double weight = sinc(x) * sinc(x / kLanczosA);
+                weighted_sum += static_cast<double>(value) * weight;
+                weight_sum += weight;
             }
-            const qint64 index = static_cast<qint64>(std::floor(position));
-            const double fraction = position - static_cast<double>(index);
-            float v0 = 0.0f;
-            if (!this->buffer_->sampleAt(index, &v0))
-                return 0.0;
-            if (fraction <= 0.0 || index >= last_index)
-                return static_cast<double>(v0);
-            float v1 = v0;
-            this->buffer_->sampleAt(index + 1, &v1);
-            return static_cast<double>(v0) +
-                   (static_cast<double>(v1) - static_cast<double>(v0)) * fraction;
+            return std::abs(weight_sum) > 1e-12 ? weighted_sum / weight_sum : 0.0;
         }
 
         void writeSample(char *out, double pcm) const
@@ -182,6 +183,7 @@ namespace
         double source_position_ = 0.0;
         double op_amp_gain_ = 1.0;
         double sensitivity_db_ = 0.0;
+        double mean_voltage_ = 0.0;
         double output_scale_ = 1.0;
     };
 }
@@ -234,55 +236,45 @@ bool beamedge::client::PlaybackAudioPlayer::start(const WaveformBuffer *buffer,
         this->error_ = I18N("没有可用的音频输出设备");
         return false;
     }
-    const QAudioFormat preferred = device.preferredFormat();
-    const int channels = preferred.channelCount() > 0 ? preferred.channelCount() : 2;
-    const int preferred_rate = preferred.sampleRate() > 0 ? preferred.sampleRate() : 48000;
-
-    std::vector<int> candidate_rates;
-    const int rounded_source_rate = static_cast<int>(std::llround(sourceRateHz));
-    if (rounded_source_rate >= 4000 && rounded_source_rate <= 192000)
-        candidate_rates.push_back(rounded_source_rate);
-    candidate_rates.push_back(preferred_rate);
-    if (std::find(candidate_rates.begin(), candidate_rates.end(), 48000) ==
-        candidate_rates.end())
-        candidate_rates.push_back(48000);
-    if (std::find(candidate_rates.begin(), candidate_rates.end(), 44100) ==
-        candidate_rates.end())
-        candidate_rates.push_back(44100);
-
-    QAudioFormat format;
-    bool format_found = false;
-    const QAudioFormat::SampleFormat sample_formats[] = {
-        QAudioFormat::Int16, QAudioFormat::Float, QAudioFormat::Int32};
-    for (const int rate : candidate_rates)
+    // Use the device's preferred format/rate; unusual source rates such as
+    // 79872.204 Hz are resampled with a band-limited kernel instead of being
+    // passed to the OS audio engine directly.
+    QAudioFormat format = device.preferredFormat();
+    if (format.sampleRate() <= 0 || format.channelCount() <= 0 ||
+        format.sampleFormat() == QAudioFormat::Unknown ||
+        format.bytesPerSample() <= 0)
     {
-        for (const QAudioFormat::SampleFormat sample_format : sample_formats)
-        {
-            QAudioFormat candidate;
-            candidate.setSampleRate(rate);
-            candidate.setChannelCount(channels);
-            candidate.setSampleFormat(sample_format);
-            if (device.isFormatSupported(candidate))
-            {
-                format = candidate;
-                format_found = true;
-                break;
-            }
-        }
-        if (format_found)
-            break;
+        format = QAudioFormat();
+        format.setSampleRate(48000);
+        format.setChannelCount(2);
+        format.setSampleFormat(QAudioFormat::Int16);
     }
-    if (!format_found)
+    if (!device.isFormatSupported(format))
     {
-        format = preferred;
-        if (format.sampleRate() <= 0 || format.channelCount() <= 0 ||
-            format.sampleFormat() == QAudioFormat::Unknown ||
-            format.bytesPerSample() <= 0)
+        QAudioFormat fallback;
+        fallback.setSampleRate(48000);
+        fallback.setChannelCount(format.channelCount() > 0 ? format.channelCount() : 2);
+        fallback.setSampleFormat(QAudioFormat::Int16);
+        if (!device.isFormatSupported(fallback))
         {
             this->error_ = I18N("音频输出设备格式不支持");
             return false;
         }
+        format = fallback;
     }
+
+    double mean_voltage = 0.0;
+    qint64 sample_count = 0;
+    for (qint64 index = startSample; index < endSample; ++index)
+    {
+        float voltage = 0.0f;
+        if (!buffer->sampleAt(index, &voltage))
+            continue;
+        mean_voltage += static_cast<double>(voltage);
+        ++sample_count;
+    }
+    if (sample_count > 0)
+        mean_voltage /= static_cast<double>(sample_count);
 
     double peak_pcm = 0.0;
     for (qint64 index = startSample; index < endSample; ++index)
@@ -290,14 +282,16 @@ bool beamedge::client::PlaybackAudioPlayer::start(const WaveformBuffer *buffer,
         float voltage = 0.0f;
         if (!buffer->sampleAt(index, &voltage))
             continue;
-        const double pressure = SoundPressurePaFromAdcVoltage(voltage, opAmpGain, sensitivityDb);
+        const double ac_voltage = static_cast<double>(voltage) - mean_voltage;
+        const double pressure = SoundPressurePaFromAdcVoltage(ac_voltage, opAmpGain, sensitivityDb);
         const double pcm = pressure / kAudioFullScalePressurePeakPa;
         if (std::isfinite(pcm))
             peak_pcm = std::max(peak_pcm, std::abs(pcm));
     }
-    const double output_scale = peak_pcm > 0.98 ? 0.98 / peak_pcm : 1.0;
+    const double output_scale = peak_pcm > kAudioPeakHeadroom ? kAudioPeakHeadroom / peak_pcm : 1.0;
     auto *source = new PlaybackAudioSource(buffer, sourceRateHz, startSample, endSample,
-                                           opAmpGain, sensitivityDb, output_scale, format);
+                                           opAmpGain, sensitivityDb, mean_voltage,
+                                           output_scale, format);
     auto *sink = new QAudioSink(device, format, this);
     const qint64 buffer_bytes = format.bytesForDuration(60000);
     if (buffer_bytes > 0)

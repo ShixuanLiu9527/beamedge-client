@@ -111,6 +111,10 @@ namespace
         config.checkUpdatesOnStartup =
             ReadBool(update, QStringLiteral("check_on_startup"), config.checkUpdatesOnStartup);
 
+        const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
+        config.mutualExclusion =
+            ReadBool(performance, QStringLiteral("mutual_exclusion"), config.mutualExclusion);
+
         const QJsonObject waveform = root.value(QStringLiteral("waveform")).toObject();
         config.historySeconds = ReadInt(waveform, QStringLiteral("history_seconds"), config.historySeconds);
         config.defaultWindowSeconds = ReadInt(waveform, QStringLiteral("default_window_seconds"), config.defaultWindowSeconds);
@@ -246,6 +250,9 @@ namespace
         QJsonObject update;
         update["check_on_startup"] = config.checkUpdatesOnStartup;
 
+        QJsonObject performance;
+        performance["mutual_exclusion"] = config.mutualExclusion;
+
         QJsonObject waveform;
         waveform["history_seconds"] = config.historySeconds;
         waveform["default_window_seconds"] = config.defaultWindowSeconds;
@@ -273,6 +280,7 @@ namespace
         root["config_version"] = 1;
         root["server"] = server;
         root["update"] = update;
+        root["performance"] = performance;
         root["waveform"] = waveform;
         root["recording"] = recording;
         root["heatmap"] = heatmap;
@@ -361,7 +369,7 @@ beamedge::client::AppConfig beamedge::client::loadAppConfigFrom(const QString &p
         if (!file.open(QIODevice::ReadOnly))
         {
             if (error != nullptr)
-                *error = QStringLiteral("无法读取配置文件 %1: %2").arg(path, file.errorString());
+                *error = QStringLiteral("Failed to read config file %1: %2").arg(path, file.errorString());
             Normalize(config);
             return config;
         }
@@ -370,7 +378,7 @@ beamedge::client::AppConfig beamedge::client::loadAppConfigFrom(const QString &p
         if (parse_error.error != QJsonParseError::NoError || !document.isObject())
         {
             if (error != nullptr)
-                *error = QStringLiteral("配置文件 JSON 无效 (%1): %2").arg(path, parse_error.errorString());
+                *error = QStringLiteral("Invalid config JSON (%1): %2").arg(path, parse_error.errorString());
             Normalize(config);
             return config;
         }
@@ -400,7 +408,7 @@ beamedge::client::AppConfig beamedge::client::loadAppConfigFrom(const QString &p
     if (!saveAppConfigTo(config, path, &save_error))
     {
         if (error != nullptr)
-            *error = QStringLiteral("创建配置文件失败: %1").arg(save_error);
+            *error = QStringLiteral("Failed to create config file: %1").arg(save_error);
         return config;
     }
     if (created != nullptr)
@@ -420,7 +428,7 @@ bool beamedge::client::saveAppConfigTo(const AppConfig &config, const QString &p
     if (path.trimmed().isEmpty())
     {
         if (error != nullptr)
-            *error = QStringLiteral("配置路径为空");
+            *error = QStringLiteral("Config path is empty");
         return false;
     }
 
@@ -431,7 +439,7 @@ bool beamedge::client::saveAppConfigTo(const AppConfig &config, const QString &p
     if (!QDir().mkpath(info.absolutePath()))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法创建配置目录: %1").arg(info.absolutePath());
+            *error = QStringLiteral("Failed to create config directory: %1").arg(info.absolutePath());
         return false;
     }
 
@@ -439,7 +447,7 @@ bool beamedge::client::saveAppConfigTo(const AppConfig &config, const QString &p
     if (!file.open(QIODevice::WriteOnly))
     {
         if (error != nullptr)
-            *error = QStringLiteral("无法写入配置文件 %1: %2").arg(path, file.errorString());
+            *error = QStringLiteral("Failed to write config file %1: %2").arg(path, file.errorString());
         return false;
     }
     QByteArray json = QJsonDocument(ConfigToJson(normalized)).toJson(QJsonDocument::Indented);
@@ -449,13 +457,13 @@ bool beamedge::client::saveAppConfigTo(const AppConfig &config, const QString &p
         const QString message = file.errorString();
         file.cancelWriting();
         if (error != nullptr)
-            *error = QStringLiteral("写入配置文件失败: %1").arg(message);
+            *error = QStringLiteral("Failed to write config file: %1").arg(message);
         return false;
     }
     if (!file.commit())
     {
         if (error != nullptr)
-            *error = QStringLiteral("保存配置文件失败: %1").arg(file.errorString());
+            *error = QStringLiteral("Failed to save config file: %1").arg(file.errorString());
         return false;
     }
     return true;
