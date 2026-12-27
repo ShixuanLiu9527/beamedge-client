@@ -3686,7 +3686,7 @@ void beamedge::client::MainWindow::onStart()
 {
     if (!this->serverReady() || this->runCommandPending_)
         return;
-    if ((this->recordingUi_ || this->scanRecordingUi_) && this->deviceRunning_)
+    if (this->recordingUi_ && this->deviceRunning_)
     {
         this->logMessage(LOG("Cannot stop or restart the beamformer while recording"));
         this->statusBar()->showMessage(
@@ -3704,7 +3704,7 @@ void beamedge::client::MainWindow::onStop()
 {
     if (!this->serverReady() || this->runCommandPending_)
         return;
-    if (this->recordingUi_ || this->scanRecordingUi_)
+    if (this->recordingUi_)
     {
         this->logMessage(LOG("Cannot stop or restart the beamformer while recording"));
         this->statusBar()->showMessage(
@@ -3721,11 +3721,6 @@ void beamedge::client::MainWindow::onStop()
 
 void beamedge::client::MainWindow::onRunButtonClicked()
 {
-    if ((this->recordingUi_ || this->scanRecordingUi_) && this->deviceRunning_)
-    {
-        this->onStop();
-        return;
-    }
     if (this->deviceRunning_)
         this->onStop();
     else
@@ -6472,12 +6467,14 @@ void beamedge::client::MainWindow::updateRunButton()
 {
     if (this->startButton_ == nullptr)
         return;
-    const bool recording_locked = this->recordingUi_ || this->scanRecordingUi_;
+    // Scan recording does not depend on the main beamformer state, so only an
+    // active BF recording blocks stopping the beamformer.
+    const bool bf_recording_locked = this->recordingUi_;
     if (this->deviceRunning_)
     {
         this->startButton_->setText(I18N("停止"));
         this->startButton_->setToolTip(
-            recording_locked
+            bf_recording_locked
                 ? I18N("录制中不可停止或重启波束形成器, 请先停止录制.")
                 : I18N("停止波束形成"));
         SetButtonIcon(this->startButton_, QStringLiteral("stop"), kIconIdle);
@@ -6490,7 +6487,7 @@ void beamedge::client::MainWindow::updateRunButton()
     }
     this->startButton_->setEnabled(
         this->serverReady() && !this->runCommandPending_ &&
-        !(recording_locked && this->deviceRunning_));
+        !(bf_recording_locked && this->deviceRunning_));
 }
 
 void beamedge::client::MainWindow::updateBeamformerTooltip()
@@ -6694,12 +6691,12 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
     this->syncMutualExclusionMemory();
     if (index == 0)
     {
-        if (this->scanEnabled_)
+        if (this->scanEnabled_ || this->mutualExclusionScanOn_)
         {
             if (this->scanRecordingUi_)
             {
                 this->logMessage(QStringLiteral(
-                    "Mutual exclusion: skipping scan disable while recording"));
+                    "Mutual exclusion: skipping scan disable while scan recording"));
             }
             else
             {
@@ -6711,10 +6708,10 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
         }
         if (this->mutualExclusionBfOn_ && !this->deviceRunning_)
         {
-            if (this->recordingUi_ || this->scanRecordingUi_)
+            if (this->recordingUi_)
             {
                 this->logMessage(QStringLiteral(
-                    "Mutual exclusion: skipping beamformer start while recording"));
+                    "Mutual exclusion: skipping beamformer start while BF recording"));
             }
             else if (this->runCommandPending_)
             {
@@ -6734,10 +6731,10 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
     {
         if (this->deviceRunning_)
         {
-            if (this->recordingUi_ || this->scanRecordingUi_)
+            if (this->recordingUi_)
             {
                 this->logMessage(QStringLiteral(
-                    "Mutual exclusion: skipping beamformer stop while recording"));
+                    "Mutual exclusion: skipping beamformer stop while BF recording"));
             }
             else
             {
@@ -6749,20 +6746,12 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
         }
         if (this->mutualExclusionScanOn_ && !this->scanEnabled_)
         {
-            if (this->scanRecordingUi_)
-            {
-                this->logMessage(QStringLiteral(
-                    "Mutual exclusion: skipping scan enable while recording"));
-            }
-            else
-            {
-                this->logMessage(QStringLiteral(
-                    "Mutual exclusion: switching to Spatial scan, enabling spatial scan"));
-                this->statusBar()->showMessage(I18N("互斥控制: 正在开启空间扫描"), 4000);
-                if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
-                    this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
-                this->sendEnableScanCommand(QStringLiteral("mutual exclusion"));
-            }
+            this->logMessage(QStringLiteral(
+                "Mutual exclusion: switching to Spatial scan, enabling spatial scan"));
+            this->statusBar()->showMessage(I18N("互斥控制: 正在开启空间扫描"), 4000);
+            if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
+                this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
+            this->sendEnableScanCommand(QStringLiteral("mutual exclusion"));
         }
     }
 }

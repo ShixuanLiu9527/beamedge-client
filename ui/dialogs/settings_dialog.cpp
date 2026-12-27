@@ -363,7 +363,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         "开启后，切换右侧界面时自动执行互斥控制：切换到 输出波形 会关闭空间扫描，"
         "并恢复此前开启的波束形成器；切换回 空间扫描 会停止波束形成器，"
         "并恢复此前开启的空间扫描。切换后等待约 400 ms 稳定才开始执行，"
-        "快速来回切换不会改变当前设置；录制期间会跳过会停止波束形成器的操作。");
+        "快速来回切换不会改变当前设置；波束形成器录制期间会跳过停止波束形成器，"
+        "空间扫描录制期间会跳过关闭空间扫描。");
     this->mutualExclusionSwitch_->setToolTip(mutual_exclusion_tooltip);
     performance_form->addRow(I18N("互斥控制"), this->mutualExclusionSwitch_);
     SetFieldToolTip(performance_form, this->mutualExclusionSwitch_, mutual_exclusion_tooltip);
