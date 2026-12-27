@@ -55,8 +55,8 @@ The left side is the operation area. From top to bottom:
 
 - `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
-- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback. Shown only on the `Output waveform` tab; `Open playback...` sits in the panel header to the left of `?`, and the record button is right-aligned.
-- `Spatial scan`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open playback...` sits in the panel header to the left of `?`, and the record button is right-aligned.
+- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback. Shown only on the `Output waveform` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
+- `Spatial scan`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
 
 The Connection & restart and Algorithm parameters panels are shown on both tabs. The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
 
@@ -74,7 +74,7 @@ The top `File`, `Tools`, `Settings` and `Help` buttons provide common actions:
 
 | Action | Menu | Shortcut |
 | :--- | :--- | :--- |
-| Open BF/scan playback | File -> Open playback... | `Ctrl+O` |
+| Open BF/scan playback | File -> Open... | `Ctrl+O` |
 | Recent recordings | File -> Recent recordings | - |
 | Open recording folder | File -> Open recording folder | - |
 | Open log folder | File/Tools -> Open log folder | `Ctrl+L` |
@@ -189,7 +189,7 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 ### 5.4 BF Recording
 
-`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required; when recording starts the active beamformer is bound and written to the header `beamformer` field. `Open playback...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
+`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required; when recording starts the active beamformer is bound and written to the header `beamformer` field. `Open...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
 
 ## 6. Spatial Scan
 
@@ -217,7 +217,7 @@ Heat map notes:
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
 - `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
-- `Open playback...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name, beamformer (or `Unknown` when an older file lacks the field), sample rate and bandwidth (or `-` when missing), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
+- `Open...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name, beamformer (or `Unknown` when an older file lacks the field), sample rate and bandwidth (or `-` when missing), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
@@ -326,8 +326,8 @@ Only BF waveforms are recorded in `.ebf`. Spatial scan SPL is stored separately 
 
 Playback can be opened through the following entry points:
 
-- Top-bar `File` button -> `Open playback...`, shortcut `Ctrl+O`.
-- `Open playback...` next to `Start recording` in the `Beam control` group.
+- Top-bar `File` button -> `Open...`, shortcut `Ctrl+O`.
+- `Open...` next to `Start recording` in the `Beam control` group.
 - Command line `--playback <file>`.
 
 The file dialog starts in the recording directory configured in Settings.

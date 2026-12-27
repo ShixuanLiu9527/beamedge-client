@@ -748,7 +748,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                                                        QDir::Files);
     if (!partial_recordings.isEmpty())
     {
-        this->logMessage(LOG("发现 %1 个未完成录制文件(.part), 可在 打开回放 中继续查看")
+        this->logMessage(LOG("发现 %1 个未完成录制文件(.part), 可在 打开... 中继续查看")
                              .arg(partial_recordings.size()));
     }
     this->logMessage(LOG("配置文件: %1%2")
@@ -1041,7 +1041,7 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->recordButton_, QStringLiteral("record"), kIconOnAccent);
     this->recordButton_->setToolTip(
         I18N("开始/停止录制 BF 数据;文件名为 task<任务ID>_id<序号>.ebf."));
-    this->openPlaybackButton_ = MakeButton(I18N("打开回放..."));
+    this->openPlaybackButton_ = MakeButton(I18N("打开..."));
     SetButtonIcon(this->openPlaybackButton_, QStringLiteral("open"), kIconIdle);
     this->openPlaybackButton_->setToolTip(I18N("载入 .ebf 录制文件并在波形页回放."));
     beam_panel->addHeaderWidget(this->openPlaybackButton_);
@@ -1095,7 +1095,7 @@ void beamedge::client::MainWindow::buildUi()
     SetButtonIcon(this->scanRecordButton_, QStringLiteral("record"), kIconOnAccent);
     this->scanRecordButton_->setToolTip(
         I18N("录制服务器扫描 SPL (dB SPL),文件名为 task<任务ID>_scan<序号>.escn."));
-    this->scanOpenPlaybackButton_ = MakeButton(I18N("打开回放..."));
+    this->scanOpenPlaybackButton_ = MakeButton(I18N("打开..."));
     SetButtonIcon(this->scanOpenPlaybackButton_, QStringLiteral("open"), kIconIdle);
     this->scanOpenPlaybackButton_->setToolTip(
         I18N("打开 .escn 扫描录制并在半球图上回放."));
@@ -2228,7 +2228,7 @@ void beamedge::client::MainWindow::buildUi()
             { this->hemisphereWidget_->setBeamDirection(this->altSpin_->value(), this->azSpin_->value()); });
 
     auto *file_menu = MakeMenu(this);
-    QAction *open_playback_action = file_menu->addAction(I18N("打开回放..."));
+    QAction *open_playback_action = file_menu->addAction(I18N("打开..."));
     open_playback_action->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/open.svg"), kIconIdle, 16));
     open_playback_action->setShortcut(QKeySequence::Open);
     this->addAction(open_playback_action);
