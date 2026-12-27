@@ -1,25 +1,30 @@
 #include "ui/dialogs/server_management_dialog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTabWidget>
@@ -34,11 +39,14 @@
 #include "net/update_client.h"
 #include "net/updater_control_client.h"
 #include "ui/i18n.h"
+#include "ui/widgets/array_geometry_widget.h"
 #include "ui/widgets/toggle_switch.h"
 #include "ui/widgets/panel_card.h"
 
 namespace
 {
+    using beamedge::client::ToggleSwitch;
+
     QString FormatBytes(qint64 bytes)
     {
         if (bytes < 1024)
@@ -146,6 +154,235 @@ namespace
         return text;
     }
 
+    bool ParseJsonBool(const QJsonValue &value, bool *out)
+    {
+        if (out == nullptr)
+            return false;
+        if (value.isBool())
+        {
+            *out = value.toBool();
+            return true;
+        }
+        if (value.isString())
+        {
+            const QString text = value.toString().trimmed();
+            if (text.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0)
+            {
+                *out = true;
+                return true;
+            }
+            if (text.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0)
+            {
+                *out = false;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool ParseJsonNumber(const QJsonValue &value, double *out)
+    {
+        if (out == nullptr)
+            return false;
+        if (value.isDouble())
+        {
+            const double number = value.toDouble();
+            if (std::isfinite(number))
+            {
+                *out = number;
+                return true;
+            }
+            return false;
+        }
+        if (value.isString())
+        {
+            bool ok = false;
+            const double number = value.toString().trimmed().toDouble(&ok);
+            if (ok && std::isfinite(number))
+            {
+                *out = number;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool IsChannelKey(const QString &key)
+    {
+        return key.compare(QStringLiteral("adc-channel"), Qt::CaseInsensitive) == 0;
+    }
+
+    QString FormatNumberValue(double value, int decimals)
+    {
+        QString text = QString::number(value, 'f', std::clamp(decimals, 0, 9));
+        if (text.contains(QLatin1Char('.')))
+        {
+            while (text.endsWith(QLatin1Char('0')))
+                text.chop(1);
+            if (text.endsWith(QLatin1Char('.')))
+                text.chop(1);
+        }
+        if (text == QStringLiteral("-0"))
+            text = QStringLiteral("0");
+        return text;
+    }
+
+    int NumberDecimals(const QString &key, const QJsonValue &value)
+    {
+        int decimals = 2;
+        if (value.isString())
+        {
+            const QString text = value.toString().trimmed();
+            const int dot = text.indexOf(QLatin1Char('.'));
+            if (dot >= 0)
+                decimals = std::max(decimals, static_cast<int>(text.size() - dot - 1));
+        }
+        else if (value.isDouble())
+        {
+            decimals = std::max(decimals, 4);
+        }
+        if (key.contains(QStringLiteral("position"), Qt::CaseInsensitive) ||
+            key.contains(QStringLiteral("radius"), Qt::CaseInsensitive))
+            decimals = std::max(decimals, 4);
+        if (key.contains(QStringLiteral("gain"), Qt::CaseInsensitive))
+            decimals = std::max(decimals, 3);
+        return std::clamp(decimals, 2, 9);
+    }
+
+    QComboBox *CreateChannelCombo(const QJsonValue &value, QWidget *parent)
+    {
+        auto *combo = new QComboBox(parent);
+        for (const QString &group : {QStringLiteral("A"), QStringLiteral("B")})
+        {
+            for (int index = 1; index <= 8; ++index)
+                combo->addItem(group + QString::number(index));
+        }
+        const QString text = value.isString() ? value.toString().trimmed() : QString();
+        if (!text.isEmpty() && combo->findText(text) < 0)
+            combo->addItem(text);
+        const int current = text.isEmpty() ? combo->findText(QStringLiteral("A1"))
+                                           : combo->findText(text);
+        combo->setCurrentIndex(std::max(0, current));
+        combo->setFixedWidth(92);
+        return combo;
+    }
+
+    QWidget *CreateArrayFieldEditor(const QString &key, const QJsonValue &value,
+                                    const QString &tooltip, QWidget *parent = nullptr)
+    {
+        QWidget *editor = nullptr;
+        if (IsChannelKey(key))
+        {
+            editor = CreateChannelCombo(value, parent);
+        }
+        else
+        {
+            bool bool_value = false;
+            double number_value = 0.0;
+            if (ParseJsonBool(value, &bool_value))
+            {
+                auto *toggle = new ToggleSwitch(parent);
+                toggle->setCheckedImmediately(bool_value);
+                editor = toggle;
+            }
+            else if (ParseJsonNumber(value, &number_value))
+            {
+                auto *spin = new QDoubleSpinBox(parent);
+                spin->setDecimals(NumberDecimals(key, value));
+                spin->setRange(-1.0e9, 1.0e9);
+                spin->setSingleStep(
+                    (key.contains(QStringLiteral("position"), Qt::CaseInsensitive) ||
+                     key.contains(QStringLiteral("radius"), Qt::CaseInsensitive))
+                        ? 0.001
+                        : 0.1);
+                spin->setValue(number_value);
+                spin->setFixedWidth(128);
+                spin->setKeyboardTracking(false);
+                editor = spin;
+            }
+            else
+            {
+                auto *edit = new QLineEdit(parent);
+                edit->setMaximumWidth(220);
+                if (value.isString())
+                    edit->setText(value.toString());
+                else if (value.isDouble())
+                    edit->setText(QString::number(value.toDouble(), 'g', 12));
+                else if (value.isBool())
+                    edit->setText(value.toBool() ? QStringLiteral("true")
+                                                 : QStringLiteral("false"));
+                editor = edit;
+            }
+        }
+        if (editor != nullptr && !tooltip.isEmpty())
+            editor->setToolTip(tooltip);
+        return editor;
+    }
+
+    void SetArrayFieldEditorValue(QWidget *editor, const QJsonValue &value)
+    {
+        if (editor == nullptr)
+            return;
+        if (auto *combo = qobject_cast<QComboBox *>(editor))
+        {
+            const QString text = value.isString() ? value.toString().trimmed() : QString();
+            if (!text.isEmpty() && combo->findText(text) < 0)
+                combo->addItem(text);
+            const int index = combo->findText(text);
+            if (index >= 0)
+                combo->setCurrentIndex(index);
+            return;
+        }
+        if (auto *toggle = qobject_cast<ToggleSwitch *>(editor))
+        {
+            bool checked = false;
+            ParseJsonBool(value, &checked);
+            toggle->setCheckedImmediately(checked);
+            return;
+        }
+        if (auto *spin = qobject_cast<QDoubleSpinBox *>(editor))
+        {
+            double number = spin->value();
+            if (ParseJsonNumber(value, &number))
+                spin->setValue(number);
+            return;
+        }
+        if (auto *edit = qobject_cast<QLineEdit *>(editor))
+        {
+            if (value.isString())
+                edit->setText(value.toString());
+            else if (value.isDouble())
+                edit->setText(QString::number(value.toDouble(), 'g', 12));
+            else if (value.isBool())
+                edit->setText(value.toBool() ? QStringLiteral("true") : QStringLiteral("false"));
+            else
+                edit->clear();
+        }
+    }
+
+    QJsonValue ArrayFieldEditorValue(QWidget *editor, const QJsonValue &original)
+    {
+        if (auto *combo = qobject_cast<QComboBox *>(editor))
+            return QJsonValue(combo->currentText());
+        if (auto *toggle = qobject_cast<ToggleSwitch *>(editor))
+        {
+            if (original.isBool())
+                return QJsonValue(toggle->isChecked());
+            return QJsonValue(toggle->isChecked() ? QStringLiteral("true")
+                                                  : QStringLiteral("false"));
+        }
+        if (auto *spin = qobject_cast<QDoubleSpinBox *>(editor))
+        {
+            const double value = spin->value();
+            if (original.isDouble())
+                return QJsonValue(value);
+            return QJsonValue(FormatNumberValue(value, spin->decimals()));
+        }
+        if (auto *edit = qobject_cast<QLineEdit *>(editor))
+            return QJsonValue(edit->text());
+        return original;
+    }
+
     QString ServerUpdateCacheDir()
     {
         QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
@@ -215,8 +452,8 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
       serverVersion_(serverVersion)
 {
     this->setWindowTitle(I18N("设备管理"));
-    this->setMinimumWidth(620);
-    this->setMinimumHeight(520);
+    this->setMinimumWidth(760);
+    this->setMinimumHeight(600);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(12, 12, 12, 12);
@@ -356,16 +593,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     auto *config_page = new QWidget;
     auto *config_layout = new QVBoxLayout(config_page);
     config_layout->setContentsMargins(10, 10, 10, 10);
-    config_layout->setSpacing(10);
-    auto *config_form = new QFormLayout;
-    config_form->setContentsMargins(0, 0, 0, 0);
-    config_form->setHorizontalSpacing(10);
-    config_form->setVerticalSpacing(8);
-
-    this->arrayEdit_ = new QPlainTextEdit;
-    this->arrayEdit_->setMinimumHeight(220);
-    this->arrayEdit_->setPlaceholderText(QStringLiteral("configs/array_config.json"));
-    config_form->addRow(I18N("阵列配置"), this->arrayEdit_);
+    config_layout->setSpacing(8);
 
     auto *array_buttons = new QHBoxLayout;
     array_buttons->setContentsMargins(0, 0, 0, 0);
@@ -375,26 +603,37 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     array_buttons->addWidget(this->readArrayButton_);
     array_buttons->addWidget(this->applyArrayButton_);
     array_buttons->addStretch(1);
-    config_form->addRow(array_buttons);
-    this->arrayStatusLabel_ = new QLabel;
+    config_layout->addLayout(array_buttons);
+
+    this->arrayStatusLabel_ = new QLabel(
+        I18N("点击 读取阵列配置 获取板端 configs/array_config.json"));
     this->arrayStatusLabel_->setWordWrap(true);
-    config_form->addRow(I18N("阵列状态"), this->arrayStatusLabel_);
+    this->arrayStatusLabel_->setProperty("role", "hint");
+    config_layout->addWidget(this->arrayStatusLabel_);
+
+    this->arrayScrollArea_ = new QScrollArea;
+    this->arrayScrollArea_->setWidgetResizable(true);
+    this->arrayScrollArea_->setFrameShape(QFrame::NoFrame);
+    this->arrayScrollArea_->setMinimumHeight(260);
+    config_layout->addWidget(this->arrayScrollArea_, 1);
+    this->rebuildArrayEditor();
 
     auto *fir_row = new QHBoxLayout;
     fir_row->setContentsMargins(0, 0, 0, 0);
     fir_row->setSpacing(8);
+    auto *fir_label = new QLabel(I18N("FIR 长度"));
     this->firCombo_ = new QComboBox;
     this->applyFirButton_ = new QPushButton(I18N("应用"));
+    fir_row->addWidget(fir_label);
     fir_row->addWidget(this->firCombo_);
     fir_row->addWidget(this->applyFirButton_);
     fir_row->addStretch(1);
-    config_form->addRow(I18N("FIR 长度"), fir_row);
+    config_layout->addLayout(fir_row);
     this->firStatusLabel_ = new QLabel;
     this->firStatusLabel_->setWordWrap(true);
-    config_form->addRow(I18N("FIR 状态"), this->firStatusLabel_);
+    this->firStatusLabel_->setProperty("role", "hint");
+    config_layout->addWidget(this->firStatusLabel_);
 
-    config_layout->addLayout(config_form);
-    config_layout->addStretch(1);
     tabs_->addTab(config_page, I18N("设备配置"));
 
     // ---------------------------------------------------------------- Update settings
@@ -495,6 +734,8 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
                            if (!this->host_.isEmpty() && this->updatePort_ != 0)
                                this->sendUpdaterCommand(QStringLiteral("update_status"),
                                                         QJsonObject(), 2000);
+                           if (this->client_ != nullptr && this->client_->isConnected())
+                               this->onReadArrayConfig();
                        });
 }
 
@@ -1333,21 +1574,317 @@ void beamedge::client::ServerManagementDialog::onReadArrayConfig()
     this->sendCommand(QStringLiteral("get_array_config"));
 }
 
+void beamedge::client::ServerManagementDialog::rebuildArrayEditor()
+{
+    if (this->arrayScrollArea_ == nullptr)
+        return;
+    this->arrayInfoFields_.clear();
+    this->arrayElementKeys_.clear();
+    this->arrayElementRows_.clear();
+    this->arrayGeometryWidget_ = nullptr;
+    if (QWidget *old = this->arrayScrollArea_->takeWidget())
+        delete old;
+
+    auto *page = new QWidget;
+    auto *page_layout = new QVBoxLayout(page);
+    page_layout->setContentsMargins(0, 0, 0, 0);
+    page_layout->setSpacing(10);
+
+    const QJsonObject beam = this->arrayConfigTemplate_.value(
+        QStringLiteral("beam_forming_array")).toObject();
+    if (beam.isEmpty())
+    {
+        auto *hint = new QLabel(
+            I18N("点击 读取阵列配置 获取板端 configs/array_config.json"));
+        hint->setWordWrap(true);
+        hint->setProperty("role", "hint");
+        page_layout->addWidget(hint);
+        page_layout->addStretch(1);
+        this->arrayScrollArea_->setWidget(page);
+        return;
+    }
+    const QJsonObject format = beam.value(QStringLiteral("format")).toObject();
+    const QJsonObject info = beam.value(QStringLiteral("info")).toObject();
+    const QJsonArray array = beam.value(QStringLiteral("array")).toArray();
+    const auto description_for = [&format](const QString &key)
+    {
+        const QString value = format.value(key).toString().trimmed();
+        return value.isEmpty() ? key
+                               : key + QStringLiteral(": ") + value;
+    };
+
+    if (!info.isEmpty())
+    {
+        auto *panel = new PanelCard(I18N("阵列信息"));
+        auto *form = new QFormLayout;
+        form->setContentsMargins(0, 0, 0, 0);
+        form->setHorizontalSpacing(10);
+        form->setVerticalSpacing(6);
+        for (auto it = info.begin(); it != info.end(); ++it)
+        {
+            ArrayInfoField field;
+            field.key = it.key();
+            field.original = it.value();
+            const QString tooltip = description_for(field.key);
+            auto *label = new QLabel(field.key);
+            label->setToolTip(tooltip);
+            field.editor = CreateArrayFieldEditor(field.key, field.original, tooltip);
+            form->addRow(label, field.editor);
+            this->arrayInfoFields_.push_back(field);
+        }
+        panel->contentLayout()->addLayout(form);
+        page_layout->addWidget(panel);
+    }
+
+    if (!array.isEmpty())
+    {
+        QStringList keys;
+        for (const QJsonValue &value : array)
+        {
+            const QJsonObject element = value.toObject();
+            for (const QString &key : element.keys())
+            {
+                if (!keys.contains(key))
+                    keys.push_back(key);
+            }
+        }
+        std::sort(keys.begin(), keys.end(), [](const QString &left, const QString &right)
+                  {
+                      const auto rank = [](const QString &key)
+                      {
+                          if (key.contains(QStringLiteral("position-x"), Qt::CaseInsensitive))
+                              return 0;
+                          if (key.contains(QStringLiteral("position-y"), Qt::CaseInsensitive))
+                              return 1;
+                          if (key.contains(QStringLiteral("position-z"), Qt::CaseInsensitive))
+                              return 2;
+                          if (IsChannelKey(key))
+                              return 3;
+                          return 4;
+                      };
+                      const int left_rank = rank(left);
+                      const int right_rank = rank(right);
+                      if (left_rank != right_rank)
+                          return left_rank < right_rank;
+                      return left < right;
+                  });
+        this->arrayElementKeys_ = keys;
+
+        auto *panel = new PanelCard(I18N("阵元参数配置"));
+        auto *grid = new QGridLayout;
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setHorizontalSpacing(8);
+        grid->setVerticalSpacing(6);
+        auto *index_header = new QLabel(QStringLiteral("#"));
+        index_header->setProperty("role", "hint");
+        grid->addWidget(index_header, 0, 0);
+        int column = 1;
+        for (const QString &key : keys)
+        {
+            auto *header = new QLabel(key);
+            header->setToolTip(description_for(key));
+            grid->addWidget(header, 0, column++);
+        }
+        grid->addItem(new QSpacerItem(0, 0, QSizePolicy::Expanding,
+                                      QSizePolicy::Minimum), 0, column);
+        for (int row = 0; row < array.size(); ++row)
+        {
+            const QJsonObject element = array.at(row).toObject();
+            auto *row_label = new QLabel(QString::number(row + 1));
+            row_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            grid->addWidget(row_label, row + 1, 0);
+            ArrayElementRow row_data;
+            row_data.original = element;
+            column = 1;
+            for (const QString &key : keys)
+            {
+                QJsonValue sample;
+                for (const QJsonValue &entry : array)
+                {
+                    const QJsonObject object = entry.toObject();
+                    if (object.contains(key))
+                    {
+                        sample = object.value(key);
+                        break;
+                    }
+                }
+                const QString tooltip = description_for(key);
+                QWidget *editor = CreateArrayFieldEditor(key, sample, tooltip);
+                if (element.contains(key))
+                    SetArrayFieldEditorValue(editor, element.value(key));
+                else
+                    SetArrayFieldEditorValue(editor, QJsonValue());
+                grid->addWidget(editor, row + 1, column++);
+                row_data.editors.push_back(editor);
+            }
+            this->arrayElementRows_.push_back(row_data);
+        }
+        grid->setColumnStretch(column, 1);
+
+        int x_index = -1;
+        int y_index = -1;
+        int channel_index = -1;
+        for (int index = 0; index < keys.size(); ++index)
+        {
+            const QString &key = keys.at(index);
+            if (key.compare(QStringLiteral("position-x"), Qt::CaseInsensitive) == 0)
+                x_index = index;
+            else if (key.compare(QStringLiteral("position-y"), Qt::CaseInsensitive) == 0)
+                y_index = index;
+            else if (IsChannelKey(key))
+                channel_index = index;
+        }
+        if (x_index >= 0 && y_index >= 0)
+        {
+            QVector<QDoubleSpinBox *> x_editors;
+            QVector<QDoubleSpinBox *> y_editors;
+            QVector<QComboBox *> channel_editors;
+            QVector<QPointF> positions;
+            QStringList channels;
+            for (const ArrayElementRow &row_data : this->arrayElementRows_)
+            {
+                auto *x_spin = qobject_cast<QDoubleSpinBox *>(row_data.editors.at(x_index));
+                auto *y_spin = qobject_cast<QDoubleSpinBox *>(row_data.editors.at(y_index));
+                QComboBox *channel_combo = channel_index >= 0
+                                               ? qobject_cast<QComboBox *>(
+                                                     row_data.editors.at(channel_index))
+                                               : nullptr;
+                x_editors.push_back(x_spin);
+                y_editors.push_back(y_spin);
+                channel_editors.push_back(channel_combo);
+                positions.push_back(QPointF(x_spin != nullptr ? x_spin->value() : 0.0,
+                                            y_spin != nullptr ? y_spin->value() : 0.0));
+                channels.push_back(channel_combo != nullptr ? channel_combo->currentText()
+                                                            : QString());
+            }
+            auto *geometry = new ArrayGeometryWidget;
+            geometry->setMinimumHeight(300);
+            geometry->setElements(positions, channels);
+            this->arrayGeometryWidget_ = geometry;
+            auto *layout_panel = new PanelCard(I18N("阵元位置图"));
+            layout_panel->contentLayout()->addWidget(geometry);
+            page_layout->addWidget(layout_panel);
+
+            connect(geometry, &ArrayGeometryWidget::elementPositionChanged,
+                    this, [geometry, x_editors, y_editors](int index, double x, double y)
+                    {
+                        if (index < 0 || index >= x_editors.size())
+                            return;
+                        QDoubleSpinBox *x_spin = x_editors.at(index);
+                        QDoubleSpinBox *y_spin = y_editors.at(index);
+                        if (x_spin != nullptr)
+                        {
+                            const QSignalBlocker blocker(x_spin);
+                            x_spin->setValue(x);
+                        }
+                        if (y_spin != nullptr)
+                        {
+                            const QSignalBlocker blocker(y_spin);
+                            y_spin->setValue(y);
+                        }
+                        geometry->setElementPosition(
+                            index,
+                            x_spin != nullptr ? x_spin->value() : x,
+                            y_spin != nullptr ? y_spin->value() : y, false);
+                    });
+            for (int row = 0; row < x_editors.size(); ++row)
+            {
+                QDoubleSpinBox *x_spin = x_editors.at(row);
+                QDoubleSpinBox *y_spin = y_editors.at(row);
+                if (x_spin != nullptr)
+                {
+                    connect(x_spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+                            this, [geometry, row, x_editors, y_editors](double)
+                            {
+                                const QDoubleSpinBox *x = x_editors.at(row);
+                                const QDoubleSpinBox *y = y_editors.at(row);
+                                geometry->setElementPosition(
+                                    row,
+                                    x != nullptr ? x->value() : 0.0,
+                                    y != nullptr ? y->value() : 0.0);
+                            });
+                }
+                if (y_spin != nullptr)
+                {
+                    connect(y_spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+                            this, [geometry, row, x_editors, y_editors](double)
+                            {
+                                const QDoubleSpinBox *x = x_editors.at(row);
+                                const QDoubleSpinBox *y = y_editors.at(row);
+                                geometry->setElementPosition(
+                                    row,
+                                    x != nullptr ? x->value() : 0.0,
+                                    y != nullptr ? y->value() : 0.0);
+                            });
+                }
+                QComboBox *channel_combo = channel_editors.at(row);
+                if (channel_combo != nullptr)
+                {
+                    connect(channel_combo, &QComboBox::currentTextChanged,
+                            this, [geometry, row](const QString &text)
+                            { geometry->setElementChannel(row, text); });
+                }
+            }
+        }
+
+        panel->contentLayout()->addLayout(grid);
+        page_layout->addWidget(panel);
+    }
+
+    if (info.isEmpty() && array.isEmpty())
+    {
+        auto *hint = new QLabel(I18N("阵列配置格式无效"));
+        hint->setWordWrap(true);
+        hint->setProperty("role", "hint");
+        page_layout->addWidget(hint);
+    }
+    page_layout->addStretch(1);
+    this->arrayScrollArea_->setWidget(page);
+}
+
+QJsonObject beamedge::client::ServerManagementDialog::buildArrayConfigFromEditor() const
+{
+    QJsonObject root = this->arrayConfigTemplate_;
+    QJsonObject beam = root.value(QStringLiteral("beam_forming_array")).toObject();
+    QJsonObject info = beam.value(QStringLiteral("info")).toObject();
+    for (const ArrayInfoField &field : this->arrayInfoFields_)
+        info[field.key] = ArrayFieldEditorValue(field.editor, field.original);
+    beam[QStringLiteral("info")] = info;
+    QJsonArray array = beam.value(QStringLiteral("array")).toArray();
+    for (int row = 0; row < this->arrayElementRows_.size() && row < array.size(); ++row)
+    {
+        const ArrayElementRow &row_data = this->arrayElementRows_.at(row);
+        QJsonObject element = array.at(row).toObject();
+        for (int index = 0; index < this->arrayElementKeys_.size() &&
+                            index < row_data.editors.size(); ++index)
+        {
+            const QString key = this->arrayElementKeys_.at(index);
+            element[key] = ArrayFieldEditorValue(row_data.editors.at(index),
+                                                 element.value(key));
+        }
+        array[row] = element;
+    }
+    beam[QStringLiteral("array")] = array;
+    root[QStringLiteral("beam_forming_array")] = beam;
+    return root;
+}
+
 void beamedge::client::ServerManagementDialog::onApplyArrayConfig()
 {
     if (this->client_ == nullptr || !this->client_->isConnected())
         return;
-    const QString text = this->arrayEdit_->toPlainText();
-    QJsonParseError parse_error;
-    const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8(), &parse_error);
-    if (parse_error.error != QJsonParseError::NoError || !document.isObject())
+    const QJsonObject beam = this->arrayConfigTemplate_.value(
+        QStringLiteral("beam_forming_array")).toObject();
+    if (beam.isEmpty())
     {
-        this->arrayStatusLabel_->setText(I18N("JSON 无效: ") + parse_error.errorString());
+        this->arrayStatusLabel_->setText(I18N("请先读取阵列配置"));
         return;
     }
+    const QJsonObject array_config = this->buildArrayConfigFromEditor();
+    this->pendingArrayConfig_ = array_config;
     this->arrayStatusLabel_->setText(I18N("应用中..."));
     QJsonObject params;
-    params["array_config"] = document.object();
+    params["array_config"] = array_config;
     this->appendLog(QStringLiteral("Sending set_array_config"));
     this->sendCommand(QStringLiteral("set_array_config"), params);
 }
@@ -1592,9 +2129,10 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
                 I18N("读取失败: ") + ControlErrorText(error, info));
             return;
         }
-        const QJsonObject array = params.value(QStringLiteral("array_config")).toObject();
-        this->arrayEdit_->setPlainText(
-            QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Indented)));
+        this->arrayConfigTemplate_ =
+            params.value(QStringLiteral("array_config")).toObject();
+        this->pendingArrayConfig_ = QJsonObject();
+        this->rebuildArrayEditor();
         this->arrayStatusLabel_->setText(I18N("已读取"));
         return;
     }
@@ -1607,6 +2145,9 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
                 I18N("应用失败: ") + ControlErrorText(error, info));
             return;
         }
+        if (!this->pendingArrayConfig_.isEmpty())
+            this->arrayConfigTemplate_ = this->pendingArrayConfig_;
+        this->pendingArrayConfig_ = QJsonObject();
         this->arrayStatusLabel_->setText(I18N("已保存，重启服务器后生效"));
         this->appendLog(QStringLiteral("set_array_config ok"));
         return;

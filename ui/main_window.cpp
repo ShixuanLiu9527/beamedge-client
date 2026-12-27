@@ -897,6 +897,9 @@ void beamedge::client::MainWindow::buildUi()
     auto *tools_button = MakeButton(I18N("工具"));
     tools_button->setProperty("accent", true);
     tools_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/sliders.svg"), kIconOnAccent, 16));
+    auto *device_button = MakeButton(I18N("设备管理"));
+    device_button->setProperty("accent", true);
+    device_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/device.svg"), kIconOnAccent, 16));
     auto *settings_button = MakeButton(I18N("设置"));
     settings_button->setProperty("accent", true);
     settings_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/gear.svg"), kIconOnAccent, 16));
@@ -905,6 +908,7 @@ void beamedge::client::MainWindow::buildUi()
     help_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/help.svg"), kIconOnAccent, 16));
     top_bar->addWidget(file_button);
     top_bar->addWidget(tools_button);
+    top_bar->addWidget(device_button);
     top_bar->addWidget(settings_button);
     top_bar->addWidget(help_button);
     top_bar->addStretch(1);
@@ -2320,10 +2324,6 @@ void beamedge::client::MainWindow::buildUi()
     this->addAction(this->expandPlotAction_);
     connect(this->expandPlotAction_, &QAction::toggled,
             this, &MainWindow::setSpectrumPlotExpanded);
-    QAction *server_management_action = tools_menu->addAction(I18N("设备管理..."));
-    connect(server_management_action, &QAction::triggered,
-            this, &MainWindow::onOpenServerManagement);
-    tools_menu->addSeparator();
     this->checkUpdatesAction_ = tools_menu->addAction(I18N("检查更新..."));
     this->checkUpdatesAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
     this->addAction(this->checkUpdatesAction_);
@@ -2332,6 +2332,7 @@ void beamedge::client::MainWindow::buildUi()
     connect(tools_log_action, &QAction::triggered, this, &MainWindow::openLogDirectory);
     connect(tools_button, &QPushButton::clicked, this, [this, tools_button, tools_menu]()
             { tools_menu->exec(tools_button->mapToGlobal(QPoint(0, tools_button->height()))); });
+    connect(device_button, &QPushButton::clicked, this, &MainWindow::onOpenServerManagement);
 
     auto *help_menu = MakeMenu(this);
     QAction *help_cn_action = help_menu->addAction(I18N("使用说明（中文）"));

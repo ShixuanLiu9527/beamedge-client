@@ -75,6 +75,8 @@ add_executable(beamedge_client
     ui/dialogs/server_management_dialog.cpp
     ui/dialogs/settings_dialog.cpp
     ui/dialogs/time_range_dialog.cpp
+    ui/widgets/array_geometry_widget.cpp
+    ui/widgets/array_geometry_widget.h
     ui/widgets/waveform_widget.cpp
     ui/widgets/spectrum_widget.cpp
     ui/widgets/hemisphere_widget.cpp
