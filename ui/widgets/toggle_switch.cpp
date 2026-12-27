@@ -36,7 +36,11 @@ beamedge::client::ToggleSwitch::ToggleSwitch(QWidget *parent)
 
 QSize beamedge::client::ToggleSwitch::sizeHint() const
 {
-    const int height = std::max(16, this->fontMetrics().height());
+    const QFontMetrics metrics = this->fontMetrics();
+    const int glyph_height =
+        metrics.tightBoundingRect(QStringLiteral("中Ag")).height();
+    const int height = std::max(10, glyph_height > 0 ? glyph_height
+                                                     : metrics.capHeight());
     const int width = qRound(static_cast<double>(height) * kToggleBaseWidth /
                              kToggleBaseHeight);
     return QSize(width, height);
