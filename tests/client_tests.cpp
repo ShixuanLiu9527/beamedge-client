@@ -1296,7 +1296,8 @@ private slots:
         const double gain = 92.92;
         const double sensitivity_db = -42.0;
         const double sensitivity_linear = std::pow(10.0, sensitivity_db / 20.0);
-        const double full_scale_voltage = 20.0 * gain * sensitivity_linear;
+        const double full_scale_voltage =
+            beamedge::client::kAudioFullScalePressurePeakPa * gain * sensitivity_linear;
 
         const double pressure =
             beamedge::client::SoundPressurePaFromAdcVoltage(1.0, gain, sensitivity_db);

@@ -1196,11 +1196,17 @@ void beamedge::client::applyUiFont()
     QFont app_font;
     if (I18n::english())
     {
-        app_font.setFamilies({QStringLiteral("Segoe UI"),
+        // GitHub-style system sans stack for Latin text, with CJK fallbacks.
+        app_font.setFamilies({QStringLiteral("Segoe UI Variable Text"),
+                              QStringLiteral("Segoe UI"),
+                              QStringLiteral("Noto Sans"),
+                              QStringLiteral("Helvetica Neue"),
+                              QStringLiteral("Arial"),
                               QStringLiteral("Microsoft YaHei UI"),
                               QStringLiteral("Microsoft YaHei"),
-                              QStringLiteral("Noto Sans"),
-                              QStringLiteral("Noto Sans CJK SC")});
+                              QStringLiteral("Noto Sans SC")});
+        app_font.setPixelSize(14);
+        app_font.setHintingPreference(QFont::PreferNoHinting);
     }
     else
     {
@@ -1210,10 +1216,10 @@ void beamedge::client::applyUiFont()
                               QStringLiteral("Noto Sans SC"),
                               QStringLiteral("Noto Sans"),
                               QStringLiteral("Segoe UI")});
+        app_font.setPointSize(10);
+        app_font.setHintingPreference(QFont::PreferFullHinting);
     }
-    app_font.setPointSize(10);
     app_font.setStyleHint(QFont::SansSerif);
-    app_font.setHintingPreference(QFont::PreferFullHinting);
     app_font.setStyleStrategy(QFont::PreferAntialias);
     QApplication::setFont(app_font);
 }

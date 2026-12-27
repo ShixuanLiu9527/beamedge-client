@@ -23,6 +23,7 @@ namespace
         PlaybackAudioSource(const beamedge::client::WaveformBuffer *buffer,
                             double sourceRateHz, qint64 startSample, qint64 endSample,
                             double opAmpGain, double sensitivityDb,
+                            double outputScale,
                             const QAudioFormat &format, QObject *parent = nullptr)
             : QIODevice(parent), buffer_(buffer), source_rate_(sourceRateHz),
               out_rate_(format.sampleRate()), channels_(std::max(1, format.channelCount())),
@@ -30,7 +31,8 @@ namespace
                   std::max(1, format.bytesPerSample())),
               start_sample_(startSample), end_sample_(endSample),
               source_position_(static_cast<double>(startSample)),
-              op_amp_gain_(opAmpGain), sensitivity_db_(sensitivityDb)
+              op_amp_gain_(opAmpGain), sensitivity_db_(sensitivityDb),
+              output_scale_(outputScale)
         {
             this->open(QIODevice::ReadOnly);
         }
@@ -74,8 +76,11 @@ namespace
                 if (this->source_position_ >= static_cast<double>(this->end_sample_))
                     break;
                 const double sample_voltage = this->sampleAtPosition(this->source_position_, step);
-                const double pcm = beamedge::client::AudioPcmFromAdcVoltage(
+                const double pressure = beamedge::client::SoundPressurePaFromAdcVoltage(
                     sample_voltage, this->op_amp_gain_, this->sensitivity_db_);
+                const double pcm = std::clamp(
+                    pressure / beamedge::client::kAudioFullScalePressurePeakPa * this->output_scale_,
+                    -1.0, 1.0);
                 char *frame_out = data + frame * bytes_per_frame;
                 for (int channel = 0; channel < this->channels_; ++channel)
                     this->writeSample(frame_out + channel * this->bytes_per_sample_, pcm);
@@ -177,6 +182,7 @@ namespace
         double source_position_ = 0.0;
         double op_amp_gain_ = 1.0;
         double sensitivity_db_ = 0.0;
+        double output_scale_ = 1.0;
     };
 }
 
@@ -278,14 +284,26 @@ bool beamedge::client::PlaybackAudioPlayer::start(const WaveformBuffer *buffer,
         }
     }
 
+    double peak_pcm = 0.0;
+    for (qint64 index = startSample; index < endSample; ++index)
+    {
+        float voltage = 0.0f;
+        if (!buffer->sampleAt(index, &voltage))
+            continue;
+        const double pressure = SoundPressurePaFromAdcVoltage(voltage, opAmpGain, sensitivityDb);
+        const double pcm = pressure / kAudioFullScalePressurePeakPa;
+        if (std::isfinite(pcm))
+            peak_pcm = std::max(peak_pcm, std::abs(pcm));
+    }
+    const double output_scale = peak_pcm > 0.98 ? 0.98 / peak_pcm : 1.0;
     auto *source = new PlaybackAudioSource(buffer, sourceRateHz, startSample, endSample,
-                                           opAmpGain, sensitivityDb, format);
+                                           opAmpGain, sensitivityDb, output_scale, format);
     auto *sink = new QAudioSink(device, format, this);
     const qint64 buffer_bytes = format.bytesForDuration(60000);
     if (buffer_bytes > 0)
         sink->setBufferSize(static_cast<int>(
             std::min<qint64>(buffer_bytes, std::numeric_limits<int>::max())));
-    sink->setVolume(1.0);
+    sink->setVolume(this->volume_);
     connect(sink, &QAudioSink::stateChanged, this, [this, sink](QAudio::State state)
             {
                 if (this->sink_ != sink)
@@ -306,6 +324,15 @@ bool beamedge::client::PlaybackAudioPlayer::start(const WaveformBuffer *buffer,
         return false;
     }
     return true;
+}
+
+void beamedge::client::PlaybackAudioPlayer::setVolume(double volume)
+{
+    if (!std::isfinite(volume))
+        volume = 0.0;
+    this->volume_ = std::clamp(volume, 0.0, 1.0);
+    if (this->sink_ != nullptr)
+        this->sink_->setVolume(this->volume_);
 }
 
 void beamedge::client::PlaybackAudioPlayer::stop()

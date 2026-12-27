@@ -181,6 +181,7 @@ namespace beamedge
             QString activeNoBfChannel() const;
             void updateApplyFeedback();
             void updateHardwareFsUi();
+            void updateLeftPanelsForTab(int index);
             void updateSaveStatusUi();
             void updateStatusLabels();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
@@ -222,8 +223,11 @@ namespace beamedge
             void clearPlaybackRange();
             void startPlaybackAudio();
             void stopPlaybackAudio();
+            double effectivePlaybackVolume() const;
             void updatePlaybackUi();
             void updatePlaybackView();
+            void updatePlaybackInfoBar();
+            void updateScanPlaybackInfoBar();
             qint64 playbackDurationMs() const;
             QString formatPlaybackTime(qint64 ms) const;
 
@@ -278,13 +282,17 @@ namespace beamedge
             bool playbackRangeActive_ = false;
             qint64 playbackRangeStart_ = 0;
             qint64 playbackRangeEnd_ = 0;
-            bool playbackAudioEnabled_ = true;
+            bool playbackMuted_ = false;
+            int playbackVolumePercent_ = 100;
             double playbackOpAmpGain_ = 1.0;
             double playbackSensitivityDb_ = 0.0;
             PlaybackAudioPlayer *audioPlayer_ = nullptr;
             QString playbackPath_;
             QString playbackBeamformerKey_;
             QString playbackBeamformerChannel_;
+            double playbackLowerFrequencyHz_ = 0.0;
+            double playbackUpperFrequencyHz_ = 0.0;
+            bool playbackBandwidthValid_ = false;
             QVector<ScanFrame> scanPlaybackFrames_;
             QVector<qint64> scanPlaybackTimesMs_;
             int scanPlaybackIndex_ = 0;
@@ -294,6 +302,10 @@ namespace beamedge
             QString scanPlaybackPath_;
             QString scanPlaybackBeamformerKey_;
             QString scanPlaybackBeamformerChannel_;
+            double scanPlaybackSampleRateHz_ = 0.0;
+            double scanPlaybackLowerFrequencyHz_ = 0.0;
+            double scanPlaybackUpperFrequencyHz_ = 0.0;
+            bool scanPlaybackBandwidthValid_ = false;
             QString currentHost_;
             quint16 currentPort_ = 0;
             QString connectSource_;
@@ -474,7 +486,8 @@ namespace beamedge
             QDoubleSpinBox *yZeroRangeSpin_ = nullptr;
             QWidget *playbackBar_ = nullptr;
             QPushButton *playbackToggleButton_ = nullptr;
-            QPushButton *playbackAudioButton_ = nullptr;
+            QPushButton *playbackMuteButton_ = nullptr;
+            QSlider *playbackVolumeSlider_ = nullptr;
             QPushButton *playbackRangeButton_ = nullptr;
             QPushButton *playbackZoomInButton_ = nullptr;
             QPushButton *playbackZoomOutButton_ = nullptr;
@@ -482,9 +495,13 @@ namespace beamedge
             QPushButton *playbackPanRightButton_ = nullptr;
             QPushButton *playbackCloseButton_ = nullptr;
             QPushButton *playbackExportButton_ = nullptr;
+            QWidget *beamControlPanel_ = nullptr;
+            QWidget *scanControlPanel_ = nullptr;
             QWidget *playbackInfoBar_ = nullptr;
             QLabel *playbackFileLabel_ = nullptr;
             QLabel *playbackBeamformerLabel_ = nullptr;
+            QLabel *playbackSampleRateLabel_ = nullptr;
+            QLabel *playbackBandwidthLabel_ = nullptr;
             QSlider *playbackSlider_ = nullptr;
             QLabel *playbackTimeLabel_ = nullptr;
             QComboBox *scanModeCombo_ = nullptr;
@@ -499,6 +516,8 @@ namespace beamedge
             QWidget *scanPlaybackInfoBar_ = nullptr;
             QLabel *scanPlaybackFileLabel_ = nullptr;
             QLabel *scanPlaybackBeamformerLabel_ = nullptr;
+            QLabel *scanPlaybackSampleRateLabel_ = nullptr;
+            QLabel *scanPlaybackBandwidthLabel_ = nullptr;
             QSlider *scanPlaybackSlider_ = nullptr;
             QLabel *scanPlaybackTimeLabel_ = nullptr;
             WaveformWidget *waveformWidget_ = nullptr;

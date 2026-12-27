@@ -4,6 +4,7 @@
 #include <QFrame>
 #include <QString>
 
+class QHBoxLayout;
 class QLabel;
 class QToolButton;
 class QVBoxLayout;
@@ -22,8 +23,10 @@ namespace beamedge
             QVBoxLayout *contentLayout() const { return this->content_; }
             void setTitle(const QString &title);
             void setHelpText(const QString &text);
+            void addHeaderWidget(QWidget *widget);
 
         private:
+            QHBoxLayout *header_ = nullptr;
             QLabel *titleLabel_ = nullptr;
             QToolButton *helpButton_ = nullptr;
             QVBoxLayout *content_ = nullptr;

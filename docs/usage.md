@@ -55,10 +55,10 @@ The left side is the operation area. From top to bottom:
 
 - `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
-- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback.
-- `Spatial scan`: a scan toggle, scan recording, and scan playback.
+- `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback. Shown only on the `Output waveform` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
+- `Scan control`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
 
-The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
+The Connection & restart and Algorithm parameters panels are shown on both tabs. The `?` help icon in the `Beam control` and `Spatial scan` headers shows the corresponding hint when hovered.
 
 The right side contains tabs:
 
@@ -74,7 +74,7 @@ The top `File`, `Tools`, `Settings` and `Help` buttons provide common actions:
 
 | Action | Menu | Shortcut |
 | :--- | :--- | :--- |
-| Open BF/scan playback | File -> Open playback... | `Ctrl+O` |
+| Open BF/scan playback | File -> Open... | `Ctrl+O` |
 | Recent recordings | File -> Recent recordings | - |
 | Open recording folder | File -> Open recording folder | - |
 | Open log folder | File/Tools -> Open log folder | `Ctrl+L` |
@@ -189,7 +189,7 @@ Modifying these two values immediately updates the beam-pointing marker on the h
 
 ### 5.4 BF Recording
 
-`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required; when recording starts the active beamformer is bound and written to the header `beamformer` field. `Open playback...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
+`Start recording` below `Apply pointing` records the BF stream to `.ebf`. A server connection is required; when recording starts the active beamformer is bound and written to the header `beamformer` field. `Open...` next to it opens a `.ebf`/`.part` file for playback. The recording directory is configured in Settings -> `Client` -> `Recording`; see Section 8 for file naming and finalization details.
 
 ## 6. Spatial Scan
 
@@ -216,8 +216,8 @@ Heat map notes:
 ### 6.1 Scan Recording, Playback and CSV
 
 - The display-mode selector above the heat map switches between `SPL` (dB SPL) and `Sound pressure` (Pa). Sound pressure mode converts `p = 20e-6 * 10^(spl_dB/20)` Pa only for display.
-- `Start recording` in the `Spatial scan` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
-- `Open playback...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name and beamformer (or `Unknown` when an older file lacks the field), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
+- `Start recording` in the `Scan control` group records the scan SPL stream as `task<task ID>_scan<index>.escn`. Only dB SPL is stored, as int32 milli-dB; sound pressure is derived for display. The active beamformer is bound at recording start and written to the header `beamformer` field. While recording, the button becomes a highlighted `Stop recording`; after stopping it shows `Saving...` while the file is finalized on the writer thread, and the saved path is written to the log and status bar.
+- `Open...` opens a `.escn`/`.part` file. The spatial scan page then shows a top info bar with the file name, beamformer (or `Unknown` when an older file lacks the field), sample rate and bandwidth (or `-` when missing), plus the scan playback bar with play/pause, frame index, relative time, a frame slider, `Export CSV...` and `Exit playback`. Live scan data continues to be received and recorded but does not replace the playback frame.
 - `Export CSV...` in the scan playback bar exports the **currently displayed scan frame** as exactly three columns: `alt,az,spl_db`. This is always dB SPL; the display mode does not change the exported values.
 
 ### 6.2 Inference Result Bar Chart
@@ -326,8 +326,8 @@ Only BF waveforms are recorded in `.ebf`. Spatial scan SPL is stored separately 
 
 Playback can be opened through the following entry points:
 
-- Top-bar `File` button -> `Open playback...`, shortcut `Ctrl+O`.
-- `Open playback...` next to `Start recording` in the `Beam control` group.
+- Top-bar `File` button -> `Open...`, shortcut `Ctrl+O`.
+- `Open...` next to `Start recording` in the `Beam control` group.
 - Command line `--playback <file>`.
 
 The file dialog starts in the recording directory configured in Settings.
@@ -348,11 +348,14 @@ The top playback info bar shows:
 
 - File name: hovering shows the full path.
 - Beamformer: shows `beamformer` from the file header; older files without the field show `Unknown`.
+- Sample rate: the actual sample rate of the recording.
+- Bandwidth: the recorded passband range `lower–upper Hz`; older files without passband fields show `-`.
 
 The playback control bar contains:
 
 - `Play` / `Pause`: plays or pauses. Playback pauses automatically at the end.
-- `Play audio`: enables/disables playback audio; on by default and the last state is remembered.
+- `Mute`: mutes or unmutes playback audio.
+- Volume slider: adjusts playback volume (0%-100%); both mute state and volume are remembered. It only affects this application's playback and does not change the system volume or system mute state.
 - `Time range...`: opens the time range selection dialog.
 - `-` / `+`: zoom the time axis out or in.
 - `<` / `>`: move the waveform view left or right.
@@ -426,7 +429,7 @@ Inference tensors are pushed separately and are not written to `.ebf`; the infer
 
 ### 9.5 Audio Playback
 
-`.ebf` waveform playback can play audio at the same time. The client converts BF samples (Q16.16, instantaneous ADC-measurement voltage in V) to sound pressure in Pa using the calibration in the file header:
+`.ebf` waveform playback plays audio; adjust it with the `Mute` button or the volume slider. The client converts BF samples (Q16.16, instantaneous ADC-measurement voltage in V) to sound pressure in Pa using the calibration in the file header:
 
 ```text
 p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
@@ -434,7 +437,7 @@ p = V / (op_amp_gain * 10^(sensitivity_at_1khz_db / 20))
 
 The pressure waveform is resampled from the recording sample rate to the audio output device format (the source rate is used directly when the device supports it; otherwise it is resampled to a supported rate while preserving pitch and duration). New `.ebf` recordings save the server's `op_amp_gain` and `sensitivity_at_1khz_db`. Older files without calibration fields fall back to the current server calibration, then to defaults of gain 1.0 and sensitivity 0 dB.
 
-Digital full-scale peak (0 dBFS) corresponds to 20 Pa peak (120 dB SPL peak); for example, a 94 dB SPL RMS sine wave is about -23 dBFS. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
+Digital full-scale peak (0 dBFS) corresponds to 0.05 Pa peak (about 68 dB SPL peak) so lower-level recordings remain clearly audible; when playback starts the current range peak is scanned and, if it exceeds 98% of full scale, the whole segment is scaled down proportionally to avoid clipping. The actual audible loudness also depends on system volume and speaker/headphone sensitivity. The playback volume slider and mute button only control this application's audio output and do not change the Windows system volume or system mute state. Audio starts, stops, and repositions together with play/pause, seeking and time-range selection. `.escn` scan recordings contain only an SPL grid and no time-domain waveform, so audio playback is not available for them.
 
 ## 10. Software Settings
 
