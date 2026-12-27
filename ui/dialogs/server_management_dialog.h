@@ -3,10 +3,14 @@
 
 #include <QDialog>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QList>
 #include <QQueue>
 #include <QString>
+#include <QStringList>
+#include <QVector>
 
 #include "core/parameter_limits.h"
 #include "core/server_release_client.h"
@@ -15,9 +19,11 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
+class QScrollArea;
+class QVBoxLayout;
+class QWidget;
 class QTabWidget;
 class QTimer;
 
@@ -113,6 +119,22 @@ namespace beamedge
                 int timeoutMs = 5000;
             };
 
+            struct ArrayInfoField
+            {
+                QString key;
+                QWidget *editor = nullptr;
+                QJsonValue original;
+            };
+
+            struct ArrayElementRow
+            {
+                QJsonObject original;
+                QVector<QWidget *> editors;
+            };
+
+            void rebuildArrayEditor();
+            QJsonObject buildArrayConfigFromEditor() const;
+
             void appendLog(const QString &text);
             void updateControls();
             void updateServerStatusLabel();
@@ -197,7 +219,12 @@ namespace beamedge
             QString modelToken_;
 
             // Device config tab
-            QPlainTextEdit *arrayEdit_ = nullptr;
+            QScrollArea *arrayScrollArea_ = nullptr;
+            QJsonObject arrayConfigTemplate_;
+            QJsonObject pendingArrayConfig_;
+            QVector<ArrayInfoField> arrayInfoFields_;
+            QStringList arrayElementKeys_;
+            QVector<ArrayElementRow> arrayElementRows_;
             QLabel *arrayStatusLabel_ = nullptr;
             QPushButton *readArrayButton_ = nullptr;
             QPushButton *applyArrayButton_ = nullptr;
