@@ -801,6 +801,7 @@
   "互斥控制: 切换到空间扫描, 停止波束形成器": "Mutual exclusion: switched to Spatial scan, stopping beamformer",
   "互斥控制: 正在停止波束形成器": "Mutual exclusion: stopping beamformer",
   "互斥控制": "Mutual exclusion",
+  "互斥模式": "Mutual exclusion mode",
   "开启后，切换右侧界面时自动执行互斥控制：切换到 输出波形 会关闭空间扫描，切换到 空间扫描 会停止波束形成器。切换后等待约 400 ms 稳定才开始执行，快速来回切换不会改变当前设置；录制期间会跳过会停止波束形成器的操作。": "When enabled, switching the main view applies mutual exclusion: switching to Output waveform disables spatial scan, and switching to Spatial scan stops the beamformer. Actions run after about 400 ms of stable selection; rapid back-and-forth switching does not change current settings. Operations that stop the beamformer are skipped while recording.",
   "切换标签页时自动关闭另一模式；过快切换会被忽略.": "Automatically disables the other mode on tab switch; rapid switching is ignored.",
   "取消静音": "Unmute",

@@ -460,6 +460,9 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         "快速来回切换不会改变当前设置；波束形成器录制期间会跳过停止波束形成器，"
         "空间扫描录制期间会跳过关闭空间扫描。");
     this->mutualExclusionSwitch_->setToolTip(mutual_exclusion_tooltip);
+    auto *mutual_exclusion_label = new QLabel(I18N("互斥模式"));
+    mutual_exclusion_label->setToolTip(mutual_exclusion_tooltip);
+    performance_row->addWidget(mutual_exclusion_label);
     performance_row->addWidget(this->mutualExclusionSwitch_);
     performance_row->addStretch(1);
     performance_panel->contentLayout()->addLayout(performance_row);
