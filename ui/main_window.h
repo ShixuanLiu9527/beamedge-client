@@ -46,6 +46,7 @@ namespace beamedge
         class InferenceBarWidget;
         class PlaybackAudioPlayer;
         class ToggleSwitch;
+        class UpdaterControlClient;
 
         class MainWindow : public QMainWindow
         {
@@ -341,6 +342,10 @@ namespace beamedge
             bool settingsApplyActive_ = false;
             bool settingsApplyFailed_ = false;
             QString settingsApplyError_;
+            QString powerMode_ = QStringLiteral("performance");
+            bool powerStatusValid_ = false;
+            bool powerModePreferenceSynced_ = false;
+            bool standbyStatusErrorLogged_ = false;
             bool recordingUi_ = false;
             bool recordingFinalizing_ = false;
             bool recordingFinalizeNotify_ = false;
@@ -393,6 +398,7 @@ namespace beamedge
             QTimer *playbackTimer_ = nullptr;
             QTimer *scanPlaybackTimer_ = nullptr;
             QTimer *mutualExclusionTimer_ = nullptr;
+            UpdaterControlClient *standbyClient_ = nullptr;
             int mutualExclusionStableTab_ = -1;
             bool mutualExclusionBfOn_ = false;
             bool mutualExclusionScanOn_ = false;

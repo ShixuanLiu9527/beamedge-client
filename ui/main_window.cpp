@@ -76,6 +76,7 @@
 #include "core/inference_utils.h"
 #include "core/update_checker.h"
 #include "net/control_client.h"
+#include "net/updater_control_client.h"
 #include "record/recording_naming.h"
 #include "record/recording_writer.h"
 #include "record/scan_csv.h"
@@ -656,10 +657,50 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
     : QMainWindow(parent)
 {
     this->config_ = config;
+    if (isValidPowerMode(this->config_.powerMode))
+        this->powerMode_ = this->config_.powerMode;
     this->syncServerScanDefaults_ = configCreated;
     this->algorithmValues_ = this->configAlgorithmValues();
     this->taskId_ = makeTaskId(QDateTime::currentSecsSinceEpoch());
     this->audioPlayer_ = new PlaybackAudioPlayer(this);
+    this->standbyClient_ = new UpdaterControlClient(this);
+    connect(this->standbyClient_, &UpdaterControlClient::finished, this,
+            [this](bool ok, int error, const QString &cmd, const QString &info,
+                   const QJsonObject &params)
+            {
+                if (ok)
+                {
+                    if (cmd == QStringLiteral("get_standby_status"))
+                    {
+                        this->standbyStatusErrorLogged_ = false;
+                    }
+                    else
+                    {
+                        this->standbyStatusErrorLogged_ = false;
+                        this->logMessage(QStringLiteral("FPGA standby request %1: state=%2")
+                                             .arg(cmd, params.value(QStringLiteral("state")).toString()));
+                    }
+                }
+                else if (cmd == QStringLiteral("get_standby_status"))
+                {
+                    if (!this->standbyStatusErrorLogged_)
+                    {
+                        this->standbyStatusErrorLogged_ = true;
+                        this->logMessage(QStringLiteral("FPGA standby status unavailable: error=%1 %2")
+                                             .arg(error)
+                                             .arg(I18n::englishText(info)));
+                    }
+                }
+                else
+                {
+                    this->logMessage(QStringLiteral("FPGA standby request %1 failed: error=%2 %3")
+                                         .arg(cmd)
+                                         .arg(error)
+                                         .arg(I18n::englishText(info)));
+                }
+                if (this->settingsDialog_ != nullptr)
+                    this->settingsDialog_->handleStandbyResult(ok, error, cmd, info, params);
+            });
 
     QSettings settings;
     qRegisterMetaType<QJsonObject>("QJsonObject");
@@ -2982,6 +3023,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     this->applyRedirectPending_ = false;
     this->algorithmSyncAttempted_ = false;
     this->appliedAlgorithmValid_ = false;
+    this->powerModePreferenceSynced_ = false;
     this->appliedBeamformerValid_ = false;
     this->appliedRedirectValid_ = false;
     if (!connected)
@@ -3121,6 +3163,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->scanTogglePending_ = false;
             this->updateScanControlsUi();
         }
+        else if (cmd == QStringLiteral("set_power_mode"))
+        {
+            this->logMessage(QStringLiteral("Set power mode failed: ") + I18n::englishText(info));
+            if (this->settingsDialog_ != nullptr)
+                this->settingsDialog_->setPowerModeError(I18n::englishText(info));
+            this->sendCommand(QStringLiteral("get_status"));
+        }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
             ((cmd == QStringLiteral("enable_scan") ||
@@ -3200,6 +3249,32 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->mutualExclusionScanOn_ = true;
         if (this->deviceRunning_)
             this->mutualExclusionBfOn_ = true;
+        const QString power_mode = params.value(QStringLiteral("power_mode")).toString().trimmed();
+        if (!power_mode.isEmpty())
+        {
+            this->powerMode_ = power_mode;
+            this->powerStatusValid_ = true;
+        }
+        else
+        {
+            this->powerStatusValid_ = false;
+        }
+        if (this->settingsDialog_ != nullptr)
+            this->settingsDialog_->setPowerStatus(this->powerMode_, this->powerStatusValid_);
+        if (this->powerStatusValid_ && this->serverReady() &&
+            !this->powerModePreferenceSynced_)
+        {
+            this->powerModePreferenceSynced_ = true;
+            const QString preferred = this->config_.powerMode;
+            if (isValidPowerMode(preferred) && preferred != this->powerMode_)
+            {
+                QJsonObject power_params;
+                power_params["mode"] = preferred;
+                this->logMessage(QStringLiteral("Restoring saved power mode: %1")
+                                     .arg(preferred));
+                this->sendCommand(QStringLiteral("set_power_mode"), power_params);
+            }
+        }
         this->syncMutualExclusionMemory();
         this->applyInferenceMetadata(params);
         const QString reported_beamformer =
@@ -3291,9 +3366,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                 this->config_.scanPointsHalf = std::max(1, std::min(points, 10000));
             if (read_double_value(QStringLiteral("scan_alt_min"), &alt_min) && alt_min > 0.0)
                 this->config_.scanAltMinDeg = std::max(1.0, std::min(alt_min, 90.0));
-            const QString algorithm = params.value(QStringLiteral("scan_algorithm")).toString();
-            if (algorithm == QStringLiteral("cbf") || algorithm == QStringLiteral("mvdr_dl"))
-                this->config_.scanAlgorithm = algorithm;
+            this->config_.scanAlgorithm = QStringLiteral("cbf");
             const QString taper = params.value(QStringLiteral("scan_taper")).toString();
             if (taper == QStringLiteral("chebyshev") || taper == QStringLiteral("none"))
                 this->config_.scanTaper = taper;
@@ -3446,6 +3519,29 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     {
         this->scanTogglePending_ = false;
     }
+    else if (cmd == QStringLiteral("set_power_mode"))
+    {
+        const QString mode = params.value(QStringLiteral("mode")).toString().trimmed();
+        this->powerModePreferenceSynced_ = true;
+        this->logMessage(QStringLiteral("Power mode applied: %1")
+                             .arg(mode.isEmpty() ? QStringLiteral("-") : mode));
+        if (isValidPowerMode(mode) && mode != this->config_.powerMode)
+        {
+            AppConfig updated = this->config_;
+            updated.powerMode = mode;
+            QString save_error;
+            if (saveAppConfig(updated, &save_error))
+            {
+                this->config_ = updated;
+                this->logMessage(QStringLiteral("Saved power mode: %1").arg(mode));
+            }
+            else
+            {
+                this->logMessage(QStringLiteral("Failed to save power mode: ") +
+                                 I18n::englishText(save_error));
+            }
+        }
+    }
     else if (cmd == QStringLiteral("restart_server"))
     {
         this->statusBar()->showMessage(I18N("服务器正在重启, 等待重新连接..."), 6000);
@@ -3465,7 +3561,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     if (cmd == QStringLiteral("start") || cmd == QStringLiteral("stop") ||
         cmd == QStringLiteral("reset") || cmd == QStringLiteral("change_beamformer") ||
         cmd == QStringLiteral("redirect") || cmd == QStringLiteral("enable_scan") ||
-        cmd == QStringLiteral("disable_scan"))
+        cmd == QStringLiteral("disable_scan") || cmd == QStringLiteral("set_power_mode"))
     {
         this->sendCommand(QStringLiteral("get_status"));
     }
@@ -3801,10 +3897,10 @@ void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
     QJsonObject params;
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);
-    params["algorithm"] = this->config_.scanAlgorithm;
+    params["algorithm"] = QStringLiteral("cbf");
     params["weighting"] = this->config_.scanWeighting;
-    this->logMessage(LOG("Enabling scan (%1): algorithm=%2, points=%3, alt_min=%4 deg, weighting=%5")
-                         .arg(reason, this->config_.scanAlgorithm)
+    this->logMessage(LOG("Enabling scan (%1): algorithm=cbf, points=%2, alt_min=%3 deg, weighting=%4")
+                         .arg(reason)
                          .arg(points)
                          .arg(alt_min, 0, 'f', 1)
                          .arg(this->config_.scanWeighting));
@@ -3826,8 +3922,7 @@ void beamedge::client::MainWindow::onScanToggleClicked()
         this->sendCommand(QStringLiteral("disable_scan"));
     else
     {
-        if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
-            this->sendChangeScanTaperCommand(QStringLiteral("user enabled"));
+        this->sendChangeScanTaperCommand(QStringLiteral("user enabled"));
         this->sendEnableScanCommand(QStringLiteral("user enabled"));
     }
 }
@@ -5019,6 +5114,7 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
                            this->config_.scanAlgorithm,
                            this->config_.scanTaper,
                            this->config_.scanWeighting);
+    dialog.setPowerStatus(this->powerMode_, this->powerStatusValid_);
     dialog.setServerReady(this->serverReady());
     dialog.setCurrentTab(tab_index);
     this->settingsDialog_ = &dialog;
@@ -5072,6 +5168,37 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
                 dialog.reject();
                 this->onMockClicked();
             });
+    connect(&dialog, &SettingsDialog::powerModeRequested, this, [this](const QString &mode)
+            {
+                QJsonObject params;
+                params["mode"] = mode;
+                this->logMessage(QStringLiteral("Set power mode: %1").arg(mode));
+                this->sendCommand(QStringLiteral("set_power_mode"), params);
+            });
+    connect(&dialog, &SettingsDialog::standbyStatusRefreshRequested, this, [this]()
+            {
+                if (this->standbyClient_ == nullptr || this->standbyClient_->isActive())
+                    return;
+                const QString host = this->currentHost_.isEmpty() ? this->config_.host
+                                                                  : this->currentHost_;
+                this->standbyClient_->request(host, this->config_.updatePort,
+                                              QStringLiteral("get_standby_status"),
+                                              QJsonObject(), 5000);
+            });
+    connect(&dialog, &SettingsDialog::standbyActionRequested, this, [this](const QString &cmd)
+            {
+                if (this->standbyClient_ == nullptr || this->standbyClient_->isActive())
+                    return;
+                const QString host = this->currentHost_.isEmpty() ? this->config_.host
+                                                                  : this->currentHost_;
+                QJsonObject params;
+                params["token"] = this->config_.updateToken.trimmed();
+                this->logMessage(QStringLiteral("FPGA standby request: %1").arg(cmd));
+                this->standbyClient_->request(host, this->config_.updatePort, cmd,
+                                              params, 5000);
+            });
+    if (this->serverReady())
+        this->sendCommand(QStringLiteral("get_status"));
     dialog.exec();
     const AppConfig dialog_config = dialog.config();
     if (dialog_config.language != this->config_.language ||
@@ -5199,7 +5326,7 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
             }
             if (scan_enable_changed && this->scanEnabled_)
             {
-                if (!taper_sent && this->config_.scanAlgorithm == QStringLiteral("cbf"))
+                if (!taper_sent)
                 {
                     this->sendChangeScanTaperCommand(QStringLiteral("scan settings changed, auto restart"));
                     ++this->settingsPendingScanAcks_;
@@ -6765,8 +6892,7 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
             this->logMessage(QStringLiteral(
                 "Mutual exclusion: switching to Spatial scan, enabling spatial scan"));
             this->statusBar()->showMessage(I18N("互斥控制: 正在开启空间扫描"), 4000);
-            if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
-                this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
+            this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
             this->sendEnableScanCommand(QStringLiteral("mutual exclusion"));
         }
     }

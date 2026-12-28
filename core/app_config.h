@@ -15,6 +15,13 @@ namespace beamedge
         inline QString defaultScanTaper() { return QStringLiteral("chebyshev"); }
         inline double defaultScanTaperSidelobeDb() { return 30.0; }
         inline QString defaultScanWeighting() { return QStringLiteral("Z"); }
+        inline QString defaultPowerMode() { return QStringLiteral("performance"); }
+        inline bool isValidPowerMode(const QString &mode)
+        {
+            return mode == QStringLiteral("performance") ||
+                   mode == QStringLiteral("balanced") ||
+                   mode == QStringLiteral("low_power");
+        }
 
         struct AppConfig
         {
@@ -27,6 +34,7 @@ namespace beamedge
             bool autoReconnect = true;
             bool checkUpdatesOnStartup = true;
             bool mutualExclusion = false;
+            QString powerMode = defaultPowerMode();
             int heartbeatIntervalMs = 2000;
             int heartbeatTimeoutMs = 8000;
             int dataTimeoutMs = 10000;

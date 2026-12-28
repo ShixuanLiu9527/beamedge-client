@@ -114,6 +114,8 @@ namespace
         const QJsonObject performance = root.value(QStringLiteral("performance")).toObject();
         config.mutualExclusion =
             ReadBool(performance, QStringLiteral("mutual_exclusion"), config.mutualExclusion);
+        config.powerMode =
+            ReadString(performance, QStringLiteral("power_mode"), config.powerMode);
 
         const QJsonObject waveform = root.value(QStringLiteral("waveform")).toObject();
         config.historySeconds = ReadInt(waveform, QStringLiteral("history_seconds"), config.historySeconds);
@@ -186,8 +188,11 @@ namespace
         config.heatmapResolution = qBound(64, config.heatmapResolution, 1024);
         config.scanPointsHalf = qBound(1, config.scanPointsHalf, 10000);
         config.scanAltMinDeg = qBound(1.0, config.scanAltMinDeg, 90.0);
-        if (config.scanAlgorithm != QStringLiteral("mvdr_dl") && config.scanAlgorithm != QStringLiteral("cbf"))
-            config.scanAlgorithm = QStringLiteral("cbf");
+        config.powerMode = config.powerMode.trimmed().toLower();
+        if (!beamedge::client::isValidPowerMode(config.powerMode))
+            config.powerMode = beamedge::client::defaultPowerMode();
+        // BeamEdge Server v1.3.3+ implements CBF-only spatial scanning.
+        config.scanAlgorithm = QStringLiteral("cbf");
         config.scanTaper = config.scanTaper.trimmed().toLower();
         if (config.scanTaper != QStringLiteral("chebyshev") && config.scanTaper != QStringLiteral("none"))
             config.scanTaper = beamedge::client::defaultScanTaper();
@@ -252,6 +257,7 @@ namespace
 
         QJsonObject performance;
         performance["mutual_exclusion"] = config.mutualExclusion;
+        performance["power_mode"] = config.powerMode;
 
         QJsonObject waveform;
         waveform["history_seconds"] = config.historySeconds;

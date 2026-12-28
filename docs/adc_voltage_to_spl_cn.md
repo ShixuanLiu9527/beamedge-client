@@ -142,7 +142,7 @@ $$
 频点 `k` 使用的协方差矩阵 `R(k)` 经过频域平滑, 平滑权重之和为 1, 因此带内功率
 总和保持不变.
 
-**CBF 扫描** (`enable_scan` 时 `algorithm="cbf"`):
+**CBF 扫描** (`enable_scan`):
 
 - 空间加权向量归一化满足权重之和为 1:
 
@@ -178,43 +178,109 @@ $$
 `P_k^CBF(s) = E[|X_s(k)|^2]`. 对于来自方向 `s` 的相干平面波, 各通道频谱经导向
 对齐并由归一化加权合成后, `P_k^CBF(s) ≈ |X_s(k)|^2`.
 
-**MVDR-DL / Capon 扫描** (默认 `algorithm="mvdr_dl"`):
+扫描路径使用上述 CBF 功率估计. `enable_scan` 中的 `algorithm` 字段会被忽略,
+扫描始终使用 CBF.
 
-- 使用原始导向矢量 `a_{k,s}`, 不做加权归一化.
-- 通过对角加载将条件数限制在 `10^3`:
+### 5.1.1 CBF 扫描功率的高效维护
+
+服务器在数据块到来时维护每个候选扫描方向、每个频点的 CBF 功率. 令
 
 $$
-\lambda_k
-=\max\left(0,\frac{\lambda_{\max}(\mathbf{R}(k))}{10^3}
--\lambda_{\min}(\mathbf{R}(k))\right),
+\mathbf{W}(k)
+=\left[\mathbf{w}_{k,1},\ldots,\mathbf{w}_{k,S}\right]
+\in\mathbb{C}^{M\times S}
+$$
+
+为频点 `k` 上 `S` 个扫描方向的 CBF 权矩阵, `X_t(k)` 为第 `t` 个数据块的
+通道频谱向量 (`M` 维复向量). 协方差指数滑动平均以及内部频点的频域平滑为:
+
+$$
+\bar{\mathbf{R}}_t(k)
+=(1-\alpha)\bar{\mathbf{R}}_{t-1}(k)
++\alpha\mathbf{X}_t(k)\mathbf{X}_t(k)^H
+$$
+
+$$
+\mathbf{R}_t(k)
+=\beta_{-1}\bar{\mathbf{R}}_t(k-1)
++\beta_0\bar{\mathbf{R}}_t(k)
++\beta_1\bar{\mathbf{R}}_t(k+1)
+$$
+
+其中 `α = 2/(N_snap + 1)` 是协方差指数滑动平均系数, `β_0 = γ`,
+`β_{-1} = β_1 = (1 - γ)/2` 是频域平滑权重; `N_snap` 为 `snapshot_window_size`,
+`γ` 为 `covariance_average_index` (默认 `0.8`). 边界频点 `k <= 1` 和 Nyquist
+频点 `k = N/2` 使用均值协方差 `R_bar_t(k)`, 而不是平滑后的 `R_t(k)`.
+
+定义单频点 CBF 功率向量:
+
+$$
+\mathbf{p}_t(k)
+=\operatorname{diag}\left(
+\mathbf{W}(k)^H\mathbf{R}_t(k)\mathbf{W}(k)
+\right)
+=\left[P_{k,t}^{\mathrm{CBF}}(s)\right]_{s=1}^{S}
+$$
+
+其中 `diag(.)` 取矩阵对角元素, `|.|^2` 表示逐元素模平方. 由于协方差更新和
+频域平滑对 `X_t(k) X_t(k)^H` 都是线性的, 单频点功率向量满足精确递推:
+
+$$
+\mathbf{p}_t(k)
+=(1-\alpha)\mathbf{p}_{t-1}(k)
++\alpha\mathbf{g}_t(k)
+$$
+
+$$
+\mathbf{g}_t(k)
+=\beta_{-1}\left|\mathbf{W}(k)^H\mathbf{X}_t(k-1)\right|^{\circ 2}
++\beta_0\left|\mathbf{W}(k)^H\mathbf{X}_t(k)\right|^{\circ 2}
++\beta_1\left|\mathbf{W}(k)^H\mathbf{X}_t(k+1)\right|^{\circ 2}
+$$
+
+对于边界频点 `k <= 1` 和 Nyquist 频点, 递推退化为
+`g_t(k) = |W(k)^H X_t(k)|^2`.
+
+对每个内部频点, 当前数据块相关的投影矩阵通过一次矩阵乘法计算:
+
+$$
+\mathbf{Y}_t(k)
+=\mathbf{W}(k)^H
+\left[\mathbf{X}_t(k-1),\mathbf{X}_t(k),\mathbf{X}_t(k+1)\right]
+\in\mathbb{C}^{S\times 3}
+$$
+
+随后由 `Y_t(k)` 的三列按权重求模平方和得到 `g_t(k)`.
+算法线程为每个数据块计算通道 FFT 频谱, 并捕获轻量的频谱快照 (扫描频带及左右
+各一个相邻频点), 按扫描输出节拍与扫描元数据一起批量发布; 扫描线程按时间顺序用
+上述递推处理每个数据块, 并复用共享 worker 线程池; CBF 投影只在扫描路径中计算.
+主波束形成器关闭时扫描可使用所有可用 worker; 主波束形成器开启时扫描最多使用
+`SCAN_MAX_WORKER_CHUNKS` 个 worker, 在共享线程池中优先保障主波束形成.
+
+只有主波束形成器需要时才更新协方差矩阵; 仅扫描模式跳过协方差矩阵更新, 直接
+使用已计算的频谱进行扫描更新. 创建新的扫描权计划, 拟合参数
+变化, 或数据块 epoch 不连续时, 如果存在协方差快照则由该帧协方差快照初始化
+`p_t(k)`, 仅扫描 CBF 模式下则由最新数据块频谱初始化:
+
+$$
+\mathbf{p}_t(k)
+=\operatorname{diag}\left(
+\mathbf{W}(k)^H\mathbf{R}_t(k)\mathbf{W}(k)
+\right)
+$$
+
+扫描线程读取 `p_t(k)` 并形成计权扫描输出:
+
+$$
+\mathbf{P}_{\mathrm{scan},w}
+=\sum_{k\in\mathcal{B}}G_w(f_k)\mathbf{p}_t(k),
 \qquad
-\mathbf{R}_{\mathrm{loaded}}(k)=\mathbf{R}(k)+\lambda_k\mathbf{I}
+\mathbf{P}_{\mathrm{scan},w}\in\mathbb{R}^{S}
 $$
 
-- 单频点 Capon 功率为:
-
-$$
-P_k^{\mathrm{MVDR}}(s)
-=\frac{1}{\mathbf{a}_{k,s}^H\mathbf{R}_{\mathrm{loaded}}(k)^{-1}\mathbf{a}_{k,s}}
-$$
-
-- 如果协方差尚未累计满 `M` 次更新 (`update_count < M`), 或某个频点的特征分解/
-  分母无效, 该频点回退到均匀 CBF:
-
-$$
-P_k^{\mathrm{fallback}}(s)
-=\frac{1}{M^2}\mathbf{a}_{k,s}^H\mathbf{R}(k)\mathbf{a}_{k,s}
-$$
-
-- 扫描总功率为:
-
-$$
-P_{\mathrm{scan}}(s)=\sum_{k\in\mathcal{B}}P_k(s)
-$$
-
-在高信噪比平面波的声源峰值方向上, `P_k^MVDR(s) ≈ |X_s(k)|^2`; 残余噪声和对角
-加载会带来少量偏置, 低信噪比时更明显. 因此基于 Parseval 的 SPL 标定公式同时
-适用于 CBF 和 MVDR-DL 扫描功率.
+其中 `G_w(f_k)` 为频率计权功率增益. 该结果与按方向逐一求和
+`G_w(f_k) w_{k,s}^H R_t(k) w_{k,s}` 相等, 同时避免在扫描线程中对每个扫描
+方向重新计算协方差二次型.
 
 ### 5.2 频率计权
 
@@ -227,8 +293,8 @@ P_{\mathrm{scan},w}(s)
 G_w(f_k)=10^{L_w(f_k)/10}
 $$
 
-其中 `P_k(s)` 是单频点 CBF 或 MVDR-DL 扫描功率, `L_w(f_k)` 是频点处的计权响应
-(dB). 同一组频点权重同时适用于 CBF 和 MVDR-DL 扫描, SPL 标定偏移不变.
+其中 `P_k(s)` 是单频点 CBF 扫描功率, `L_w(f_k)` 是频点处的计权响应 (dB). SPL
+标定偏移不变.
 
 - **Z 计权**: 所有频率 `L_Z(f) = 0 dB`, `G_Z(f) = 1`, 即不记权 (平坦响应).
 - **A 计权** (IEC 61672):
@@ -258,8 +324,9 @@ A 和 B 计权在 1 kHz 处归一化为 `0 dB`, 因此 1 kHz 校准器在 Z/A/B 
 
 ### 5.3 实现说明
 
-- 代码按协方差形式 `w^H R w` 直接计算 CBF 功率, 不会为每个扫描方向单独构造
-  波束输出时域信号; 上面的 `X_s(k)` 是对应方向的等价声源频谱表示.
+- CBF 功率由协方差形式 `w^H R w` 定义; 扫描线程利用逐块频谱快照维护其等价的
+  逐频点功率, 详见 5.1.1 节. 不会为每个扫描方向单独构造波束输出时域信号;
+  上面的 `X_s(k)` 是对应方向的等价声源频谱表示.
 - `SCAN_DATA` 的最小/最大值归一化载荷携带 dB SPL 数值 (数据头
   `min_power_mdb` / `max_power_mdb` 为 mdB SPL), 报文布局见
   [网络协议](protocol_cmd_cn.md).
