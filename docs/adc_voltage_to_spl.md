@@ -147,7 +147,7 @@ $$
 The covariance matrix `R(k)` used at bin `k` is frequency-smoothed with weights
 summing to one, preserving the summed in-band power.
 
-**CBF scan** (`enable_scan` with `algorithm="cbf"`):
+**CBF scan** (`enable_scan`):
 
 - The spatial taper vector is normalized so that its weights sum to one:
 
@@ -185,44 +185,120 @@ time-smoothed covariance used by the server, `P_k^CBF(s) = E[|X_s(k)|^2]`.
 For a coherent plane wave from direction `s`, the channel spectra align after
 steering and the normalized taper yields `P_k^CBF(s) ≈ |X_s(k)|^2`.
 
-**MVDR-DL / Capon scan** (default `algorithm="mvdr_dl"`):
+The scan path uses this CBF power estimator. The `algorithm` field in
+`enable_scan` is ignored; scanning always uses CBF.
 
-- Use raw steering `a_{k,s}` without taper normalization.
-- Diagonal loading caps the condition number at `10^3`:
+### 5.1.1 Efficient CBF Scan Power Maintenance
+
+The server maintains the per-bin CBF power for every candidate scan direction
+as blocks arrive. Let
 
 $$
-\lambda_k
-=\max\left(0,\frac{\lambda_{\max}(\mathbf{R}(k))}{10^3}
--\lambda_{\min}(\mathbf{R}(k))\right),
+\mathbf{W}(k)
+=\left[\mathbf{w}_{k,1},\ldots,\mathbf{w}_{k,S}\right]
+\in\mathbb{C}^{M\times S}
+$$
+
+be the CBF scan weight matrix of bin `k` for the `S` scan directions, and let
+`X_t(k)` be the channel spectrum vector of block `t` (an `M`-element complex vector).
+The covariance EWMA and, for interior bins, the frequency smoothing are:
+
+$$
+\bar{\mathbf{R}}_t(k)
+=(1-\alpha)\bar{\mathbf{R}}_{t-1}(k)
++\alpha\mathbf{X}_t(k)\mathbf{X}_t(k)^H
+$$
+
+$$
+\mathbf{R}_t(k)
+=\beta_{-1}\bar{\mathbf{R}}_t(k-1)
++\beta_0\bar{\mathbf{R}}_t(k)
++\beta_1\bar{\mathbf{R}}_t(k+1)
+$$
+
+where `α = 2/(N_snap + 1)` is the covariance EWMA coefficient, `β_0 = γ`, and
+`β_{-1} = β_1 = (1 - γ)/2` are the frequency-smoothing weights; `N_snap` is
+`snapshot_window_size` and `γ` is `covariance_average_index` (default `0.8`).
+Edge bins `k <= 1` and the Nyquist bin `k = N/2` use the mean covariance
+`R_bar_t(k)` instead of the smoothed `R_t(k)`.
+
+Define the per-bin CBF power vector
+
+$$
+\mathbf{p}_t(k)
+=\operatorname{diag}\left(
+\mathbf{W}(k)^H\mathbf{R}_t(k)\mathbf{W}(k)
+\right)
+=\left[P_{k,t}^{\mathrm{CBF}}(s)\right]_{s=1}^{S}
+$$
+
+where `diag(.)` selects the diagonal entries, and `|.|^2` denotes element-wise
+squared magnitude. Because the covariance update and frequency smoothing are
+linear in `X_t(k) X_t(k)^H`, the per-bin power vector satisfies the exact
+recurrence:
+
+$$
+\mathbf{p}_t(k)
+=(1-\alpha)\mathbf{p}_{t-1}(k)
++\alpha\mathbf{g}_t(k)
+$$
+
+$$
+\mathbf{g}_t(k)
+=\beta_{-1}\left|\mathbf{W}(k)^H\mathbf{X}_t(k-1)\right|^{\circ 2}
++\beta_0\left|\mathbf{W}(k)^H\mathbf{X}_t(k)\right|^{\circ 2}
++\beta_1\left|\mathbf{W}(k)^H\mathbf{X}_t(k+1)\right|^{\circ 2}
+$$
+
+For edge bins `k <= 1` and the Nyquist bin, the update reduces to
+`g_t(k) = |W(k)^H X_t(k)|^2`.
+
+For each interior bin, the block-dependent projection matrix is computed with
+one matrix product:
+
+$$
+\mathbf{Y}_t(k)
+=\mathbf{W}(k)^H
+\left[\mathbf{X}_t(k-1),\mathbf{X}_t(k),\mathbf{X}_t(k+1)\right]
+\in\mathbb{C}^{S\times 3}
+$$
+
+The three columns of `Y_t(k)` then form `g_t(k)` through the weighted squared
+magnitudes. The algorithm thread computes the channel FFT spectra for each block
+and captures lightweight spectrum snapshots (the scan band bins plus one neighbor
+on each side), publishing them in batches with scan metadata at the scan output
+cadence. The scan thread processes each block in order with the recurrence above
+using the shared worker pool; CBF projections run only in the scan path. Scan
+uses all available workers when the main beamformer is inactive and at most
+`SCAN_MAX_WORKER_CHUNKS` workers when the main beamformer is active, keeping
+main beamforming priority on the shared pool.
+
+Covariance matrices are updated only when the main beamformer needs them;
+scan-only CBF mode skips covariance matrix updates and keeps the computed spectra
+for scan updates. When a new scan weight plan is created, the
+fitting parameters change, or block epochs are discontinuous, `p_t(k)` is
+initialized from the frame's covariance snapshot when covariance is available,
+or from the latest block spectrum in scan-only CBF mode:
+
+$$
+\mathbf{p}_t(k)
+=\operatorname{diag}\left(
+\mathbf{W}(k)^H\mathbf{R}_t(k)\mathbf{W}(k)
+\right)
+$$
+
+The scan thread reads `p_t(k)` and forms the weighted scan output:
+
+$$
+\mathbf{P}_{\mathrm{scan},w}
+=\sum_{k\in\mathcal{B}}G_w(f_k)\mathbf{p}_t(k),
 \qquad
-\mathbf{R}_{\mathrm{loaded}}(k)=\mathbf{R}(k)+\lambda_k\mathbf{I}
+\mathbf{P}_{\mathrm{scan},w}\in\mathbb{R}^{S}
 $$
 
-- The per-bin Capon power is:
-
-$$
-P_k^{\mathrm{MVDR}}(s)
-=\frac{1}{\mathbf{a}_{k,s}^H\mathbf{R}_{\mathrm{loaded}}(k)^{-1}\mathbf{a}_{k,s}}
-$$
-
-- If the covariance has not accumulated `M` updates (`update_count < M`), or a
-  bin's eigensystem/denominator is invalid, that bin falls back to uniform CBF:
-
-$$
-P_k^{\mathrm{fallback}}(s)
-=\frac{1}{M^2}\mathbf{a}_{k,s}^H\mathbf{R}(k)\mathbf{a}_{k,s}
-$$
-
-- The total scan power is:
-
-$$
-P_{\mathrm{scan}}(s)=\sum_{k\in\mathcal{B}}P_k(s)
-$$
-
-At a high-SNR plane-wave source peak, `P_k^MVDR(s) ≈ |X_s(k)|^2`; residual noise
-and diagonal loading add a small bias, especially at low SNR. The
-Parseval-based SPL calibration therefore applies to both CBF and MVDR-DL scan
-power.
+where `G_w(f_k)` is the frequency-weighting power gain. This equals the
+per-direction sum of `G_w(f_k) w_{k,s}^H R_t(k) w_{k,s}` while avoiding a
+covariance quadratic form for every scan direction in the scan thread.
 
 ### 5.2 Frequency Weighting
 
@@ -236,9 +312,8 @@ P_{\mathrm{scan},w}(s)
 G_w(f_k)=10^{L_w(f_k)/10}
 $$
 
-where `P_k(s)` is the per-bin CBF or MVDR-DL scan power and `L_w(f_k)` is the
-weighting response in dB. The same bin weights apply to both CBF and MVDR-DL
-scan; the SPL calibration offset is unchanged.
+where `P_k(s)` is the per-bin CBF scan power and `L_w(f_k)` is the weighting
+response in dB. The SPL calibration offset is unchanged.
 
 - **Z weighting**: `L_Z(f) = 0 dB` and `G_Z(f) = 1` at all frequencies; this is
   the unweighted (flat) response.
@@ -270,9 +345,11 @@ the active mode through `get_status` (`scan_weighting`).
 
 ### 5.3 Implementation Notes
 
-- CBF power is calculated directly in covariance form `w^H R w`; no separate
-  beamformed time-domain signal is constructed per scan direction. `X_s(k)`
-  above is the equivalent source-spectrum representation.
+- CBF power is defined by the covariance form `w^H R w`; the scan thread
+  maintains the equivalent per-bin powers from per-block spectrum snapshots
+  described in Section 5.1.1. No separate beamformed time-domain signal is
+  constructed per scan direction; `X_s(k)` above is the equivalent
+  source-spectrum representation.
 - `SCAN_DATA` carries dB SPL values in the min/max-normalized payload (header
   fields `min_power_mdb` / `max_power_mdb` are mdB SPL). See
   [Network Protocol](protocol_cmd.md) for the frame layout.

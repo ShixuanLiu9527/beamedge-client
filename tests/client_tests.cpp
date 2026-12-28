@@ -747,6 +747,7 @@ private slots:
         config.language = QStringLiteral("en");
         config.theme = QStringLiteral("light");
         config.mutualExclusion = true;
+        config.powerMode = QStringLiteral("balanced");
         config.hasUiSettings = true;
 
         QString error;
@@ -794,6 +795,8 @@ private slots:
         QCOMPARE(loaded.language, QStringLiteral("en"));
         QCOMPARE(loaded.theme, QStringLiteral("light"));
         QVERIFY(loaded.mutualExclusion);
+        QCOMPARE(loaded.powerMode, QStringLiteral("balanced"));
+        QCOMPARE(beamedge::client::AppConfig().powerMode, QStringLiteral("performance"));
         QCOMPARE(beamedge::client::AppConfig().recordingBitDepth, 16);
         QCOMPARE(beamedge::client::AppConfig().scanAlgorithm, QStringLiteral("cbf"));
         QCOMPARE(beamedge::client::AppConfig().scanTaper, QStringLiteral("chebyshev"));
@@ -828,6 +831,27 @@ private slots:
         QCOMPARE(created_config.port, beamedge::client::defaultServerPort());
         QVERIFY(created_config.historySeconds >= 5);
         QVERIFY(created_config.defaultWindowSeconds >= 1);
+
+        const QString legacy_scan_path = dir.filePath(QStringLiteral("legacy_scan/client_config.json"));
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("legacy_scan"))));
+        QFile legacy_scan(legacy_scan_path);
+        QVERIFY(legacy_scan.open(QIODevice::WriteOnly));
+        QVERIFY(legacy_scan.write(QByteArrayLiteral(
+            "{\"config_version\":1,\"performance\":{\"power_mode\":\"turbo\"},"
+            "\"scan\":{\"points_half\":64,"
+            "\"alt_min_deg\":4,\"algorithm\":\"mvdr_dl\","
+            "\"taper\":\"chebyshev\",\"weighting\":\"Z\"}}")) > 0);
+        legacy_scan.close();
+        bool legacy_scan_created = true;
+        const beamedge::client::AppConfig legacy_scan_config =
+            beamedge::client::loadAppConfigFrom(legacy_scan_path, &legacy_scan_created, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QVERIFY(!legacy_scan_created);
+        QCOMPARE(legacy_scan_config.scanPointsHalf, 64);
+        // BeamEdge Server v1.3.3+ only supports CBF scanning.
+        QCOMPARE(legacy_scan_config.scanAlgorithm, QStringLiteral("cbf"));
+        QCOMPARE(legacy_scan_config.scanTaper, QStringLiteral("chebyshev"));
+        QCOMPARE(legacy_scan_config.powerMode, QStringLiteral("performance"));
     }
 
     void scanRecordingPowerAndCsv()

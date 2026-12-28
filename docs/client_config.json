@@ -16,7 +16,8 @@
         "check_on_startup": true
     },
     "performance": {
-        "mutual_exclusion": false
+        "mutual_exclusion": false,
+        "power_mode": "performance"
     },
     "waveform": {
         "history_seconds": 60,

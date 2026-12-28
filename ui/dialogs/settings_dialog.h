@@ -2,6 +2,7 @@
 #define BEAMEDGE_CLIENT_SETTINGS_DIALOG_H
 
 #include <QDialog>
+#include <QJsonObject>
 #include "core/algorithm_values.h"
 #include "core/app_config.h"
 #include "core/parameter_limits.h"
@@ -12,8 +13,10 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QShowEvent;
 class QSpinBox;
 class QTabWidget;
+class QTimer;
 
 namespace beamedge
 {
@@ -42,6 +45,10 @@ namespace beamedge
             AlgorithmValues currentAlgorithmValues() const;
             void setCurrentTab(int index);
             void setServerReady(bool ready);
+            void setPowerStatus(const QString &mode, bool valid);
+            void setPowerModeError(const QString &message);
+            void handleStandbyResult(bool ok, int error, const QString &cmd,
+                                     const QString &info, const QJsonObject &params);
             bool applyChanges();
 
         public slots:
@@ -69,6 +76,12 @@ namespace beamedge
             void applyRequested();
             void mockConnectRequested();
             void mutualExclusionChanged(bool enabled);
+            void powerModeRequested(const QString &mode);
+            void standbyStatusRefreshRequested();
+            void standbyActionRequested(const QString &cmd);
+
+        protected:
+            void showEvent(QShowEvent *event) override;
 
         private slots:
             void browseRecordingDirectory();
@@ -76,7 +89,12 @@ namespace beamedge
 
         private:
             void setApplyButtonText(const QString &text);
-            void updateScanTaperVisibility();
+            void refreshStandbyStatus();
+            void handleStandbyAction(const QString &cmd);
+            void updatePowerModeControls();
+            void updateStandbyUi();
+            void updateStandbyPollState();
+            void fitHeightToCurrentTab();
             AppConfig config_;
             AlgorithmValues algorithmValues_;
             ServerLimits serverLimits_;
@@ -91,9 +109,7 @@ namespace beamedge
             QSpinBox *beamQueueSpin_ = nullptr;
             QSpinBox *scanPointsSpin_ = nullptr;
             QDoubleSpinBox *scanAltMinSpin_ = nullptr;
-            QComboBox *scanAlgorithmCombo_ = nullptr;
             QComboBox *scanTaperCombo_ = nullptr;
-            QWidget *scanTaperLabelWidget_ = nullptr;
             QComboBox *scanWeightingCombo_ = nullptr;
             QLineEdit *sensitivityEdit_ = nullptr;
             QLineEdit *opAmpGainEdit_ = nullptr;
@@ -115,6 +131,27 @@ namespace beamedge
             ToggleSwitch *checkUpdatesCheck_ = nullptr;
             ToggleSwitch *themeSwitch_ = nullptr;
             ToggleSwitch *mutualExclusionSwitch_ = nullptr;
+            QComboBox *powerModeCombo_ = nullptr;
+            QPushButton *powerApplyButton_ = nullptr;
+            QLabel *powerMessageLabel_ = nullptr;
+            bool powerModePending_ = false;
+            bool powerModeDirty_ = false;
+            bool powerStatusValid_ = false;
+            bool powerModeApplied_ = false;
+            QString powerModeRequested_;
+            QString powerServerMode_;
+            QString powerAppliedMode_;
+            ToggleSwitch *standbySwitch_ = nullptr;
+            QLabel *standbyMessageLabel_ = nullptr;
+            QTimer *standbyPollTimer_ = nullptr;
+            bool standbyRequestInFlight_ = false;
+            bool standbyActionPending_ = false;
+            QString standbyActionCommand_;
+            QString standbyState_;
+            QString standbyGpio_;
+            QString standbyLastError_;
+            QString standbyTransientError_;
+            double standbyNextAllowedSec_ = 0.0;
             QLabel *themeValueLabel_ = nullptr;
             QPushButton *applyButton_ = nullptr;
             bool serverReady_ = true;

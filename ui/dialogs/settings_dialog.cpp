@@ -10,16 +10,22 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFrame>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSettings>
+#include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 #include "ui/app_icon.h"
 #include "ui/theme.h"
@@ -74,6 +80,60 @@ namespace
         field->setToolTip(text);
         if (QWidget *label = form->labelForField(field))
             label->setToolTip(text);
+    }
+
+    QScrollArea *WrapSettingsPage(QWidget *page)
+    {
+        auto *scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(page);
+        return scroll;
+    }
+
+    QString StandbyStateDisplayName(const QString &state)
+    {
+        if (state == QStringLiteral("running"))
+            return I18N("运行中");
+        if (state == QStringLiteral("standby"))
+            return I18N("待机中");
+        if (state == QStringLiteral("entering_standby"))
+            return I18N("正在进入待机...");
+        if (state == QStringLiteral("exiting_standby"))
+            return I18N("正在退出待机...");
+        if (state == QStringLiteral("restarting_fpga"))
+            return I18N("正在重启 FPGA...");
+        if (state == QStringLiteral("error"))
+            return I18N("错误");
+        return state.isEmpty() ? I18N("未知") : state;
+    }
+
+    bool StandbyTransitioning(const QString &state)
+    {
+        return state == QStringLiteral("entering_standby") ||
+               state == QStringLiteral("exiting_standby") ||
+               state == QStringLiteral("restarting_fpga");
+    }
+
+    QString StandbyStatusField(const QJsonObject &params, const char *key)
+    {
+        const QJsonValue value = params.value(QLatin1String(key));
+        if (value.isString())
+            return value.toString();
+        if (value.isDouble())
+            return QString::number(value.toDouble(), 'g', 12);
+        if (value.isBool())
+            return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        return QString();
+    }
+
+    double StandbyNumericField(const QJsonObject &params, const char *key, double fallback)
+    {
+        const QString text = StandbyStatusField(params, key).trimmed();
+        bool ok = false;
+        const double value = text.toDouble(&ok);
+        return ok && std::isfinite(value) ? value : fallback;
     }
 
     bool SameAlgorithmValue(double a, double b)
@@ -200,7 +260,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         I18N("命令超时在下次启动后生效. 其他设置在保存后立即应用."));
     client_layout->addWidget(general_note);
     client_layout->addStretch(1);
-    tabs->addTab(client_page, I18N("客户端"));
+    tabs->addTab(WrapSettingsPage(client_page), I18N("客户端"));
 
     auto *algorithm_page = new QWidget;
     algorithm_page->setObjectName(QStringLiteral("settingsPage"));
@@ -277,11 +337,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     auto *scan_panel = new PanelCard(I18N("空间扫描"));
     auto *scan_form = MakeFormLayout();
     scan_panel->contentLayout()->addLayout(scan_form);
-    this->scanAlgorithmCombo_ = new QComboBox;
-    this->scanAlgorithmCombo_->addItem(QStringLiteral("CBF"), QStringLiteral("cbf"));
-    this->scanAlgorithmCombo_->addItem(QStringLiteral("MVDR-DL"), QStringLiteral("mvdr_dl"));
-    const int algorithm_index = this->scanAlgorithmCombo_->findData(this->config_.scanAlgorithm);
-    this->scanAlgorithmCombo_->setCurrentIndex(algorithm_index >= 0 ? algorithm_index : 0);
+    this->config_.scanAlgorithm = QStringLiteral("cbf");
     this->scanPointsSpin_ = MakeSpin(1, 10000, this->config_.scanPointsHalf);
     const double scan_alt_min_min =
         std::max(1.0, std::min(this->serverLimits_.minScanAltDeg, 90.0));
@@ -292,9 +348,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->scanTaperCombo_->addItem(I18N("无 (均匀)"), QStringLiteral("none"));
     const int taper_index = this->scanTaperCombo_->findData(this->config_.scanTaper);
     this->scanTaperCombo_->setCurrentIndex(taper_index >= 0 ? taper_index : 0);
-    scan_form->addRow(I18N("扫描算法"), this->scanAlgorithmCombo_);
     scan_form->addRow(I18N("扫描加权"), this->scanTaperCombo_);
-    this->scanTaperLabelWidget_ = scan_form->labelForField(this->scanTaperCombo_);
     scan_form->addRow(I18N("扫描点数"), this->scanPointsSpin_);
     scan_form->addRow(I18N("最低俯仰角"), this->scanAltMinSpin_);
     this->scanWeightingCombo_ = new QComboBox;
@@ -315,12 +369,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     this->opAmpGainEdit_->setText(QStringLiteral("-"));
     scan_form->addRow(I18N("麦克风灵敏度"), this->sensitivityEdit_);
     scan_form->addRow(I18N("运放增益"), this->opAmpGainEdit_);
-    SetFieldToolTip(scan_form, this->scanAlgorithmCombo_,
-                    I18N("CBF 为常规波束形成(默认); MVDR-DL 使用对角加载协方差, "
-                                   "求解失败时逐频点回退 CBF. 修改后重新开启扫描生效."));
     SetFieldToolTip(scan_form, this->scanTaperCombo_,
-                    I18N("CBF 扫描幅度加权: Chebyshev 默认 30 dB 旁瓣衰减; "
-                                   "MVDR-DL 保持自适应, 不显示该选项. 修改后重新开启扫描生效."));
+                    I18N("CBF 扫描幅度加权: Chebyshev 默认 30 dB 旁瓣衰减. 修改后重新开启扫描生效."));
     SetFieldToolTip(scan_form, this->scanPointsSpin_,
                     I18N("服务器斐波那契网格的 points(half) 参数, 默认 100. 普通使用无需修改."));
     SetFieldToolTip(scan_form, this->scanAltMinSpin_,
@@ -332,25 +382,23 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                     I18N("来自服务端阵列配置的 1 kHz 麦克风灵敏度, dB re 1 V/Pa RMS (只读)."));
     SetFieldToolTip(scan_form, this->opAmpGainEdit_,
                     I18N("来自服务端阵列配置的麦克风到 ADC 电压增益, V/V (只读)."));
-    connect(this->scanAlgorithmCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, [this](int)
-            { this->updateScanTaperVisibility(); });
-    this->updateScanTaperVisibility();
     auto *scan_note = MakeHint(
-        I18N("默认 CBF / Chebyshev / Z 计权 / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
+        I18N("服务器空间扫描固定使用 CBF. 默认 Chebyshev / Z 计权 / 100 / 15 度. 扫描开启时修改并应用会自动重启扫描."));
     scan_form->addRow(scan_note);
     algorithm_layout->addWidget(scan_panel);
     algorithm_layout->addStretch(1);
-    tabs->addTab(algorithm_page, I18N("算法与扫描"));
+    tabs->addTab(WrapSettingsPage(algorithm_page), I18N("算法与扫描"));
 
     auto *performance_page = new QWidget;
     performance_page->setObjectName(QStringLiteral("settingsPage"));
     auto *performance_layout = new QVBoxLayout(performance_page);
     performance_layout->setContentsMargins(10, 10, 10, 10);
     performance_layout->setSpacing(8);
-    auto *performance_panel = new PanelCard(I18N("性能"));
-    auto *performance_form = MakeFormLayout();
-    performance_panel->contentLayout()->addLayout(performance_form);
+
+    auto *performance_panel = new PanelCard(I18N("控制策略"));
+    auto *performance_row = new QHBoxLayout;
+    performance_row->setContentsMargins(0, 0, 0, 0);
+    performance_row->setSpacing(8);
     this->mutualExclusionSwitch_ = new ToggleSwitch;
     this->mutualExclusionSwitch_->setCheckedImmediately(this->config_.mutualExclusion);
     connect(this->mutualExclusionSwitch_, &QAbstractButton::toggled,
@@ -366,13 +414,93 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
         "快速来回切换不会改变当前设置；波束形成器录制期间会跳过停止波束形成器，"
         "空间扫描录制期间会跳过关闭空间扫描。");
     this->mutualExclusionSwitch_->setToolTip(mutual_exclusion_tooltip);
-    performance_form->addRow(I18N("互斥控制"), this->mutualExclusionSwitch_);
-    SetFieldToolTip(performance_form, this->mutualExclusionSwitch_, mutual_exclusion_tooltip);
-    performance_form->addRow(MakeHint(
-        I18N("切换标签页时自动恢复并关闭另一模式；过快切换会被忽略.")));
+    performance_row->addWidget(this->mutualExclusionSwitch_);
+    performance_row->addStretch(1);
+    performance_panel->contentLayout()->addLayout(performance_row);
+    performance_panel->contentLayout()->addWidget(MakeHint(
+        I18N("切换页面时自动关闭另一模式并恢复当前模式.")));
     performance_layout->addWidget(performance_panel);
+
+    auto *power_panel = new PanelCard(I18N("服务器性能模式"));
+    auto *power_row = new QHBoxLayout;
+    power_row->setContentsMargins(0, 0, 0, 0);
+    power_row->setSpacing(8);
+    this->powerModeCombo_ = new QComboBox;
+    this->powerModeCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    this->powerModeCombo_->addItem(I18N("性能"), QStringLiteral("performance"));
+    this->powerModeCombo_->addItem(I18N("均衡"), QStringLiteral("balanced"));
+    this->powerModeCombo_->addItem(I18N("低功耗"), QStringLiteral("low_power"));
+    const int power_index = this->powerModeCombo_->findData(this->config_.powerMode);
+    if (power_index >= 0)
+        this->powerModeCombo_->setCurrentIndex(power_index);
+    this->powerApplyButton_ = new QPushButton(I18N("应用"));
+    this->powerApplyButton_->setProperty("accent", true);
+    power_row->addWidget(this->powerModeCombo_, 1);
+    power_row->addWidget(this->powerApplyButton_);
+    power_panel->contentLayout()->addLayout(power_row);
+    power_panel->contentLayout()->addWidget(MakeHint(
+        I18N("调整运行速率，下次启动自动恢复上次选择.")));
+    this->powerMessageLabel_ = new QLabel;
+    this->powerMessageLabel_->setWordWrap(true);
+    this->powerMessageLabel_->setVisible(false);
+    power_panel->contentLayout()->addWidget(this->powerMessageLabel_);
+    connect(this->powerModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index)
+            {
+                if (index < 0 || this->powerModeCombo_ == nullptr)
+                    return;
+                const QString mode = this->powerModeCombo_->itemData(index).toString();
+                this->powerModeDirty_ = !mode.isEmpty() &&
+                                        mode != this->powerServerMode_;
+                if (this->powerMessageLabel_ != nullptr)
+                    this->powerMessageLabel_->setVisible(false);
+                this->updatePowerModeControls();
+            });
+    connect(this->powerApplyButton_, &QPushButton::clicked, this, [this]()
+            {
+                if (this->powerModeCombo_ == nullptr || !this->serverReady_ ||
+                    !this->powerStatusValid_ || this->powerModePending_)
+                    return;
+                const QString mode =
+                    this->powerModeCombo_->currentData().toString();
+                if (mode.isEmpty() || mode == this->powerServerMode_)
+                    return;
+                this->powerModePending_ = true;
+                this->powerModeRequested_ = mode;
+                if (this->powerMessageLabel_ != nullptr)
+                    this->powerMessageLabel_->setVisible(false);
+                this->updatePowerModeControls();
+                emit this->powerModeRequested(mode);
+            });
+    performance_layout->addWidget(power_panel);
+
+    auto *standby_panel = new PanelCard(I18N("待机模式"));
+    auto *standby_row = new QHBoxLayout;
+    standby_row->setContentsMargins(0, 0, 0, 0);
+    standby_row->setSpacing(8);
+    this->standbySwitch_ = new ToggleSwitch;
+    standby_row->addWidget(this->standbySwitch_);
+    standby_row->addStretch(1);
+    standby_panel->contentLayout()->addLayout(standby_row);
+    standby_panel->contentLayout()->addWidget(MakeHint(
+        I18N("开启后关闭 FPGA 电源，关闭后重新上电并重启服务器.")));
+    this->standbyMessageLabel_ = new QLabel;
+    this->standbyMessageLabel_->setWordWrap(true);
+    this->standbyMessageLabel_->setVisible(false);
+    standby_panel->contentLayout()->addWidget(this->standbyMessageLabel_);
+    connect(this->standbySwitch_, &QAbstractButton::clicked, this, [this](bool checked)
+            {
+                this->handleStandbyAction(checked ? QStringLiteral("enter_standby")
+                                                  : QStringLiteral("exit_standby"));
+            });
+    this->standbyPollTimer_ = new QTimer(this);
+    this->standbyPollTimer_->setInterval(1000);
+    connect(this->standbyPollTimer_, &QTimer::timeout, this, [this]()
+            { this->refreshStandbyStatus(); });
+    performance_layout->addWidget(standby_panel);
     performance_layout->addStretch(1);
-    this->performanceTabIndex_ = tabs->addTab(performance_page, I18N("性能"));
+    this->performanceTabIndex_ =
+        tabs->addTab(WrapSettingsPage(performance_page), I18N("性能与功耗"));
 
     auto *developer_page = new QWidget;
     developer_page->setObjectName(QStringLiteral("settingsPage"));
@@ -455,8 +583,8 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
             });
     software_layout->addWidget(interface_panel);
     software_layout->addStretch(1);
-    this->softwareTabIndex_ = tabs->addTab(software_page, I18N("软件设置"));
-    tabs->addTab(developer_page, I18N("开发者"));
+    this->softwareTabIndex_ = tabs->addTab(WrapSettingsPage(software_page), I18N("软件设置"));
+    tabs->addTab(WrapSettingsPage(developer_page), I18N("开发者"));
 
     connect(mock_button, &QPushButton::clicked, this, &SettingsDialog::mockConnectRequested);
 
@@ -492,7 +620,17 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
                                            index != this->performanceTabIndex_);
     };
     connect(tabs, &QTabWidget::currentChanged, this, update_apply_visibility);
+    connect(tabs, &QTabWidget::currentChanged, this, [this](int index)
+            {
+                this->updateStandbyPollState();
+                if (index == this->performanceTabIndex_)
+                    this->refreshStandbyStatus();
+                QTimer::singleShot(0, this, [this]()
+                                   { this->fitHeightToCurrentTab(); });
+            });
     update_apply_visibility(tabs->currentIndex());
+    this->updatePowerModeControls();
+    this->updateStandbyUi();
 
     for (QSpinBox *spin : this->findChildren<QSpinBox *>())
         connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsDialog::markDirty);
@@ -552,17 +690,6 @@ void beamedge::client::SettingsDialog::setAlgorithmStatus(const QString &text)
         this->algorithmStatusLabel_->setText(text);
 }
 
-void beamedge::client::SettingsDialog::updateScanTaperVisibility()
-{
-    const bool cbf = this->scanAlgorithmCombo_ != nullptr &&
-                     this->scanAlgorithmCombo_->currentData().toString() ==
-                         QStringLiteral("cbf");
-    if (this->scanTaperLabelWidget_ != nullptr)
-        this->scanTaperLabelWidget_->setVisible(cbf);
-    if (this->scanTaperCombo_ != nullptr)
-        this->scanTaperCombo_->setVisible(cbf);
-}
-
 void beamedge::client::SettingsDialog::setHardwareSamplingFrequency(double hardwareFs,
                                                                     double configuredFs)
 {
@@ -610,15 +737,7 @@ void beamedge::client::SettingsDialog::setScanSettings(int pointsHalf,
         const QSignalBlocker blocker(this->scanAltMinSpin_);
         this->scanAltMinSpin_->setValue(altMinDeg);
     }
-    if (this->scanAlgorithmCombo_ != nullptr)
-    {
-        const int index = this->scanAlgorithmCombo_->findData(algorithm);
-        if (index >= 0)
-        {
-            const QSignalBlocker blocker(this->scanAlgorithmCombo_);
-            this->scanAlgorithmCombo_->setCurrentIndex(index);
-        }
-    }
+    Q_UNUSED(algorithm);
     if (this->scanTaperCombo_ != nullptr)
     {
         const int index = this->scanTaperCombo_->findData(taper);
@@ -629,7 +748,6 @@ void beamedge::client::SettingsDialog::setScanSettings(int pointsHalf,
         }
     }
     this->setScanWeighting(weighting);
-    this->updateScanTaperVisibility();
 }
 
 void beamedge::client::SettingsDialog::setCalibrationValues(double sensitivityDb,
@@ -710,7 +828,7 @@ bool beamedge::client::SettingsDialog::applyChanges()
     this->config_.beamQueueFrames = this->beamQueueSpin_->value();
     this->config_.scanPointsHalf = this->scanPointsSpin_->value();
     this->config_.scanAltMinDeg = this->scanAltMinSpin_->value();
-    this->config_.scanAlgorithm = this->scanAlgorithmCombo_->currentData().toString();
+    this->config_.scanAlgorithm = QStringLiteral("cbf");
     this->config_.scanTaper = this->scanTaperCombo_->currentData().toString();
     this->config_.scanWeighting = this->scanWeightingCombo_->currentData().toString();
     this->config_.recordingDirectory = directory;
@@ -757,6 +875,7 @@ void beamedge::client::SettingsDialog::setServerReady(bool ready)
 {
     const bool was_ready = this->serverReady_;
     this->serverReady_ = ready;
+    this->updatePowerModeControls();
     if (this->algorithmPage_ != nullptr)
         this->algorithmPage_->setEnabled(ready);
     if (this->algorithmStatusLabel_ != nullptr)
@@ -771,6 +890,314 @@ void beamedge::client::SettingsDialog::setServerReady(bool ready)
             this->algorithmStatusLabel_->setText(
                 I18N("读取/检查 会立即请求服务器. 修改后点击底部 应用 保存并下发参数."));
         }
+    }
+}
+
+void beamedge::client::SettingsDialog::setPowerStatus(const QString &mode, bool valid)
+{
+    if (valid && this->powerModePending_ && mode != this->powerModeRequested_)
+        return;
+    if (!valid || mode.isEmpty())
+    {
+        this->powerStatusValid_ = false;
+        this->updatePowerModeControls();
+        return;
+    }
+    this->powerStatusValid_ = true;
+    this->powerServerMode_ = mode;
+    if (this->powerModePending_ && mode == this->powerModeRequested_)
+    {
+        this->powerModePending_ = false;
+        this->powerModeDirty_ = false;
+        this->powerModeApplied_ = true;
+        this->powerAppliedMode_ = mode;
+        if (this->powerMessageLabel_ != nullptr)
+            this->powerMessageLabel_->setVisible(false);
+    }
+    if (this->powerModeCombo_ != nullptr)
+    {
+        if (!this->powerModeDirty_)
+        {
+            const int index = this->powerModeCombo_->findData(mode);
+            if (index >= 0)
+            {
+                const QSignalBlocker blocker(this->powerModeCombo_);
+                this->powerModeCombo_->setCurrentIndex(index);
+            }
+        }
+        const QString selected = this->powerModeCombo_->currentData().toString();
+        this->powerModeDirty_ = !selected.isEmpty() &&
+                                selected != this->powerServerMode_;
+    }
+    this->updatePowerModeControls();
+}
+
+void beamedge::client::SettingsDialog::setPowerModeError(const QString &message)
+{
+    this->powerModePending_ = false;
+    if (this->powerMessageLabel_ != nullptr)
+    {
+        this->powerMessageLabel_->setText(
+            message.isEmpty() ? I18N("切换性能模式失败")
+                              : I18N("切换性能模式失败: ") + message);
+        this->powerMessageLabel_->setVisible(true);
+    }
+    this->updatePowerModeControls();
+}
+
+void beamedge::client::SettingsDialog::updatePowerModeControls()
+{
+    const bool ready = this->serverReady_ && this->powerStatusValid_ &&
+                       !this->powerModePending_;
+    if (this->powerModeCombo_ != nullptr)
+        this->powerModeCombo_->setEnabled(ready);
+    if (this->powerApplyButton_ != nullptr)
+    {
+        this->powerApplyButton_->setEnabled(ready);
+        if (this->powerModePending_)
+        {
+            this->powerApplyButton_->setIcon(QIcon());
+            this->powerApplyButton_->setText(I18N("应用中..."));
+        }
+        else
+        {
+            const QString selected = this->powerModeCombo_ != nullptr
+                                         ? this->powerModeCombo_->currentData().toString()
+                                         : QString();
+            const bool applied = ready && this->powerModeApplied_ &&
+                                 !this->powerModeDirty_ &&
+                                 selected == this->powerAppliedMode_ &&
+                                 selected == this->powerServerMode_;
+            this->powerApplyButton_->setText(I18N("应用"));
+            if (applied)
+            {
+                this->powerApplyButton_->setIcon(beamedge::client::makeSvgIcon(
+                    QStringLiteral(":/icons/action/apply.svg"),
+                    QColor(255, 255, 255), 16));
+                this->powerApplyButton_->setIconSize(QSize(16, 16));
+            }
+            else
+            {
+                this->powerApplyButton_->setIcon(QIcon());
+            }
+        }
+    }
+}
+
+void beamedge::client::SettingsDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    this->updateStandbyPollState();
+    if (this->tabs_ != nullptr && this->tabs_->currentIndex() == this->performanceTabIndex_)
+        this->refreshStandbyStatus();
+    QTimer::singleShot(0, this, [this]()
+                       { this->fitHeightToCurrentTab(); });
+}
+
+void beamedge::client::SettingsDialog::fitHeightToCurrentTab()
+{
+    if (this->tabs_ == nullptr || !this->isVisible())
+        return;
+    auto *scroll = qobject_cast<QScrollArea *>(this->tabs_->currentWidget());
+    if (scroll == nullptr || scroll->widget() == nullptr)
+        return;
+    QWidget *page = scroll->widget();
+    QLayout *page_layout = page->layout();
+    if (page_layout == nullptr)
+        return;
+    page_layout->activate();
+    const int width = std::max(1, scroll->width() - 2);
+    int content_height = page_layout->hasHeightForWidth()
+                             ? page_layout->totalHeightForWidth(width)
+                             : page_layout->totalSizeHint().height();
+    if (content_height <= 0)
+        content_height = page_layout->sizeHint().height();
+    const int chrome = std::max(0, this->height() - scroll->height());
+    int desired = chrome + content_height + 2;
+    QScreen *screen = this->screen() != nullptr ? this->screen()
+                                                : QGuiApplication::primaryScreen();
+    if (screen != nullptr)
+        desired = std::min(desired, std::max(300, screen->availableGeometry().height() - 80));
+    desired = std::max(desired, this->minimumSizeHint().height());
+    if (this->height() != desired)
+        this->resize(this->width(), desired);
+}
+
+void beamedge::client::SettingsDialog::updateStandbyPollState()
+{
+    if (this->standbyPollTimer_ == nullptr)
+        return;
+    const bool active = this->isVisible() && this->tabs_ != nullptr &&
+                        this->tabs_->currentIndex() == this->performanceTabIndex_;
+    if (active)
+    {
+        if (!this->standbyPollTimer_->isActive())
+            this->standbyPollTimer_->start();
+    }
+    else
+    {
+        this->standbyPollTimer_->stop();
+    }
+}
+
+void beamedge::client::SettingsDialog::refreshStandbyStatus()
+{
+    if (!this->isVisible() || this->standbyRequestInFlight_)
+        return;
+    this->standbyRequestInFlight_ = true;
+    this->updateStandbyUi();
+    emit this->standbyStatusRefreshRequested();
+}
+
+void beamedge::client::SettingsDialog::handleStandbyAction(const QString &cmd)
+{
+    if (cmd != QStringLiteral("enter_standby") &&
+        cmd != QStringLiteral("exit_standby"))
+        return;
+    if (this->standbyRequestInFlight_ || this->standbyActionPending_)
+    {
+        this->updateStandbyUi();
+        return;
+    }
+    if (this->config_.updateToken.trimmed().isEmpty())
+    {
+        QMessageBox::warning(
+            this, I18N("待机模式"),
+            I18N("未配置升级令牌，请先在 设备管理 -> 升级设置 中填写升级令牌."));
+        this->updateStandbyUi();
+        return;
+    }
+    const bool entering = cmd == QStringLiteral("enter_standby");
+    const QString title = entering ? I18N("进入待机") : I18N("退出待机");
+    const QString question =
+        entering ? I18N("进入待机会停止服务器并关闭 FPGA 与采样板电源。"
+                        "之后可通过“退出待机”重新上电，是否继续？")
+                 : I18N("退出待机会重新上电 FPGA 并重启服务器，是否继续？");
+    const auto answer = QMessageBox::question(
+        this, title, question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+    {
+        this->updateStandbyUi();
+        return;
+    }
+    this->standbyTransientError_.clear();
+    this->standbyRequestInFlight_ = true;
+    this->standbyActionPending_ = true;
+    this->standbyActionCommand_ = cmd;
+    this->updateStandbyUi();
+    emit this->standbyActionRequested(cmd);
+}
+
+void beamedge::client::SettingsDialog::handleStandbyResult(bool ok, int error,
+                                                           const QString &cmd,
+                                                           const QString &info,
+                                                           const QJsonObject &params)
+{
+    this->standbyRequestInFlight_ = false;
+    if (this->standbyActionPending_ && cmd == this->standbyActionCommand_)
+        this->standbyActionPending_ = false;
+
+    if (params.contains(QStringLiteral("state")))
+    {
+        this->standbyState_ = StandbyStatusField(params, "state");
+        this->standbyGpio_ = StandbyStatusField(params, "gpio");
+        this->standbyNextAllowedSec_ = StandbyNumericField(
+            params, "next_standby_allowed_in_sec", this->standbyNextAllowedSec_);
+        this->standbyLastError_ = StandbyStatusField(params, "last_error");
+    }
+
+    if (!ok)
+    {
+        if (cmd == QStringLiteral("get_standby_status"))
+        {
+            this->standbyState_.clear();
+            this->standbyGpio_.clear();
+            this->standbyTransientError_ = error < 0
+                ? I18N("待机服务不可用")
+                : I18N("待机控制失败: ") + info;
+        }
+        else
+        {
+            if (error < 0)
+                this->standbyTransientError_ = I18N("待机服务连接失败: ") + info;
+            else if (error == 5)
+                this->standbyTransientError_ = I18N("设备忙: 升级或待机切换进行中");
+            else if (error == 7)
+                this->standbyTransientError_ = I18N("升级令牌无效，请检查设备管理中的升级设置.");
+            else if (error == 8)
+                this->standbyTransientError_ = I18N("服务器升级进行中，暂不可切换待机模式.");
+            else if (error == 3)
+                this->standbyTransientError_ = I18N("参数无效");
+            else
+                this->standbyTransientError_ = I18N("待机控制失败: ") + info;
+        }
+    }
+    else
+    {
+        this->standbyTransientError_.clear();
+        if (cmd != QStringLiteral("get_standby_status") &&
+            !params.contains(QStringLiteral("state")))
+        {
+            if (cmd == QStringLiteral("enter_standby"))
+                this->standbyState_ = QStringLiteral("entering_standby");
+            else if (cmd == QStringLiteral("exit_standby"))
+                this->standbyState_ = QStringLiteral("exiting_standby");
+        }
+    }
+    this->updateStandbyUi();
+}
+
+void beamedge::client::SettingsDialog::updateStandbyUi()
+{
+    const bool transitioning = StandbyTransitioning(this->standbyState_);
+    if (this->standbyPollTimer_ != nullptr)
+        this->standbyPollTimer_->setInterval(transitioning ? 500 : 2000);
+    const bool known = !this->standbyState_.isEmpty();
+    if (this->standbySwitch_ != nullptr)
+    {
+        bool checked = false;
+        if (this->standbyActionPending_ &&
+            !this->standbyActionCommand_.isEmpty())
+            checked = this->standbyActionCommand_ == QStringLiteral("enter_standby");
+        else if (transitioning)
+            checked = this->standbyState_ == QStringLiteral("entering_standby") ||
+                      this->standbyState_ == QStringLiteral("restarting_fpga");
+        else if (this->standbyState_ == QStringLiteral("standby"))
+            checked = true;
+        else if (this->standbyState_ == QStringLiteral("error"))
+            checked = this->standbyGpio_ == QStringLiteral("0");
+
+        bool enabled = false;
+        if (known && !transitioning && !this->standbyRequestInFlight_ &&
+            !this->standbyActionPending_)
+        {
+            if (this->standbyState_ == QStringLiteral("running"))
+                enabled = this->standbyNextAllowedSec_ <= 0.0;
+            else if (this->standbyState_ == QStringLiteral("standby") ||
+                     this->standbyState_ == QStringLiteral("error"))
+                enabled = true;
+        }
+        this->standbySwitch_->setEnabled(enabled);
+        this->standbySwitch_->setCheckedImmediately(checked);
+    }
+
+    if (this->standbyMessageLabel_ != nullptr)
+    {
+        QString message;
+        if (!this->standbyTransientError_.isEmpty())
+            message = this->standbyTransientError_;
+        else if (this->standbyActionPending_)
+            message = this->standbyActionCommand_ == QStringLiteral("enter_standby")
+                          ? I18N("正在进入待机...")
+                          : I18N("正在退出待机...");
+        else if (transitioning)
+            message = StandbyStateDisplayName(this->standbyState_);
+        else if (this->standbyState_ == QStringLiteral("error"))
+            message = this->standbyLastError_.isEmpty()
+                          ? I18N("错误")
+                          : this->standbyLastError_;
+        this->standbyMessageLabel_->setText(message);
+        this->standbyMessageLabel_->setVisible(!message.isEmpty());
     }
 }
 

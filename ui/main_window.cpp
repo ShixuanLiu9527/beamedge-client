@@ -76,6 +76,7 @@
 #include "core/inference_utils.h"
 #include "core/update_checker.h"
 #include "net/control_client.h"
+#include "net/updater_control_client.h"
 #include "record/recording_naming.h"
 #include "record/recording_writer.h"
 #include "record/scan_csv.h"
@@ -503,6 +504,13 @@ namespace
     constexpr double kPi = 3.14159265358979323846;
     constexpr int kMutualExclusionDelayMs = 400;
 
+    bool StandbyStateTransitioning(const QString &state)
+    {
+        return state == QStringLiteral("entering_standby") ||
+               state == QStringLiteral("exiting_standby") ||
+               state == QStringLiteral("restarting_fpga");
+    }
+
     QColor BlendColor(const QColor &a, const QColor &b, double t)
     {
         t = std::clamp(t, 0.0, 1.0);
@@ -656,10 +664,71 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
     : QMainWindow(parent)
 {
     this->config_ = config;
+    if (isValidPowerMode(this->config_.powerMode))
+        this->powerMode_ = this->config_.powerMode;
     this->syncServerScanDefaults_ = configCreated;
     this->algorithmValues_ = this->configAlgorithmValues();
     this->taskId_ = makeTaskId(QDateTime::currentSecsSinceEpoch());
     this->audioPlayer_ = new PlaybackAudioPlayer(this);
+    this->standbyClient_ = new UpdaterControlClient(this);
+    connect(this->standbyClient_, &UpdaterControlClient::finished, this,
+            [this](bool ok, int error, const QString &cmd, const QString &info,
+                   const QJsonObject &params)
+            {
+                const bool reachable = ok || error >= 0;
+                if (ok)
+                {
+                    if (cmd == QStringLiteral("get_standby_status"))
+                    {
+                        this->standbyStatusErrorLogged_ = false;
+                    }
+                    else
+                    {
+                        this->standbyStatusErrorLogged_ = false;
+                        this->logMessage(QStringLiteral("FPGA standby request %1: state=%2")
+                                             .arg(cmd, params.value(QStringLiteral("state")).toString()));
+                    }
+                }
+                else if (cmd == QStringLiteral("get_standby_status"))
+                {
+                    if (!this->standbyStatusErrorLogged_)
+                    {
+                        this->standbyStatusErrorLogged_ = true;
+                        this->logMessage(QStringLiteral("FPGA standby status unavailable: error=%1 %2")
+                                             .arg(error)
+                                             .arg(I18n::englishText(info)));
+                    }
+                }
+                else
+                {
+                    this->logMessage(QStringLiteral("FPGA standby request %1 failed: error=%2 %3")
+                                         .arg(cmd)
+                                         .arg(error)
+                                         .arg(I18n::englishText(info)));
+                }
+
+                QString new_state = this->standbyState_;
+                if (params.contains(QStringLiteral("state")))
+                {
+                    new_state = params.value(QStringLiteral("state")).toString().trimmed();
+                }
+                else if (ok)
+                {
+                    if (cmd == QStringLiteral("enter_standby"))
+                        new_state = QStringLiteral("entering_standby");
+                    else if (cmd == QStringLiteral("exit_standby"))
+                        new_state = QStringLiteral("exiting_standby");
+                    else if (cmd == QStringLiteral("restart_fpga"))
+                        new_state = QStringLiteral("restarting_fpga");
+                }
+                if (this->boardMonitorActive_ || this->connected_ ||
+                    this->connecting_)
+                {
+                    this->applyStandbyStateUpdate(new_state, reachable);
+                }
+                if (this->settingsDialog_ != nullptr)
+                    this->settingsDialog_->handleStandbyResult(ok, error, cmd, info, params);
+            });
 
     QSettings settings;
     qRegisterMetaType<QJsonObject>("QJsonObject");
@@ -721,6 +790,10 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
     this->reconnectTimer_ = new QTimer(this);
     this->reconnectTimer_->setSingleShot(true);
     connect(this->reconnectTimer_, &QTimer::timeout, this, &MainWindow::attemptReconnect);
+
+    this->boardMonitorTimer_ = new QTimer(this);
+    this->boardMonitorTimer_->setInterval(3000);
+    connect(this->boardMonitorTimer_, &QTimer::timeout, this, &MainWindow::pollBoardStatus);
 
     this->playbackTimer_ = new QTimer(this);
     this->playbackTimer_->setInterval(30);
@@ -2443,6 +2516,10 @@ void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
         this->connectSpinnerTimer_->stop();
     if (this->reconnectTimer_ != nullptr)
         this->reconnectTimer_->stop();
+    if (this->boardMonitorTimer_ != nullptr)
+        this->boardMonitorTimer_->stop();
+    if (this->standbyClient_ != nullptr)
+        this->standbyClient_->cancel();
     if (this->playbackTimer_ != nullptr)
         this->playbackTimer_->stop();
     if (this->scanPlaybackTimer_ != nullptr)
@@ -2520,7 +2597,7 @@ void beamedge::client::MainWindow::setTabIndex(int index)
 
 void beamedge::client::MainWindow::onConnectionButtonClicked()
 {
-    if (this->connected_)
+    if (this->boardOnline())
     {
         this->onDisconnectClicked();
         return;
@@ -2530,15 +2607,31 @@ void beamedge::client::MainWindow::onConnectionButtonClicked()
 
 void beamedge::client::MainWindow::onDisconnectClicked()
 {
-    if (this->client_ == nullptr || !this->connected_)
+    if (!this->connected_ && !this->connecting_ && !this->updaterOnline_ &&
+        !this->boardMonitorActive_)
         return;
     this->reconnectSuppressed_ = true;
     this->reconnectAttempting_ = false;
     this->reconnectAttempt_ = 0;
     if (this->reconnectTimer_ != nullptr)
         this->reconnectTimer_->stop();
-    this->logMessage(LOG("Disconnect from server"));
-    this->client_->disconnectFromServer();
+    this->restartServerPending_ = false;
+    this->stopBoardMonitor();
+    this->logMessage(LOG("Disconnect from board"));
+    if (this->client_ != nullptr && (this->connected_ || this->connecting_))
+    {
+        this->client_->disconnectFromServer();
+    }
+    else
+    {
+        this->connecting_ = false;
+        this->connected_ = false;
+        this->identityConfirmed_ = false;
+        this->updateConnectionStatus(I18N("未连接"));
+        this->setConnectedUi(false);
+        this->updateConnectSpinnerState();
+        this->updateConnectionButtons();
+    }
 }
 
 void beamedge::client::MainWindow::onRestartServer()
@@ -2572,6 +2665,13 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
         this->logMessage(LOG("Connecting; ignoring duplicate connection request"));
         return false;
     }
+    if (this->standbyHoldsControl())
+    {
+        this->logMessage(LOG("Board is in standby mode; skipping control port connection"));
+        this->updateBoardMonitorTimer();
+        this->refreshConnectionStatusDisplay();
+        return false;
+    }
     if (!reconnect)
     {
         this->reconnectSuppressed_ = false;
@@ -2599,6 +2699,7 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
     this->reconnectAttempting_ = reconnect;
     this->identityConfirmed_ = false;
     this->connecting_ = true;
+    this->startBoardMonitor();
     this->setConnectingUi(true);
     this->logMessage(QStringLiteral("%1 %2:%3 ...").arg(I18n::englishText(source), clean_host).arg(port));
     this->client_->connectToServer(clean_host, port, this->config_.connectTimeoutMs);
@@ -2613,6 +2714,14 @@ void beamedge::client::MainWindow::scheduleReconnect(const QString &reason)
         return;
     if (this->currentHost_.isEmpty() || this->currentPort_ == 0)
         return;
+    if (this->standbyHoldsControl())
+    {
+        if (this->reconnectTimer_ != nullptr)
+            this->reconnectTimer_->stop();
+        this->updateBoardMonitorTimer();
+        this->refreshConnectionStatusDisplay();
+        return;
+    }
     if (this->reconnectTimer_ == nullptr || this->reconnectTimer_->isActive())
         return;
 
@@ -2638,6 +2747,12 @@ void beamedge::client::MainWindow::attemptReconnect()
         return;
     if (this->currentHost_.isEmpty() || this->currentPort_ == 0)
         return;
+    if (this->standbyHoldsControl())
+    {
+        this->updateBoardMonitorTimer();
+        this->refreshConnectionStatusDisplay();
+        return;
+    }
     this->updateConnectionStatus(I18N("重连中..."));
     if (!this->startConnection(this->currentHost_, this->currentPort_,
                                I18N("自动重连"), true))
@@ -2895,7 +3010,15 @@ void beamedge::client::MainWindow::onOpenServerManagement()
                 this->config_ = updated;
                 this->logMessage(LOG("Update token updated"));
             });
+    this->boardMonitorPaused_ = true;
+    if (this->boardMonitorTimer_ != nullptr)
+        this->boardMonitorTimer_->stop();
+    if (this->standbyClient_ != nullptr && this->standbyClient_->isActive())
+        this->standbyClient_->cancel();
     dialog.exec();
+    this->boardMonitorPaused_ = false;
+    this->updateBoardMonitorTimer();
+    this->pollBoardStatus();
 }
 
 void beamedge::client::MainWindow::onShowAbout()
@@ -2982,6 +3105,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
     this->applyRedirectPending_ = false;
     this->algorithmSyncAttempted_ = false;
     this->appliedAlgorithmValid_ = false;
+    this->powerModePreferenceSynced_ = false;
     this->appliedBeamformerValid_ = false;
     this->appliedRedirectValid_ = false;
     if (!connected)
@@ -3042,7 +3166,10 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
             this->settingsDialog_->setServerReady(false);
         this->updateStatusLabels();
         this->scheduleReconnect(detail);
+        this->updateBoardMonitorTimer();
+        this->pollBoardStatus();
     }
+    this->updateBoardMonitorTimer();
 }
 
 void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
@@ -3120,6 +3247,13 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         {
             this->scanTogglePending_ = false;
             this->updateScanControlsUi();
+        }
+        else if (cmd == QStringLiteral("set_power_mode"))
+        {
+            this->logMessage(QStringLiteral("Set power mode failed: ") + I18n::englishText(info));
+            if (this->settingsDialog_ != nullptr)
+                this->settingsDialog_->setPowerModeError(I18n::englishText(info));
+            this->sendCommand(QStringLiteral("get_status"));
         }
         if ((cmd == QStringLiteral("change_algorithm_parameters") &&
              this->settingsPendingAlgorithmAcks_ > 0) ||
@@ -3200,6 +3334,32 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
             this->mutualExclusionScanOn_ = true;
         if (this->deviceRunning_)
             this->mutualExclusionBfOn_ = true;
+        const QString power_mode = params.value(QStringLiteral("power_mode")).toString().trimmed();
+        if (!power_mode.isEmpty())
+        {
+            this->powerMode_ = power_mode;
+            this->powerStatusValid_ = true;
+        }
+        else
+        {
+            this->powerStatusValid_ = false;
+        }
+        if (this->settingsDialog_ != nullptr)
+            this->settingsDialog_->setPowerStatus(this->powerMode_, this->powerStatusValid_);
+        if (this->powerStatusValid_ && this->serverReady() &&
+            !this->powerModePreferenceSynced_)
+        {
+            this->powerModePreferenceSynced_ = true;
+            const QString preferred = this->config_.powerMode;
+            if (isValidPowerMode(preferred) && preferred != this->powerMode_)
+            {
+                QJsonObject power_params;
+                power_params["mode"] = preferred;
+                this->logMessage(QStringLiteral("Restoring saved power mode: %1")
+                                     .arg(preferred));
+                this->sendCommand(QStringLiteral("set_power_mode"), power_params);
+            }
+        }
         this->syncMutualExclusionMemory();
         this->applyInferenceMetadata(params);
         const QString reported_beamformer =
@@ -3291,9 +3451,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                 this->config_.scanPointsHalf = std::max(1, std::min(points, 10000));
             if (read_double_value(QStringLiteral("scan_alt_min"), &alt_min) && alt_min > 0.0)
                 this->config_.scanAltMinDeg = std::max(1.0, std::min(alt_min, 90.0));
-            const QString algorithm = params.value(QStringLiteral("scan_algorithm")).toString();
-            if (algorithm == QStringLiteral("cbf") || algorithm == QStringLiteral("mvdr_dl"))
-                this->config_.scanAlgorithm = algorithm;
+            this->config_.scanAlgorithm = QStringLiteral("cbf");
             const QString taper = params.value(QStringLiteral("scan_taper")).toString();
             if (taper == QStringLiteral("chebyshev") || taper == QStringLiteral("none"))
                 this->config_.scanTaper = taper;
@@ -3355,6 +3513,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
                              .arg(version.isEmpty() ? LOG("Unknown") : version, protocol));
         this->serverInfoLabel_->setText(I18N("服务器: %1").arg(
             version.isEmpty() ? I18N("未知") : version));
+        this->updateBoardMonitorTimer();
         this->applyInferenceMetadata(params);
         const QJsonObject limits = params.value(QStringLiteral("limits")).toObject();
         if (!limits.isEmpty())
@@ -3446,6 +3605,29 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     {
         this->scanTogglePending_ = false;
     }
+    else if (cmd == QStringLiteral("set_power_mode"))
+    {
+        const QString mode = params.value(QStringLiteral("mode")).toString().trimmed();
+        this->powerModePreferenceSynced_ = true;
+        this->logMessage(QStringLiteral("Power mode applied: %1")
+                             .arg(mode.isEmpty() ? QStringLiteral("-") : mode));
+        if (isValidPowerMode(mode) && mode != this->config_.powerMode)
+        {
+            AppConfig updated = this->config_;
+            updated.powerMode = mode;
+            QString save_error;
+            if (saveAppConfig(updated, &save_error))
+            {
+                this->config_ = updated;
+                this->logMessage(QStringLiteral("Saved power mode: %1").arg(mode));
+            }
+            else
+            {
+                this->logMessage(QStringLiteral("Failed to save power mode: ") +
+                                 I18n::englishText(save_error));
+            }
+        }
+    }
     else if (cmd == QStringLiteral("restart_server"))
     {
         this->statusBar()->showMessage(I18N("服务器正在重启, 等待重新连接..."), 6000);
@@ -3465,7 +3647,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
     if (cmd == QStringLiteral("start") || cmd == QStringLiteral("stop") ||
         cmd == QStringLiteral("reset") || cmd == QStringLiteral("change_beamformer") ||
         cmd == QStringLiteral("redirect") || cmd == QStringLiteral("enable_scan") ||
-        cmd == QStringLiteral("disable_scan"))
+        cmd == QStringLiteral("disable_scan") || cmd == QStringLiteral("set_power_mode"))
     {
         this->sendCommand(QStringLiteral("get_status"));
     }
@@ -3801,10 +3983,10 @@ void beamedge::client::MainWindow::sendEnableScanCommand(const QString &reason)
     QJsonObject params;
     params["points"] = QString::number(points);
     params["alt_min"] = this->numberString(alt_min);
-    params["algorithm"] = this->config_.scanAlgorithm;
+    params["algorithm"] = QStringLiteral("cbf");
     params["weighting"] = this->config_.scanWeighting;
-    this->logMessage(LOG("Enabling scan (%1): algorithm=%2, points=%3, alt_min=%4 deg, weighting=%5")
-                         .arg(reason, this->config_.scanAlgorithm)
+    this->logMessage(LOG("Enabling scan (%1): algorithm=cbf, points=%2, alt_min=%3 deg, weighting=%4")
+                         .arg(reason)
                          .arg(points)
                          .arg(alt_min, 0, 'f', 1)
                          .arg(this->config_.scanWeighting));
@@ -3826,8 +4008,7 @@ void beamedge::client::MainWindow::onScanToggleClicked()
         this->sendCommand(QStringLiteral("disable_scan"));
     else
     {
-        if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
-            this->sendChangeScanTaperCommand(QStringLiteral("user enabled"));
+        this->sendChangeScanTaperCommand(QStringLiteral("user enabled"));
         this->sendEnableScanCommand(QStringLiteral("user enabled"));
     }
 }
@@ -5019,6 +5200,7 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
                            this->config_.scanAlgorithm,
                            this->config_.scanTaper,
                            this->config_.scanWeighting);
+    dialog.setPowerStatus(this->powerMode_, this->powerStatusValid_);
     dialog.setServerReady(this->serverReady());
     dialog.setCurrentTab(tab_index);
     this->settingsDialog_ = &dialog;
@@ -5072,6 +5254,37 @@ void beamedge::client::MainWindow::showSettings(int tab_index)
                 dialog.reject();
                 this->onMockClicked();
             });
+    connect(&dialog, &SettingsDialog::powerModeRequested, this, [this](const QString &mode)
+            {
+                QJsonObject params;
+                params["mode"] = mode;
+                this->logMessage(QStringLiteral("Set power mode: %1").arg(mode));
+                this->sendCommand(QStringLiteral("set_power_mode"), params);
+            });
+    connect(&dialog, &SettingsDialog::standbyStatusRefreshRequested, this, [this]()
+            {
+                if (this->standbyClient_ == nullptr || this->standbyClient_->isActive())
+                    return;
+                const QString host = this->currentHost_.isEmpty() ? this->config_.host
+                                                                  : this->currentHost_;
+                this->standbyClient_->request(host, this->config_.updatePort,
+                                              QStringLiteral("get_standby_status"),
+                                              QJsonObject(), 5000);
+            });
+    connect(&dialog, &SettingsDialog::standbyActionRequested, this, [this](const QString &cmd)
+            {
+                if (this->standbyClient_ == nullptr || this->standbyClient_->isActive())
+                    return;
+                const QString host = this->currentHost_.isEmpty() ? this->config_.host
+                                                                  : this->currentHost_;
+                QJsonObject params;
+                params["token"] = this->config_.updateToken.trimmed();
+                this->logMessage(QStringLiteral("FPGA standby request: %1").arg(cmd));
+                this->standbyClient_->request(host, this->config_.updatePort, cmd,
+                                              params, 5000);
+            });
+    if (this->serverReady())
+        this->sendCommand(QStringLiteral("get_status"));
     dialog.exec();
     const AppConfig dialog_config = dialog.config();
     if (dialog_config.language != this->config_.language ||
@@ -5199,7 +5412,7 @@ void beamedge::client::MainWindow::applySettingsFromDialog(SettingsDialog &dialo
             }
             if (scan_enable_changed && this->scanEnabled_)
             {
-                if (!taper_sent && this->config_.scanAlgorithm == QStringLiteral("cbf"))
+                if (!taper_sent)
                 {
                     this->sendChangeScanTaperCommand(QStringLiteral("scan settings changed, auto restart"));
                     ++this->settingsPendingScanAcks_;
@@ -6135,24 +6348,196 @@ bool beamedge::client::MainWindow::serverReady() const
     return this->connected_ && this->identityConfirmed_;
 }
 
+bool beamedge::client::MainWindow::boardOnline() const
+{
+    return this->connected_ || this->serverReady() || this->updaterOnline_;
+}
+
+bool beamedge::client::MainWindow::standbyHoldsControl() const
+{
+    return this->standbyState_ == QStringLiteral("entering_standby") ||
+           this->standbyState_ == QStringLiteral("standby") ||
+           this->standbyState_ == QStringLiteral("exiting_standby") ||
+           this->standbyState_ == QStringLiteral("restarting_fpga");
+}
+
+void beamedge::client::MainWindow::startBoardMonitor()
+{
+    if (this->boardMonitorActive_)
+        return;
+    this->boardMonitorActive_ = true;
+    this->updateBoardMonitorTimer();
+    this->pollBoardStatus();
+}
+
+void beamedge::client::MainWindow::stopBoardMonitor()
+{
+    this->boardMonitorActive_ = false;
+    if (this->boardMonitorTimer_ != nullptr)
+        this->boardMonitorTimer_->stop();
+    if (this->standbyClient_ != nullptr && this->standbyClient_->isActive())
+        this->standbyClient_->cancel();
+    this->updaterOnline_ = false;
+    this->standbyState_.clear();
+    this->standbyStatusErrorLogged_ = false;
+}
+
+void beamedge::client::MainWindow::pollBoardStatus()
+{
+    if (!this->boardMonitorActive_ || this->boardMonitorPaused_ ||
+        this->closing_ || this->reconnectSuppressed_ ||
+        this->standbyClient_ == nullptr)
+        return;
+    if (this->standbyClient_->isActive())
+        return;
+    const QString host = this->currentHost_.isEmpty() ? this->config_.host
+                                                      : this->currentHost_;
+    if (host.isEmpty())
+        return;
+    this->standbyClient_->request(host, this->config_.updatePort,
+                                  QStringLiteral("get_standby_status"),
+                                  QJsonObject(), 3000);
+}
+
+void beamedge::client::MainWindow::updateBoardMonitorTimer()
+{
+    if (this->boardMonitorTimer_ == nullptr)
+        return;
+    if (!this->boardMonitorActive_ || this->boardMonitorPaused_ ||
+        this->closing_ || this->reconnectSuppressed_)
+    {
+        this->boardMonitorTimer_->stop();
+        return;
+    }
+    if (this->serverReady() && !this->standbyHoldsControl())
+    {
+        this->boardMonitorTimer_->stop();
+        return;
+    }
+    const int interval = StandbyStateTransitioning(this->standbyState_) ? 300 : 1000;
+    if (this->boardMonitorTimer_->interval() != interval)
+        this->boardMonitorTimer_->setInterval(interval);
+    if (!this->boardMonitorTimer_->isActive())
+        this->boardMonitorTimer_->start();
+}
+
+void beamedge::client::MainWindow::applyStandbyStateUpdate(const QString &newState,
+                                                           bool updaterReachable)
+{
+    const QString old_state = this->standbyState_;
+    const bool old_updater_online = this->updaterOnline_;
+    this->updaterOnline_ = updaterReachable;
+    this->standbyState_ = newState;
+
+    if (this->standbyHoldsControl())
+    {
+        if (this->reconnectTimer_ != nullptr)
+            this->reconnectTimer_->stop();
+        this->reconnectAttempt_ = 0;
+    }
+
+    if (old_state != newState || old_updater_online != updaterReachable)
+    {
+        const bool standby_was_active =
+            old_state == QStringLiteral("entering_standby") ||
+            old_state == QStringLiteral("standby") ||
+            old_state == QStringLiteral("exiting_standby") ||
+            old_state == QStringLiteral("restarting_fpga") ||
+            old_state == QStringLiteral("error");
+        if (newState == QStringLiteral("running") && standby_was_active &&
+            updaterReachable && !this->connected_ && !this->connecting_ &&
+            !this->reconnectSuppressed_ && this->config_.autoReconnect &&
+            this->boardMonitorActive_ && !this->currentHost_.isEmpty() &&
+            this->currentPort_ != 0)
+        {
+            this->reconnectAttempt_ = 0;
+            this->logMessage(LOG("Standby exited; resuming control connection"));
+            this->scheduleReconnect(I18N("待机已退出"));
+        }
+        else if (newState == QStringLiteral("error") && old_state != QStringLiteral("error") &&
+                 !this->connected_ && !this->connecting_ &&
+                 !this->reconnectSuppressed_ && this->config_.autoReconnect &&
+                 this->boardMonitorActive_ && !this->currentHost_.isEmpty() &&
+                 this->currentPort_ != 0)
+        {
+            this->scheduleReconnect(I18N("待机模式错误"));
+        }
+    }
+
+    this->updateBoardMonitorTimer();
+    this->updateConnectionButtons();
+    this->refreshConnectionStatusDisplay();
+    this->updateConnectSpinnerState();
+}
+
+void beamedge::client::MainWindow::refreshConnectionStatusDisplay()
+{
+    if (this->connectionLabel_ == nullptr)
+        return;
+    QString text = this->connectionDetail_;
+    if (text.isEmpty())
+        text = this->connected_ ? I18N("已连接") : I18N("未连接");
+    bool online = this->serverReady();
+    if (!this->connected_ && this->updaterOnline_)
+    {
+        online = true;
+        if (this->standbyState_ == QStringLiteral("entering_standby"))
+            text = I18N("板卡在线 (正在进入待机...)");
+        else if (this->standbyState_ == QStringLiteral("standby"))
+            text = I18N("板卡在线 (待机中)");
+        else if (this->standbyState_ == QStringLiteral("exiting_standby"))
+            text = I18N("板卡在线 (正在退出待机...)");
+        else if (this->standbyState_ == QStringLiteral("restarting_fpga"))
+            text = I18N("板卡在线 (正在重启 FPGA...)");
+        else if (this->connecting_)
+            text = I18N("板卡在线 (正在连接控制服务...)");
+        else
+            text = I18N("板卡在线 (仅升级服务)");
+    }
+    this->connectionLabel_->setText(I18N("连接状态: %1").arg(text));
+    QPalette palette = this->connectionLabel_->palette();
+    palette.setColor(QPalette::WindowText,
+                     online ? QColor(21, 128, 61) : QColor(180, 83, 9));
+    this->connectionLabel_->setPalette(palette);
+
+    if (this->serverInfoLabel_ != nullptr)
+    {
+        if (!this->connected_ && this->updaterOnline_)
+        {
+            const QString host = this->currentHost_.isEmpty() ? this->config_.host
+                                                              : this->currentHost_;
+            this->serverInfoLabel_->setText(
+                I18N("板卡: %1 (升级服务在线)").arg(host));
+        }
+        else if (!this->connected_ && !this->updaterOnline_)
+        {
+            this->serverInfoLabel_->clear();
+        }
+    }
+}
+
 void beamedge::client::MainWindow::updateConnectionButtons()
 {
     if (this->boardButton_ != nullptr)
     {
         const bool spinning = this->connectSpinnerTimer_ != nullptr &&
                               this->connectSpinnerTimer_->isActive();
-        if (this->connecting_)
+        if (this->connecting_ && !this->boardOnline())
         {
             this->boardButton_->setText(I18N("连接板卡 ..."));
             this->boardButton_->setToolTip(I18N("正在连接服务器..."));
             if (!spinning)
                 SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
         }
-        else if (this->connected_)
+        else if (this->boardOnline())
         {
             this->boardButton_->setText(I18N("断开"));
-            this->boardButton_->setToolTip(I18N("断开当前服务器连接."));
-            SetButtonIcon(this->boardButton_, QStringLiteral("disconnect"), kIconOnAccent);
+            this->boardButton_->setToolTip(
+                (this->serverReady() || this->connected_)
+                    ? I18N("断开当前服务器连接.")
+                    : I18N("板卡通过升级服务在线; 点击断开并停止自动重连."));
+            if (!spinning)
+                SetButtonIcon(this->boardButton_, QStringLiteral("disconnect"), kIconOnAccent);
         }
         else
         {
@@ -6164,7 +6549,7 @@ void beamedge::client::MainWindow::updateConnectionButtons()
             if (!spinning)
                 SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
         }
-        this->boardButton_->setEnabled(!this->connecting_);
+        this->boardButton_->setEnabled(!this->connecting_ || this->boardOnline());
     }
     if (this->restartServerButton_ != nullptr)
     {
@@ -6202,11 +6587,8 @@ void beamedge::client::MainWindow::setConnectedUi(bool connected)
 
 void beamedge::client::MainWindow::updateConnectionStatus(const QString &detail)
 {
-    this->connectionLabel_->setText(I18N("连接状态: %1").arg(detail));
-    QPalette palette = this->connectionLabel_->palette();
-    palette.setColor(QPalette::WindowText,
-                     this->serverReady() ? QColor(21, 128, 61) : QColor(180, 83, 9));
-    this->connectionLabel_->setPalette(palette);
+    this->connectionDetail_ = detail;
+    this->refreshConnectionStatusDisplay();
 }
 
 void beamedge::client::MainWindow::updateConnectSpinner()
@@ -6245,7 +6627,8 @@ void beamedge::client::MainWindow::updateConnectSpinnerState()
     }
     this->connectSpinnerTimer_->stop();
     SetButtonIcon(this->boardButton_,
-                  this->connected_ ? QStringLiteral("disconnect") : QStringLiteral("link"),
+                  this->boardOnline() ? QStringLiteral("disconnect")
+                                      : QStringLiteral("link"),
                   kIconOnAccent);
 }
 
@@ -6437,7 +6820,6 @@ void beamedge::client::MainWindow::retranslateDynamicUi()
     if (!this->connected_)
     {
         this->updateConnectionStatus(I18N("未连接"));
-        this->serverInfoLabel_->clear();
     }
     else if (!this->identityConfirmed_)
     {
@@ -6765,8 +7147,7 @@ void beamedge::client::MainWindow::applyMutualExclusionForTab(int index)
             this->logMessage(QStringLiteral(
                 "Mutual exclusion: switching to Spatial scan, enabling spatial scan"));
             this->statusBar()->showMessage(I18N("互斥控制: 正在开启空间扫描"), 4000);
-            if (this->config_.scanAlgorithm == QStringLiteral("cbf"))
-                this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
+            this->sendChangeScanTaperCommand(QStringLiteral("mutual exclusion"));
             this->sendEnableScanCommand(QStringLiteral("mutual exclusion"));
         }
     }

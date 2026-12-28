@@ -46,6 +46,7 @@ namespace beamedge
         class InferenceBarWidget;
         class PlaybackAudioPlayer;
         class ToggleSwitch;
+        class UpdaterControlClient;
 
         class MainWindow : public QMainWindow
         {
@@ -148,10 +149,18 @@ namespace beamedge
             void setConnectedUi(bool connected);
             void setConnectingUi(bool connecting);
             bool serverReady() const;
+            bool boardOnline() const;
+            bool standbyHoldsControl() const;
             bool startConnection(const QString &host, quint16 port, const QString &source,
                                  bool reconnect = false);
             void scheduleReconnect(const QString &reason);
             void attemptReconnect();
+            void startBoardMonitor();
+            void stopBoardMonitor();
+            void pollBoardStatus();
+            void updateBoardMonitorTimer();
+            void applyStandbyStateUpdate(const QString &newState, bool updaterReachable);
+            void refreshConnectionStatusDisplay();
             void updateDataWatchdog(qint64 now);
             void updateDiskStatus(qint64 now);
             bool hasRecordingDiskSpace(qint64 required_bytes, bool notify);
@@ -341,6 +350,15 @@ namespace beamedge
             bool settingsApplyActive_ = false;
             bool settingsApplyFailed_ = false;
             QString settingsApplyError_;
+            QString powerMode_ = QStringLiteral("performance");
+            bool powerStatusValid_ = false;
+            bool powerModePreferenceSynced_ = false;
+            bool standbyStatusErrorLogged_ = false;
+            QString standbyState_;
+            bool updaterOnline_ = false;
+            bool boardMonitorActive_ = false;
+            bool boardMonitorPaused_ = false;
+            QString connectionDetail_;
             bool recordingUi_ = false;
             bool recordingFinalizing_ = false;
             bool recordingFinalizeNotify_ = false;
@@ -387,12 +405,14 @@ namespace beamedge
             QTimer *dataTimer_ = nullptr;
             QTimer *statusTimer_ = nullptr;
             QTimer *reconnectTimer_ = nullptr;
+            QTimer *boardMonitorTimer_ = nullptr;
             QTimer *recordPulseTimer_ = nullptr;
             QTimer *connectSpinnerTimer_ = nullptr;
             int connectSpinnerAngle_ = 0;
             QTimer *playbackTimer_ = nullptr;
             QTimer *scanPlaybackTimer_ = nullptr;
             QTimer *mutualExclusionTimer_ = nullptr;
+            UpdaterControlClient *standbyClient_ = nullptr;
             int mutualExclusionStableTab_ = -1;
             bool mutualExclusionBfOn_ = false;
             bool mutualExclusionScanOn_ = false;
