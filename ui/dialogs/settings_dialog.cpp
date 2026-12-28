@@ -24,6 +24,7 @@
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStyle>
 #include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -90,6 +91,51 @@ namespace
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         scroll->setWidget(page);
         return scroll;
+    }
+
+    bool ShowStandbyConfirmation(QWidget *parent,
+                                 const QString &title,
+                                 const QString &message,
+                                 const QString &confirmText)
+    {
+        QDialog dialog(parent);
+        dialog.setWindowTitle(title);
+        dialog.setModal(true);
+        dialog.setMinimumWidth(460);
+        auto *layout = new QVBoxLayout(&dialog);
+        layout->setContentsMargins(16, 16, 16, 14);
+        layout->setSpacing(14);
+        auto *content = new QHBoxLayout;
+        content->setContentsMargins(0, 0, 0, 0);
+        content->setSpacing(14);
+        auto *icon_label = new QLabel;
+        QStyle *style = parent != nullptr ? parent->style() : QApplication::style();
+        if (style != nullptr)
+        {
+            icon_label->setPixmap(
+                style->standardIcon(QStyle::SP_MessageBoxQuestion).pixmap(32, 32));
+        }
+        icon_label->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
+        auto *message_label = new QLabel(message);
+        message_label->setWordWrap(true);
+        message_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        message_label->setMinimumWidth(380);
+        content->addWidget(icon_label, 0, Qt::AlignTop);
+        content->addWidget(message_label, 1);
+        layout->addLayout(content);
+
+        auto *buttons = new QDialogButtonBox;
+        QPushButton *cancel_button =
+            buttons->addButton(I18N("取消"), QDialogButtonBox::RejectRole);
+        QPushButton *confirm_button =
+            buttons->addButton(confirmText, QDialogButtonBox::AcceptRole);
+        confirm_button->setProperty("accent", true);
+        cancel_button->setDefault(true);
+        confirm_button->setAutoDefault(false);
+        layout->addWidget(buttons);
+        QObject::connect(cancel_button, &QPushButton::clicked, &dialog, &QDialog::reject);
+        QObject::connect(confirm_button, &QPushButton::clicked, &dialog, &QDialog::accept);
+        return dialog.exec() == QDialog::Accepted;
     }
 
     QString StandbyStateDisplayName(const QString &state)
@@ -1073,9 +1119,7 @@ void beamedge::client::SettingsDialog::handleStandbyAction(const QString &cmd)
         entering ? I18N("进入待机会停止服务器并关闭 FPGA 与采样板电源。"
                         "之后可通过“退出待机”重新上电，是否继续？")
                  : I18N("退出待机会重新上电 FPGA 并重启服务器，是否继续？");
-    const auto answer = QMessageBox::question(
-        this, title, question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes)
+    if (!ShowStandbyConfirmation(this, title, question, I18N("继续")))
     {
         this->updateStandbyUi();
         return;
