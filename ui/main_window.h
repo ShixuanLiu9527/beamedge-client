@@ -149,10 +149,19 @@ namespace beamedge
             void setConnectedUi(bool connected);
             void setConnectingUi(bool connecting);
             bool serverReady() const;
+            bool boardOnline() const;
+            bool standbyHoldsControl() const;
             bool startConnection(const QString &host, quint16 port, const QString &source,
                                  bool reconnect = false);
             void scheduleReconnect(const QString &reason);
             void attemptReconnect();
+            void startBoardMonitor();
+            void stopBoardMonitor();
+            void pollBoardStatus();
+            void updateBoardMonitorTimer();
+            void applyStandbyStateUpdate(const QString &newState, bool updaterReachable);
+            void refreshConnectionStatusDisplay();
+            void clearServerRestartState();
             void updateDataWatchdog(qint64 now);
             void updateDiskStatus(qint64 now);
             bool hasRecordingDiskSpace(qint64 required_bytes, bool notify);
@@ -346,6 +355,13 @@ namespace beamedge
             bool powerStatusValid_ = false;
             bool powerModePreferenceSynced_ = false;
             bool standbyStatusErrorLogged_ = false;
+            QString standbyState_;
+            bool updaterOnline_ = false;
+            bool boardMonitorActive_ = false;
+            bool boardMonitorPaused_ = false;
+            QString connectionDetail_;
+            bool restartRecoveryActive_ = false;
+            qint64 restartRecoveryStartMs_ = 0;
             bool recordingUi_ = false;
             bool recordingFinalizing_ = false;
             bool recordingFinalizeNotify_ = false;
@@ -392,6 +408,8 @@ namespace beamedge
             QTimer *dataTimer_ = nullptr;
             QTimer *statusTimer_ = nullptr;
             QTimer *reconnectTimer_ = nullptr;
+            QTimer *boardMonitorTimer_ = nullptr;
+            QTimer *restartRecoveryTimer_ = nullptr;
             QTimer *recordPulseTimer_ = nullptr;
             QTimer *connectSpinnerTimer_ = nullptr;
             int connectSpinnerAngle_ = 0;

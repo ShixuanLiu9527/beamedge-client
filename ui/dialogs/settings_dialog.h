@@ -137,8 +137,10 @@ namespace beamedge
             bool powerModePending_ = false;
             bool powerModeDirty_ = false;
             bool powerStatusValid_ = false;
+            bool powerModeApplied_ = false;
             QString powerModeRequested_;
             QString powerServerMode_;
+            QString powerAppliedMode_;
             ToggleSwitch *standbySwitch_ = nullptr;
             QLabel *standbyMessageLabel_ = nullptr;
             QTimer *standbyPollTimer_ = nullptr;

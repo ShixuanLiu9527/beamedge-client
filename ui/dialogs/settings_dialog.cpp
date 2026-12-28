@@ -434,6 +434,7 @@ beamedge::client::SettingsDialog::SettingsDialog(const AppConfig &config,
     if (power_index >= 0)
         this->powerModeCombo_->setCurrentIndex(power_index);
     this->powerApplyButton_ = new QPushButton(I18N("应用"));
+    this->powerApplyButton_->setProperty("accent", true);
     power_row->addWidget(this->powerModeCombo_, 1);
     power_row->addWidget(this->powerApplyButton_);
     power_panel->contentLayout()->addLayout(power_row);
@@ -908,17 +909,25 @@ void beamedge::client::SettingsDialog::setPowerStatus(const QString &mode, bool 
     {
         this->powerModePending_ = false;
         this->powerModeDirty_ = false;
+        this->powerModeApplied_ = true;
+        this->powerAppliedMode_ = mode;
         if (this->powerMessageLabel_ != nullptr)
             this->powerMessageLabel_->setVisible(false);
     }
-    if (!this->powerModeDirty_ && this->powerModeCombo_ != nullptr)
+    if (this->powerModeCombo_ != nullptr)
     {
-        const int index = this->powerModeCombo_->findData(mode);
-        if (index >= 0)
+        if (!this->powerModeDirty_)
         {
-            const QSignalBlocker blocker(this->powerModeCombo_);
-            this->powerModeCombo_->setCurrentIndex(index);
+            const int index = this->powerModeCombo_->findData(mode);
+            if (index >= 0)
+            {
+                const QSignalBlocker blocker(this->powerModeCombo_);
+                this->powerModeCombo_->setCurrentIndex(index);
+            }
         }
+        const QString selected = this->powerModeCombo_->currentData().toString();
+        this->powerModeDirty_ = !selected.isEmpty() &&
+                                selected != this->powerServerMode_;
     }
     this->updatePowerModeControls();
 }
@@ -944,9 +953,34 @@ void beamedge::client::SettingsDialog::updatePowerModeControls()
         this->powerModeCombo_->setEnabled(ready);
     if (this->powerApplyButton_ != nullptr)
     {
-        this->powerApplyButton_->setEnabled(ready && this->powerModeDirty_);
-        this->powerApplyButton_->setText(
-            this->powerModePending_ ? I18N("应用中...") : I18N("应用"));
+        this->powerApplyButton_->setEnabled(ready);
+        if (this->powerModePending_)
+        {
+            this->powerApplyButton_->setIcon(QIcon());
+            this->powerApplyButton_->setText(I18N("应用中..."));
+        }
+        else
+        {
+            const QString selected = this->powerModeCombo_ != nullptr
+                                         ? this->powerModeCombo_->currentData().toString()
+                                         : QString();
+            const bool applied = ready && this->powerModeApplied_ &&
+                                 !this->powerModeDirty_ &&
+                                 selected == this->powerAppliedMode_ &&
+                                 selected == this->powerServerMode_;
+            this->powerApplyButton_->setText(I18N("应用"));
+            if (applied)
+            {
+                this->powerApplyButton_->setIcon(beamedge::client::makeSvgIcon(
+                    QStringLiteral(":/icons/action/apply.svg"),
+                    QColor(255, 255, 255), 16));
+                this->powerApplyButton_->setIconSize(QSize(16, 16));
+            }
+            else
+            {
+                this->powerApplyButton_->setIcon(QIcon());
+            }
+        }
     }
 }
 
