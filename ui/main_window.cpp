@@ -722,7 +722,7 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                         new_state = QStringLiteral("restarting_fpga");
                 }
                 if (this->boardMonitorActive_ || this->connected_ ||
-                    this->connecting_ || this->restartRecoveryActive_)
+                    this->connecting_)
                 {
                     this->applyStandbyStateUpdate(new_state, reachable);
                 }
@@ -794,19 +794,6 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
     this->boardMonitorTimer_ = new QTimer(this);
     this->boardMonitorTimer_->setInterval(3000);
     connect(this->boardMonitorTimer_, &QTimer::timeout, this, &MainWindow::pollBoardStatus);
-
-    this->restartRecoveryTimer_ = new QTimer(this);
-    this->restartRecoveryTimer_->setSingleShot(true);
-    connect(this->restartRecoveryTimer_, &QTimer::timeout, this, [this]()
-            {
-                if (this->restartServerPending_ || this->restartRecoveryActive_)
-                {
-                    this->logMessage(LOG("Server restart recovery timed out; resuming normal reconnect"));
-                    this->clearServerRestartState();
-                    this->updateConnectionButtons();
-                    this->updateConnectionStatus(this->connectionDetail_);
-                }
-            });
 
     this->playbackTimer_ = new QTimer(this);
     this->playbackTimer_->setInterval(30);
@@ -2531,8 +2518,6 @@ void beamedge::client::MainWindow::closeEvent(QCloseEvent *event)
         this->reconnectTimer_->stop();
     if (this->boardMonitorTimer_ != nullptr)
         this->boardMonitorTimer_->stop();
-    if (this->restartRecoveryTimer_ != nullptr)
-        this->restartRecoveryTimer_->stop();
     if (this->standbyClient_ != nullptr)
         this->standbyClient_->cancel();
     if (this->playbackTimer_ != nullptr)
@@ -2630,7 +2615,7 @@ void beamedge::client::MainWindow::onDisconnectClicked()
     this->reconnectAttempt_ = 0;
     if (this->reconnectTimer_ != nullptr)
         this->reconnectTimer_->stop();
-    this->clearServerRestartState();
+    this->restartServerPending_ = false;
     this->stopBoardMonitor();
     this->logMessage(LOG("Disconnect from board"));
     if (this->client_ != nullptr && (this->connected_ || this->connecting_))
@@ -2661,26 +2646,10 @@ void beamedge::client::MainWindow::onRestartServer()
         return;
     }
     this->restartServerPending_ = true;
-    this->restartRecoveryActive_ = true;
-    this->restartRecoveryStartMs_ = QDateTime::currentMSecsSinceEpoch();
-    this->reconnectAttempt_ = 0;
-    if (this->reconnectTimer_ != nullptr)
-        this->reconnectTimer_->stop();
-    if (this->restartRecoveryTimer_ != nullptr)
-        this->restartRecoveryTimer_->start(20000);
     this->logMessage(LOG("Requesting server restart"));
     this->statusBar()->showMessage(I18N("正在重启服务器..."), 4000);
     this->updateConnectionButtons();
     this->sendCommand(QStringLiteral("restart_server"));
-}
-
-void beamedge::client::MainWindow::clearServerRestartState()
-{
-    this->restartServerPending_ = false;
-    this->restartRecoveryActive_ = false;
-    this->restartRecoveryStartMs_ = 0;
-    if (this->restartRecoveryTimer_ != nullptr)
-        this->restartRecoveryTimer_->stop();
 }
 
 bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 port, const QString &source,
@@ -2710,7 +2679,6 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
         this->reconnectAttempt_ = 0;
         if (this->reconnectTimer_ != nullptr)
             this->reconnectTimer_->stop();
-        this->clearServerRestartState();
     }
     const QString clean_host = host.trimmed();
     if (!isValidHost(clean_host) || port == 0)
@@ -2754,42 +2722,20 @@ void beamedge::client::MainWindow::scheduleReconnect(const QString &reason)
         this->refreshConnectionStatusDisplay();
         return;
     }
-    if (this->restartRecoveryActive_ &&
-        QDateTime::currentMSecsSinceEpoch() - this->restartRecoveryStartMs_ >= 30000)
-    {
-        this->clearServerRestartState();
-        this->reconnectAttempt_ = 0;
-        this->updateConnectionButtons();
-    }
     if (this->reconnectTimer_ == nullptr || this->reconnectTimer_->isActive())
         return;
 
-    if (this->restartRecoveryActive_)
-    {
-        const int delay_ms = 300;
-        ++this->reconnectAttempt_;
-        if (this->reconnectAttempt_ == 1)
-        {
-            this->logMessage(LOG("Server restart in progress; retrying control connection rapidly"));
-            this->statusBar()->showMessage(I18N("服务器正在重启, 等待重新连接..."), 6000);
-        }
-        this->reconnectTimer_->start(delay_ms);
-        this->updateConnectionStatus(I18N("服务器重启中..."));
-    }
-    else
-    {
-        ++this->reconnectAttempt_;
-        const int exponent = std::min(this->reconnectAttempt_ - 1, 4);
-        const int delay_ms = std::min(15000, 1000 << exponent);
-        this->logMessage(LOG("Connection unavailable (%1); auto-reconnect attempt %3 in %2 s")
-                             .arg(I18n::englishText(reason))
-                             .arg(delay_ms / 1000)
-                             .arg(this->reconnectAttempt_));
-        this->reconnectTimer_->start(delay_ms);
-        this->updateConnectionStatus(I18N("重连等待 %1 s").arg(delay_ms / 1000));
-        this->statusBar()->showMessage(
-            I18N("连接已断开, %1 秒后自动重连").arg(delay_ms / 1000), delay_ms);
-    }
+    ++this->reconnectAttempt_;
+    const int exponent = std::min(this->reconnectAttempt_ - 1, 4);
+    const int delay_ms = std::min(15000, 1000 << exponent);
+    this->logMessage(LOG("Connection unavailable (%1); auto-reconnect attempt %3 in %2 s")
+                         .arg(I18n::englishText(reason))
+                         .arg(delay_ms / 1000)
+                         .arg(this->reconnectAttempt_));
+    this->reconnectTimer_->start(delay_ms);
+    this->updateConnectionStatus(I18N("重连等待 %1 s").arg(delay_ms / 1000));
+    this->statusBar()->showMessage(
+        I18N("连接已断开, %1 秒后自动重连").arg(delay_ms / 1000), delay_ms);
     this->updateConnectSpinnerState();
 }
 
@@ -3122,6 +3068,7 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
 {
     if (this->closing_)
         return;
+    this->restartServerPending_ = false;
     this->runCommandPending_ = false;
     if (detail == QStringLiteral("连接中..."))
     {
@@ -3142,7 +3089,6 @@ void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QSt
         this->reconnectAttempt_ = 0;
         if (this->reconnectTimer_ != nullptr)
             this->reconnectTimer_->stop();
-        this->clearServerRestartState();
         this->lastBeamFrameMs_ = QDateTime::currentMSecsSinceEpoch();
         this->dataStalled_ = false;
         if (was_reconnect)
@@ -3249,7 +3195,6 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         if (cmd == QStringLiteral("ack"))
         {
             this->identityConfirmed_ = false;
-            this->clearServerRestartState();
             this->setConnectedUi(true);
             this->updateConnectionStatus(I18N("连接失败"));
             this->serverInfoLabel_->clear();
@@ -3287,7 +3232,7 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         }
         else if (cmd == QStringLiteral("restart_server"))
         {
-            this->clearServerRestartState();
+            this->restartServerPending_ = false;
             this->statusBar()->showMessage(I18N("重启服务器失败: %1").arg(info), 6000);
             this->logMessage(LOG("Server restart request failed: ") + I18n::englishText(info));
             this->updateConnectionButtons();
@@ -6464,8 +6409,7 @@ void beamedge::client::MainWindow::updateBoardMonitorTimer()
         this->boardMonitorTimer_->stop();
         return;
     }
-    if (this->serverReady() && !this->standbyHoldsControl() &&
-        !this->restartRecoveryActive_)
+    if (this->serverReady() && !this->standbyHoldsControl())
     {
         this->boardMonitorTimer_->stop();
         return;
@@ -6507,14 +6451,8 @@ void beamedge::client::MainWindow::applyStandbyStateUpdate(const QString &newSta
             this->currentPort_ != 0)
         {
             this->reconnectAttempt_ = 0;
-            this->logMessage(LOG("Standby exited; reconnecting to server control port"));
-            this->statusBar()->showMessage(
-                I18N("待机已退出, 正在重新连接服务器..."), 4000);
-            if (!this->startConnection(this->currentHost_, this->currentPort_,
-                                       I18N("待机唤醒重连"), true))
-            {
-                this->scheduleReconnect(I18N("待机唤醒重连"));
-            }
+            this->logMessage(LOG("Standby exited; resuming control connection"));
+            this->scheduleReconnect(I18N("待机已退出"));
         }
         else if (newState == QStringLiteral("error") && old_state != QStringLiteral("error") &&
                  !this->connected_ && !this->connecting_ &&
@@ -6540,9 +6478,6 @@ void beamedge::client::MainWindow::refreshConnectionStatusDisplay()
     if (text.isEmpty())
         text = this->connected_ ? I18N("已连接") : I18N("未连接");
     bool online = this->serverReady();
-    if (!this->connected_ && this->restartRecoveryActive_ &&
-        !this->updaterOnline_)
-        text = I18N("服务器重启中...");
     if (!this->connected_ && this->updaterOnline_)
     {
         online = true;
@@ -6554,8 +6489,6 @@ void beamedge::client::MainWindow::refreshConnectionStatusDisplay()
             text = I18N("板卡在线 (正在退出待机...)");
         else if (this->standbyState_ == QStringLiteral("restarting_fpga"))
             text = I18N("板卡在线 (正在重启 FPGA...)");
-        else if (this->restartRecoveryActive_)
-            text = I18N("板卡在线 (服务器重启中...)");
         else if (this->connecting_)
             text = I18N("板卡在线 (正在连接控制服务...)");
         else

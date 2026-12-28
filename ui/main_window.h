@@ -161,7 +161,6 @@ namespace beamedge
             void updateBoardMonitorTimer();
             void applyStandbyStateUpdate(const QString &newState, bool updaterReachable);
             void refreshConnectionStatusDisplay();
-            void clearServerRestartState();
             void updateDataWatchdog(qint64 now);
             void updateDiskStatus(qint64 now);
             bool hasRecordingDiskSpace(qint64 required_bytes, bool notify);
@@ -360,8 +359,6 @@ namespace beamedge
             bool boardMonitorActive_ = false;
             bool boardMonitorPaused_ = false;
             QString connectionDetail_;
-            bool restartRecoveryActive_ = false;
-            qint64 restartRecoveryStartMs_ = 0;
             bool recordingUi_ = false;
             bool recordingFinalizing_ = false;
             bool recordingFinalizeNotify_ = false;
@@ -409,7 +406,6 @@ namespace beamedge
             QTimer *statusTimer_ = nullptr;
             QTimer *reconnectTimer_ = nullptr;
             QTimer *boardMonitorTimer_ = nullptr;
-            QTimer *restartRecoveryTimer_ = nullptr;
             QTimer *recordPulseTimer_ = nullptr;
             QTimer *connectSpinnerTimer_ = nullptr;
             int connectSpinnerAngle_ = 0;
