@@ -1,7 +1,7 @@
 #ifndef BEAMEDGE_CLIENT_SERVER_MANAGEMENT_DIALOG_H
 #define BEAMEDGE_CLIENT_SERVER_MANAGEMENT_DIALOG_H
 
-#include <QDialog>
+#include <QWidget>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -24,7 +24,6 @@ class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
 class QWidget;
-class QTabWidget;
 class QTimer;
 
 namespace beamedge
@@ -33,18 +32,22 @@ namespace beamedge
     {
         class ArrayGeometryWidget;
         class ControlClient;
+        class DeviceTabs;
         class UpdateClient;
         class UpdaterControlClient;
         class ToggleSwitch;
 
         /**
-         * Maintenance dialog for BeamEdge server operations:
-         *  - server update downloaded from GitHub releases and handled by the
-         *    standalone updater service on the update port (default 8081)
+         * Maintenance panel embedded in the left sidebar for BeamEdge server
+         * operations:
+         *  - server update downloaded from GitHub releases or a local package,
+         *    handled by the standalone updater service on the update port
+         *    (default 8081)
          *  - RKNN model upload over the control port (default 8080)
          *  - array and FIR configuration read/write on the control port
+         *  - microphone health readout on the control port
          */
-        class ServerManagementDialog : public QDialog
+        class ServerManagementDialog : public QWidget
         {
             Q_OBJECT
 
@@ -59,9 +62,17 @@ namespace beamedge
                                    QWidget *parent = nullptr);
             ~ServerManagementDialog() override;
 
+            void setCurrentTab(int index);
+            void setConnectionTarget(const QString &host,
+                                     quint16 controlPort,
+                                     quint16 updatePort);
+            void setServerVersion(const QString &version);
+            void refreshDeviceData();
+
         signals:
             void logMessage(const QString &message);
             void updateTokenChanged(const QString &token);
+            void serverUpdateActiveChanged(bool active);
 
         private slots:
             void onCommandFinished(quint32 requestId,
@@ -91,6 +102,7 @@ namespace beamedge
             void onModelTimer();
 
             void onRefreshVersions();
+            void onBrowseServerPackage();
             void onDownloadUpdate();
             void onInstallUpdate();
             void onCancelServerUpdate();
@@ -146,10 +158,14 @@ namespace beamedge
             QJsonObject buildArrayConfigFromEditor() const;
             void updateMicHealthDisplay(const QJsonObject &params);
             void setMicHealthError(const QString &message);
+            void clearPackageSelection();
 
             void appendLog(const QString &text);
             void updateControls();
             void updateServerStatusLabel();
+            void updateTabPageSizing();
+            void setServerStage(ServerStage stage);
+            void notifyServerUpdateActivity();
             void sendCommand(const QString &cmd, const QJsonObject &params = QJsonObject());
             void sendUpdaterCommand(const QString &cmd,
                                     const QJsonObject &params = QJsonObject(),
@@ -188,11 +204,13 @@ namespace beamedge
 
             QLineEdit *tokenEdit_ = nullptr;
             QLabel *serverVersionLabel_ = nullptr;
-            QTabWidget *tabs_ = nullptr;
+            DeviceTabs *tabs_ = nullptr;
 
             // Server update tab
             QComboBox *versionCombo_ = nullptr;
             QPushButton *refreshVersionsButton_ = nullptr;
+            QLineEdit *localPackageEdit_ = nullptr;
+            QPushButton *browsePackageButton_ = nullptr;
             QProgressBar *downloadProgress_ = nullptr;
             QProgressBar *updateProgress_ = nullptr;
             QLabel *updateStatusLabel_ = nullptr;
@@ -201,6 +219,7 @@ namespace beamedge
             QPushButton *installUpdateButton_ = nullptr;
             QPushButton *cancelUpdateButton_ = nullptr;
             ServerStage serverStage_ = ServerStage::Idle;
+            bool serverUpdateActive_ = false;
             QList<ServerReleaseInfo> serverReleases_;
             QString pendingChecksumPath_;
             QString pendingPackageName_;
@@ -209,6 +228,7 @@ namespace beamedge
             QString packageVersion_;
             QString packageSha256_;
             qint64 packageSize_ = 0;
+            bool packageFromLocal_ = false;
             QString activeToken_;
             QString lastUpdateState_;
             QString serverErrorMessage_;

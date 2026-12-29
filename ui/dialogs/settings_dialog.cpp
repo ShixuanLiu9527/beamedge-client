@@ -1112,7 +1112,7 @@ void beamedge::client::SettingsDialog::handleStandbyAction(const QString &cmd)
     {
         QMessageBox::warning(
             this, I18N("待机模式"),
-            I18N("未配置升级令牌，请先在 设备管理 -> 升级设置 中填写升级令牌."));
+            I18N("未配置升级令牌，请先在 设备管理 -> 服务器升级 -> 升级设置 中填写升级令牌."));
         this->updateStandbyUi();
         return;
     }
@@ -1170,7 +1170,7 @@ void beamedge::client::SettingsDialog::handleStandbyResult(bool ok, int error,
             else if (error == 5)
                 this->standbyTransientError_ = I18N("设备忙: 升级或待机切换进行中");
             else if (error == 7)
-                this->standbyTransientError_ = I18N("升级令牌无效，请检查设备管理中的升级设置.");
+                this->standbyTransientError_ = I18N("升级令牌无效，请检查设备管理 -> 服务器升级 -> 升级设置.");
             else if (error == 8)
                 this->standbyTransientError_ = I18N("服务器升级进行中，暂不可切换待机模式.");
             else if (error == 3)
