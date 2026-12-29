@@ -100,6 +100,7 @@ namespace beamedge
             void onReadArrayConfig();
             void onApplyArrayConfig();
             void onApplyFirConfig();
+            void onReadMicHealth();
 
         private:
             enum class ServerStage
@@ -133,8 +134,18 @@ namespace beamedge
                 QVector<QWidget *> editors;
             };
 
+            struct MicChannelRow
+            {
+                QLabel *channelLabel = nullptr;
+                QLabel *meanLabel = nullptr;
+                QLabel *stdLabel = nullptr;
+                QLabel *stateLabel = nullptr;
+            };
+
             void rebuildArrayEditor();
             QJsonObject buildArrayConfigFromEditor() const;
+            void updateMicHealthDisplay(const QJsonObject &params);
+            void setMicHealthError(const QString &message);
 
             void appendLog(const QString &text);
             void updateControls();
@@ -233,6 +244,16 @@ namespace beamedge
             QComboBox *firCombo_ = nullptr;
             QLabel *firStatusLabel_ = nullptr;
             QPushButton *applyFirButton_ = nullptr;
+
+            // Microphone health tab
+            int micTabIndex_ = -1;
+            QLabel *micHintLabel_ = nullptr;
+            QPushButton *readMicButton_ = nullptr;
+            QLabel *micStatusLabel_ = nullptr;
+            QLabel *micBadChannelsLabel_ = nullptr;
+            QLabel *micBlocksLabel_ = nullptr;
+            QLabel *micErrorLabel_ = nullptr;
+            QVector<MicChannelRow> micChannelRows_;
         };
     }
 }
