@@ -792,7 +792,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     mic_channels_panel->contentLayout()->addLayout(mic_grid);
     mic_layout->addWidget(mic_channels_panel);
     mic_layout->addStretch(1);
-    this->micTabIndex_ = tabs_->addTab(mic_page, I18N("麦克风管理"));
+    this->micTabIndex_ = tabs_->addTab(mic_page, I18N("麦克风健康"));
 
     // ---------------------------------------------------------------- Update settings
     auto *update_settings_page = new QWidget;

@@ -745,7 +745,7 @@
   "Z (不记权)": "Z (unweighted)",
   "扫描 SPL 频率计权 (IEC 61672): Z 不记权, A/B 计权. 修改后重新开启扫描生效.": "Scan SPL frequency weighting (IEC 61672): Z is unweighted, A/B apply frequency weighting. Re-enable scan to apply after changing.",
   "麦克风灵敏度": "Microphone sensitivity",
-  "麦克风管理": "Microphone",
+  "麦克风健康": "Microphone health",
   "麦克风检测结果": "Microphone check result",
   "点击 读取 获取麦克风检测结果": "Click Read to load the microphone check result",
   "异常通道": "Bad channels",
