@@ -151,6 +151,7 @@ namespace beamedge
             bool serverReady() const;
             bool boardOnline() const;
             bool standbyHoldsControl() const;
+            void requestConnection(const QString &host, quint16 port, const QString &source);
             bool startConnection(const QString &host, quint16 port, const QString &source,
                                  bool reconnect = false);
             void scheduleReconnect(const QString &reason);
@@ -161,6 +162,7 @@ namespace beamedge
             void updateBoardMonitorTimer();
             void applyStandbyStateUpdate(const QString &newState, bool updaterReachable);
             void refreshConnectionStatusDisplay();
+            void updateServiceStatusIndicators();
             void updateDataWatchdog(qint64 now);
             void updateDiskStatus(qint64 now);
             bool hasRecordingDiskSpace(qint64 required_bytes, bool notify);
@@ -358,6 +360,9 @@ namespace beamedge
             bool updaterOnline_ = false;
             bool boardMonitorActive_ = false;
             bool boardMonitorPaused_ = false;
+            bool connectionRequested_ = false;
+            bool updaterGateRequired_ = true;
+            bool updaterGatePending_ = false;
             QString connectionDetail_;
             bool recordingUi_ = false;
             bool recordingFinalizing_ = false;
@@ -421,6 +426,10 @@ namespace beamedge
             QPushButton *restartServerButton_ = nullptr;
             bool restartServerPending_ = false;
             QPushButton *boardButton_ = nullptr;
+            QLabel *updaterStatusIcon_ = nullptr;
+            QLabel *updaterStatusLabel_ = nullptr;
+            QLabel *mainServerStatusIcon_ = nullptr;
+            QLabel *mainServerStatusLabel_ = nullptr;
             QLabel *connectionLabel_ = nullptr;
             QLabel *serverInfoLabel_ = nullptr;
 

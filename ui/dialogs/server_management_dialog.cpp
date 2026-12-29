@@ -39,6 +39,7 @@
 #include "net/update_client.h"
 #include "net/updater_control_client.h"
 #include "ui/i18n.h"
+#include "ui/theme.h"
 #include "ui/widgets/array_geometry_widget.h"
 #include "ui/widgets/toggle_switch.h"
 #include "ui/widgets/panel_card.h"
@@ -210,6 +211,74 @@ namespace
     bool IsChannelKey(const QString &key)
     {
         return key.compare(QStringLiteral("adc-channel"), Qt::CaseInsensitive) == 0;
+    }
+
+    QString ReadJsonFieldString(const QJsonValue &value)
+    {
+        if (value.isString())
+            return value.toString();
+        if (value.isDouble())
+            return QString::number(value.toDouble(), 'g', 12);
+        if (value.isBool())
+            return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        return QString();
+    }
+
+    bool MicFieldIsBad(const QJsonValue &value)
+    {
+        if (value.isBool())
+            return value.toBool();
+        if (value.isDouble())
+            return value.toDouble() != 0.0;
+        if (value.isString())
+        {
+            const QString text = value.toString().trimmed().toLower();
+            return text == QStringLiteral("1") || text == QStringLiteral("true");
+        }
+        return false;
+    }
+
+    QString FormatMicVoltage(const QJsonValue &value)
+    {
+        double number = 0.0;
+        if (ParseJsonNumber(value, &number))
+            return QString::number(number, 'f', 6);
+        const QString text = ReadJsonFieldString(value).trimmed();
+        return text.isEmpty() ? QStringLiteral("-") : text;
+    }
+
+    QString MicReasonText(const QString &reason)
+    {
+        QStringList parts;
+        const QStringList tokens = reason.split(',', Qt::SkipEmptyParts);
+        for (const QString &raw_token : tokens)
+        {
+            const QString token = raw_token.trimmed();
+            if (token.isEmpty())
+                continue;
+            if (token == QStringLiteral("mean"))
+                parts.append(I18N("均值异常"));
+            else if (token == QStringLiteral("std_low"))
+                parts.append(I18N("标准差过低"));
+            else if (token == QStringLiteral("std_high"))
+                parts.append(I18N("标准差过高"));
+            else if (token == QStringLiteral("std_zero"))
+                parts.append(I18N("标准差为零"));
+            else
+                parts.append(token);
+        }
+        return parts.join(QStringLiteral(" / "));
+    }
+
+    QStringList MicChannelNames()
+    {
+        return {
+            QStringLiteral("A1"), QStringLiteral("A2"), QStringLiteral("A3"),
+            QStringLiteral("A4"), QStringLiteral("A5"), QStringLiteral("A6"),
+            QStringLiteral("A7"), QStringLiteral("A8"), QStringLiteral("B1"),
+            QStringLiteral("B2"), QStringLiteral("B3"), QStringLiteral("B4"),
+            QStringLiteral("B5"), QStringLiteral("B6"), QStringLiteral("B7"),
+            QStringLiteral("B8")};
     }
 
     QString FormatNumberValue(double value, int decimals)
@@ -636,6 +705,95 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
 
     tabs_->addTab(config_page, I18N("设备配置"));
 
+    // ---------------------------------------------------------------- Microphone health
+    auto *mic_page = new QWidget;
+    auto *mic_layout = new QVBoxLayout(mic_page);
+    mic_layout->setContentsMargins(10, 10, 10, 10);
+    mic_layout->setSpacing(8);
+
+    auto *mic_top_row = new QHBoxLayout;
+    mic_top_row->setContentsMargins(0, 0, 0, 0);
+    mic_top_row->setSpacing(8);
+    this->readMicButton_ = new QPushButton(I18N("读取"));
+    this->micHintLabel_ = new QLabel(I18N("点击 读取 获取麦克风检测结果"));
+    this->micHintLabel_->setProperty("role", "hint");
+    this->micHintLabel_->setWordWrap(true);
+    mic_top_row->addWidget(this->readMicButton_);
+    mic_top_row->addWidget(this->micHintLabel_, 1);
+    mic_layout->addLayout(mic_top_row);
+
+    auto *mic_summary_panel = new PanelCard(I18N("麦克风检测结果"));
+    auto *mic_summary_form = new QFormLayout;
+    mic_summary_form->setContentsMargins(0, 0, 0, 0);
+    mic_summary_form->setHorizontalSpacing(10);
+    mic_summary_form->setVerticalSpacing(8);
+    this->micStatusLabel_ = new QLabel(QStringLiteral("-"));
+    this->micBadChannelsLabel_ = new QLabel(QStringLiteral("-"));
+    this->micBadChannelsLabel_->setWordWrap(true);
+    this->micBlocksLabel_ = new QLabel(QStringLiteral("-"));
+    this->micErrorLabel_ = new QLabel(QStringLiteral("-"));
+    this->micErrorLabel_->setWordWrap(true);
+    mic_summary_form->addRow(I18N("状态"), this->micStatusLabel_);
+    mic_summary_form->addRow(I18N("异常通道"), this->micBadChannelsLabel_);
+    mic_summary_form->addRow(I18N("采样块数"), this->micBlocksLabel_);
+    mic_summary_form->addRow(I18N("错误信息"), this->micErrorLabel_);
+    mic_summary_panel->contentLayout()->addLayout(mic_summary_form);
+    mic_layout->addWidget(mic_summary_panel);
+
+    auto *mic_channels_panel = new PanelCard(I18N("通道参数"));
+    auto *mic_grid = new QGridLayout;
+    mic_grid->setContentsMargins(0, 0, 0, 0);
+    mic_grid->setHorizontalSpacing(14);
+    mic_grid->setVerticalSpacing(6);
+    auto add_mic_header = [mic_grid](int column, const QString &text, Qt::Alignment alignment)
+    {
+        auto *label = new QLabel(text);
+        label->setProperty("role", "hint");
+        label->setAlignment(alignment);
+        mic_grid->addWidget(label, 0, column);
+    };
+    add_mic_header(0, I18N("通道"), Qt::AlignLeft | Qt::AlignVCenter);
+    add_mic_header(1, I18N("均值 (V)"), Qt::AlignRight | Qt::AlignVCenter);
+    add_mic_header(2, I18N("标准差 (V)"), Qt::AlignRight | Qt::AlignVCenter);
+    add_mic_header(3, I18N("状态"), Qt::AlignLeft | Qt::AlignVCenter);
+    add_mic_header(5, I18N("通道"), Qt::AlignLeft | Qt::AlignVCenter);
+    add_mic_header(6, I18N("均值 (V)"), Qt::AlignRight | Qt::AlignVCenter);
+    add_mic_header(7, I18N("标准差 (V)"), Qt::AlignRight | Qt::AlignVCenter);
+    add_mic_header(8, I18N("状态"), Qt::AlignLeft | Qt::AlignVCenter);
+    const QStringList mic_channel_names = MicChannelNames();
+    this->micChannelRows_.clear();
+    this->micChannelRows_.reserve(mic_channel_names.size());
+    for (int i = 0; i < mic_channel_names.size(); ++i)
+    {
+        const int group = i / 8;
+        const int grid_row = (i % 8) + 1;
+        const int base_column = group * 5;
+        MicChannelRow row;
+        row.channelLabel = new QLabel(mic_channel_names.at(i));
+        row.channelLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        row.meanLabel = new QLabel(QStringLiteral("-"));
+        row.meanLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        row.meanLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        row.stdLabel = new QLabel(QStringLiteral("-"));
+        row.stdLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        row.stdLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        row.stateLabel = new QLabel(QStringLiteral("-"));
+        row.stateLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        row.stateLabel->setWordWrap(true);
+        mic_grid->addWidget(row.channelLabel, grid_row, base_column);
+        mic_grid->addWidget(row.meanLabel, grid_row, base_column + 1);
+        mic_grid->addWidget(row.stdLabel, grid_row, base_column + 2);
+        mic_grid->addWidget(row.stateLabel, grid_row, base_column + 3);
+        this->micChannelRows_.append(row);
+    }
+    mic_grid->setColumnMinimumWidth(4, 12);
+    mic_grid->setColumnStretch(3, 1);
+    mic_grid->setColumnStretch(8, 1);
+    mic_channels_panel->contentLayout()->addLayout(mic_grid);
+    mic_layout->addWidget(mic_channels_panel);
+    mic_layout->addStretch(1);
+    this->micTabIndex_ = tabs_->addTab(mic_page, I18N("麦克风健康"));
+
     // ---------------------------------------------------------------- Update settings
     auto *update_settings_page = new QWidget;
     auto *update_settings_layout = new QVBoxLayout(update_settings_page);
@@ -693,6 +851,7 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
     connect(this->readArrayButton_, &QPushButton::clicked, this, &ServerManagementDialog::onReadArrayConfig);
     connect(this->applyArrayButton_, &QPushButton::clicked, this, &ServerManagementDialog::onApplyArrayConfig);
     connect(this->applyFirButton_, &QPushButton::clicked, this, &ServerManagementDialog::onApplyFirConfig);
+    connect(this->readMicButton_, &QPushButton::clicked, this, &ServerManagementDialog::onReadMicHealth);
 
     this->pollTimer_ = new QTimer(this);
     this->pollTimer_->setInterval(2000);
@@ -736,6 +895,8 @@ beamedge::client::ServerManagementDialog::ServerManagementDialog(
                                                         QJsonObject(), 2000);
                            if (this->client_ != nullptr && this->client_->isConnected())
                                this->onReadArrayConfig();
+                           if (this->client_ != nullptr && this->client_->isConnected())
+                               this->onReadMicHealth();
                        });
 }
 
@@ -876,6 +1037,8 @@ void beamedge::client::ServerManagementDialog::updateControls()
     {
         this->tabs_->setTabEnabled(1, !server_busy);
         this->tabs_->setTabEnabled(2, !server_busy && !this->modelBusy_);
+        if (this->micTabIndex_ >= 0)
+            this->tabs_->setTabEnabled(this->micTabIndex_, !server_busy && !this->modelBusy_);
     }
     const bool config_enabled = connected && !any_busy;
     if (this->readArrayButton_ != nullptr)
@@ -884,6 +1047,8 @@ void beamedge::client::ServerManagementDialog::updateControls()
         this->applyArrayButton_->setEnabled(config_enabled);
     if (this->applyFirButton_ != nullptr)
         this->applyFirButton_->setEnabled(config_enabled);
+    if (this->readMicButton_ != nullptr)
+        this->readMicButton_->setEnabled(config_enabled);
     this->updateServerStatusLabel();
 }
 
@@ -1574,6 +1739,134 @@ void beamedge::client::ServerManagementDialog::onReadArrayConfig()
     this->sendCommand(QStringLiteral("get_array_config"));
 }
 
+void beamedge::client::ServerManagementDialog::onReadMicHealth()
+{
+    if (this->client_ == nullptr || !this->client_->isConnected())
+    {
+        if (this->micHintLabel_ != nullptr)
+            this->micHintLabel_->setText(I18N("未连接服务器"));
+        return;
+    }
+    if (this->micHintLabel_ != nullptr)
+        this->micHintLabel_->setText(I18N("读取中..."));
+    this->sendCommand(QStringLiteral("get_mic_health"));
+}
+
+void beamedge::client::ServerManagementDialog::setMicHealthError(const QString &message)
+{
+    if (this->micHintLabel_ != nullptr)
+        this->micHintLabel_->setText(I18N("读取失败: ") + message);
+    if (this->micStatusLabel_ != nullptr)
+        this->micStatusLabel_->setText(I18N("读取失败"));
+    if (this->micErrorLabel_ != nullptr)
+        this->micErrorLabel_->setText(message.isEmpty() ? QStringLiteral("-") : message);
+}
+
+void beamedge::client::ServerManagementDialog::updateMicHealthDisplay(const QJsonObject &params)
+{
+    if (this->micHintLabel_ != nullptr)
+        this->micHintLabel_->setText(I18N("已读取"));
+    const bool dark = beamedge::client::darkTheme();
+    const QString ok_color = dark ? QStringLiteral("#3fb950") : QStringLiteral("#1a7f37");
+    const QString bad_color = dark ? QStringLiteral("#f85149") : QStringLiteral("#cf222e");
+
+    const QString status = ReadJsonFieldString(params.value(QStringLiteral("status")))
+                               .trimmed()
+                               .toLower();
+    const QString bad_channels =
+        ReadJsonFieldString(params.value(QStringLiteral("bad_channels"))).trimmed();
+    const QString error =
+        ReadJsonFieldString(params.value(QStringLiteral("error"))).trimmed();
+    const QString blocks =
+        ReadJsonFieldString(params.value(QStringLiteral("blocks"))).trimmed();
+
+    bool status_ok = false;
+    bool status_bad = false;
+    QString status_text;
+    if (status == QStringLiteral("ok"))
+    {
+        status_ok = true;
+        status_text = I18N("正常");
+    }
+    else if (status == QStringLiteral("error"))
+    {
+        status_bad = true;
+        status_text = (error.isEmpty() && !bad_channels.isEmpty()) ? I18N("异常")
+                                                                   : I18N("检测失败");
+    }
+    else
+    {
+        status_text = I18N("未知");
+    }
+    if (this->micStatusLabel_ != nullptr)
+    {
+        this->micStatusLabel_->setText(status_text);
+        this->micStatusLabel_->setStyleSheet(
+            status_ok || status_bad
+                ? QStringLiteral("color: %1; font-weight: 600;")
+                      .arg(status_ok ? ok_color : bad_color)
+                : QString());
+    }
+    if (this->micBadChannelsLabel_ != nullptr)
+    {
+        this->micBadChannelsLabel_->setText(
+            bad_channels.isEmpty() ? QStringLiteral("-") : bad_channels);
+        this->micBadChannelsLabel_->setStyleSheet(
+            bad_channels.isEmpty()
+                ? QString()
+                : QStringLiteral("color: %1; font-weight: 600;").arg(bad_color));
+    }
+    if (this->micBlocksLabel_ != nullptr)
+        this->micBlocksLabel_->setText(blocks.isEmpty() ? QStringLiteral("-") : blocks);
+    if (this->micErrorLabel_ != nullptr)
+        this->micErrorLabel_->setText(error.isEmpty() ? QStringLiteral("-") : error);
+
+    const QJsonObject channels = params.value(QStringLiteral("channels")).toObject();
+    const QStringList names = MicChannelNames();
+    for (int i = 0; i < this->micChannelRows_.size() && i < names.size(); ++i)
+    {
+        MicChannelRow &row = this->micChannelRows_[i];
+        const QJsonObject channel =
+            channels.value(names.at(i)).toObject();
+        if (channel.isEmpty())
+        {
+            if (row.meanLabel != nullptr)
+                row.meanLabel->setText(QStringLiteral("-"));
+            if (row.stdLabel != nullptr)
+                row.stdLabel->setText(QStringLiteral("-"));
+            if (row.stateLabel != nullptr)
+                row.stateLabel->setText(QStringLiteral("-"));
+            for (QLabel *label : {row.channelLabel, row.meanLabel, row.stdLabel, row.stateLabel})
+            {
+                if (label != nullptr)
+                    label->setStyleSheet(QString());
+            }
+            continue;
+        }
+        const bool channel_bad = MicFieldIsBad(channel.value(QStringLiteral("bad")));
+        QString state_text =
+            MicReasonText(ReadJsonFieldString(channel.value(QStringLiteral("reason"))));
+        if (channel_bad && state_text.isEmpty())
+            state_text = I18N("异常");
+        else if (!channel_bad)
+            state_text = I18N("正常");
+        if (row.meanLabel != nullptr)
+            row.meanLabel->setText(FormatMicVoltage(channel.value(QStringLiteral("mean"))));
+        if (row.stdLabel != nullptr)
+            row.stdLabel->setText(FormatMicVoltage(channel.value(QStringLiteral("std"))));
+        if (row.stateLabel != nullptr)
+            row.stateLabel->setText(state_text);
+        const QString row_style =
+            channel_bad ? QStringLiteral("color: %1; font-weight: 600;").arg(bad_color)
+                        : QString();
+        for (QLabel *label : {row.channelLabel, row.meanLabel, row.stdLabel, row.stateLabel})
+        {
+            if (label != nullptr)
+                label->setStyleSheet(row_style);
+        }
+    }
+}
+
 void beamedge::client::ServerManagementDialog::rebuildArrayEditor()
 {
     if (this->arrayScrollArea_ == nullptr)
@@ -2118,6 +2411,17 @@ void beamedge::client::ServerManagementDialog::onCommandFinished(quint32 request
             this->modelStatusLabel_->setText(
                 I18N("取消失败: ") + ControlErrorText(error, info));
         this->updateControls();
+        return;
+    }
+
+    if (cmd == QStringLiteral("get_mic_health"))
+    {
+        if (!ok)
+        {
+            this->setMicHealthError(error < 0 ? info : ControlErrorText(error, info));
+            return;
+        }
+        this->updateMicHealthDisplay(params);
         return;
     }
 
