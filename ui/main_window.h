@@ -38,6 +38,7 @@ namespace beamedge
         class ControlClient;
         class RecordingWriter;
         class ScanRecordingWriter;
+        class ServerManagementDialog;
         class SettingsDialog;
         class UpdateChecker;
         class WaveformWidget;
@@ -100,6 +101,8 @@ namespace beamedge
             void onScanPlaybackTimer();
             void onScanPlaybackSliderMoved(int index);
             void onScanModeChanged(int index);
+            void createDeviceManagementPanel();
+            void syncDeviceManagementTarget();
             void onRecordClicked();
             void onOpenPlayback();
             void onOpenMediaFile();
@@ -108,7 +111,6 @@ namespace beamedge
             void onExportStftCsv();
             void onExportStftPng();
             void onCheckForUpdates();
-            void onOpenServerManagement();
             void onShowAbout();
             void onOpenSettings();
             void onPlaybackToggle();
@@ -539,6 +541,8 @@ namespace beamedge
             QPushButton *playbackExportButton_ = nullptr;
             QWidget *beamControlPanel_ = nullptr;
             QWidget *scanControlPanel_ = nullptr;
+            QWidget *deviceManagementHost_ = nullptr;
+            ServerManagementDialog *deviceManagementPanel_ = nullptr;
             QWidget *playbackInfoBar_ = nullptr;
             QLabel *playbackFileLabel_ = nullptr;
             QLabel *playbackBeamformerLabel_ = nullptr;
@@ -569,8 +573,6 @@ namespace beamedge
             HemisphereWidget *hemisphereWidget_ = nullptr;
             InferenceBarWidget *inferenceBarWidget_ = nullptr;
             QPlainTextEdit *logView_ = nullptr;
-            QWidget *systemStatusContent_ = nullptr;
-            QPushButton *statusToggleButton_ = nullptr;
             QTabWidget *tabs_ = nullptr;
         };
     }

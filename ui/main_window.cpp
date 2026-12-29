@@ -50,6 +50,7 @@
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -814,6 +815,8 @@ beamedge::client::MainWindow::MainWindow(const AppConfig &config,
                                this->scanModeCombo_->style()->unpolish(this->scanModeCombo_);
                                this->scanModeCombo_->style()->polish(this->scanModeCombo_);
                            }
+                           if (this->boardButton_ != nullptr)
+                               this->boardButton_->setFocus(Qt::OtherFocusReason);
                        });
     this->logMessage(LOG("BeamEdge client started; protocol 1, single control connection + data push."));
     this->logMessage(LOG("Task ID: task%1, recording directory: %2")
@@ -970,9 +973,6 @@ void beamedge::client::MainWindow::buildUi()
     auto *tools_button = MakeButton(I18N("工具"));
     tools_button->setProperty("accent", true);
     tools_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/sliders.svg"), kIconOnAccent, 16));
-    auto *device_button = MakeButton(I18N("设备管理"));
-    device_button->setProperty("accent", true);
-    device_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/device.svg"), kIconOnAccent, 16));
     auto *settings_button = MakeButton(I18N("设置"));
     settings_button->setProperty("accent", true);
     settings_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/gear.svg"), kIconOnAccent, 16));
@@ -981,7 +981,6 @@ void beamedge::client::MainWindow::buildUi()
     help_button->setIcon(makeSvgIcon(QStringLiteral(":/icons/action/help.svg"), kIconOnAccent, 16));
     top_bar->addWidget(file_button);
     top_bar->addWidget(tools_button);
-    top_bar->addWidget(device_button);
     top_bar->addWidget(settings_button);
     top_bar->addWidget(help_button);
     top_bar->addStretch(1);
@@ -1041,6 +1040,7 @@ void beamedge::client::MainWindow::buildUi()
 
     /* Sampling frequency */
     auto *algorithm_panel = new PanelCard(I18N("算法参数"));
+    algorithm_panel->setCollapsible(true);
     auto *algorithm_form = MakeFormLayout();
     algorithm_panel->contentLayout()->addLayout(algorithm_form);
     this->fsSpin_ = MakeDoubleSpin(10.0, 120000.0, this->algorithmValues_.samplingFrequency,
@@ -1073,6 +1073,7 @@ void beamedge::client::MainWindow::buildUi()
 
     /* Beam control */
     auto *beam_panel = new PanelCard(I18N("波束控制"));
+    beam_panel->setCollapsible(true);
     this->beamControlPanel_ = beam_panel;
     auto *beam_form = MakeFormLayout();
     beam_panel->contentLayout()->addLayout(beam_form);
@@ -1176,6 +1177,7 @@ void beamedge::client::MainWindow::buildUi()
 
     /* Scan */
     auto *scan_panel = new PanelCard(I18N("扫描控制"));
+    scan_panel->setCollapsible(true);
     this->scanControlPanel_ = scan_panel;
     auto *scan_form = MakeFormLayout();
     scan_panel->contentLayout()->addLayout(scan_form);
@@ -1208,6 +1210,16 @@ void beamedge::client::MainWindow::buildUi()
     scan_panel->setHelpText(
         I18N("扫描参数在 设置 中修改, 重新开启扫描后生效."));
     left_layout->addWidget(scan_panel);
+
+    /* Device management (embedded tabs, content rendered inside the sidebar) */
+    auto *device_panel = new PanelCard(I18N("设备管理"));
+    device_panel->setCollapsible(true);
+    this->deviceManagementHost_ = new QWidget;
+    auto *device_host_layout = new QVBoxLayout(this->deviceManagementHost_);
+    device_host_layout->setContentsMargins(0, 0, 0, 0);
+    device_host_layout->setSpacing(0);
+    device_panel->contentLayout()->addWidget(this->deviceManagementHost_);
+    left_layout->addWidget(device_panel);
     left_layout->addStretch(1);
 
     auto *scroll = new QScrollArea;
@@ -1218,6 +1230,11 @@ void beamedge::client::MainWindow::buildUi()
     scroll->setWidget(left);
     scroll->setMinimumWidth(300);
     scroll->setMaximumWidth(380);
+    QTimer::singleShot(0, scroll, [scroll]()
+                       {
+                           if (QScrollBar *bar = scroll->verticalScrollBar())
+                               bar->setValue(0);
+                       });
 
     /* Right tabs */
     this->tabs_ = new QTabWidget;
@@ -1987,6 +2004,7 @@ void beamedge::client::MainWindow::buildUi()
     this->tabs_->addTab(heat_page, I18N("空间扫描"));
 
     auto *status_panel = new PanelCard(I18N("系统状态"));
+    status_panel->setCollapsible(true);
     auto *status_grid = new QGridLayout;
     status_grid->setContentsMargins(0, 0, 0, 0);
     status_grid->setHorizontalSpacing(18);
@@ -2014,13 +2032,9 @@ void beamedge::client::MainWindow::buildUi()
     status_grid->addWidget(this->saveStatusLabel_, 5, 0, 1, 2);
     status_grid->addWidget(this->connectionLabel_, 6, 0, 1, 2);
     status_grid->addWidget(this->serverInfoLabel_, 7, 0, 1, 2);
-    this->systemStatusContent_ = new QWidget;
-    auto *status_content_layout = new QVBoxLayout(this->systemStatusContent_);
-    status_content_layout->setContentsMargins(0, 0, 0, 0);
-    status_content_layout->setSpacing(6);
-    status_content_layout->addWidget(MakeHint(I18N("运行状态")));
-    status_content_layout->addLayout(status_grid);
-    status_content_layout->addWidget(MakeHint(I18N("日志")));
+    status_panel->contentLayout()->addWidget(MakeHint(I18N("运行状态")));
+    status_panel->contentLayout()->addLayout(status_grid);
+    status_panel->contentLayout()->addWidget(MakeHint(I18N("日志")));
 
     this->logView_ = new QPlainTextEdit;
     this->logView_->setObjectName(QStringLiteral("logView"));
@@ -2033,18 +2047,8 @@ void beamedge::client::MainWindow::buildUi()
     this->logView_->document()->setDocumentMargin(0);
     this->logView_->setMinimumHeight(140);
     this->logView_->setMaximumHeight(240);
-    status_content_layout->addWidget(this->logView_);
-    status_panel->contentLayout()->addWidget(this->systemStatusContent_);
-
-    this->statusToggleButton_ = MakeButton(I18N("展开"));
-    SetButtonIcon(this->statusToggleButton_, QStringLiteral("chevron_down"), kIconIdle);
-    this->statusToggleButton_->setToolTip(I18N("展开系统状态与日志."));
-    auto *status_buttons = new QHBoxLayout;
-    status_buttons->setContentsMargins(0, 0, 0, 0);
-    status_buttons->addWidget(this->statusToggleButton_);
-    status_buttons->addStretch(1);
-    status_panel->contentLayout()->addLayout(status_buttons);
-    this->systemStatusContent_->setVisible(false);
+    status_panel->contentLayout()->addWidget(this->logView_);
+    status_panel->setCollapsed(true);
 
     auto *left_column = new QWidget;
     auto *left_column_layout = new QVBoxLayout(left_column);
@@ -2098,19 +2102,6 @@ void beamedge::client::MainWindow::buildUi()
                 SetButtonAccent(this->inferenceToggleButton_, enabled);
                 if (this->inferenceCard_ != nullptr)
                     this->inferenceCard_->setVisible(enabled);
-            });
-    connect(this->statusToggleButton_, &QPushButton::clicked, this, [this]()
-            {
-                const bool expanded = !this->systemStatusContent_->isVisible();
-                this->systemStatusContent_->setVisible(expanded);
-                this->statusToggleButton_->setText(expanded ? I18N("收起") : I18N("展开"));
-                SetButtonIcon(this->statusToggleButton_,
-                              expanded ? QStringLiteral("chevron_up")
-                                       : QStringLiteral("chevron_down"),
-                              kIconIdle);
-                this->statusToggleButton_->setToolTip(
-                    expanded ? I18N("收起系统状态与日志.")
-                             : I18N("展开系统状态与日志."));
             });
     connect(this->scanPlaybackSlider_, &QSlider::sliderPressed, this, [this]()
             { this->pauseScanPlayback(); });
@@ -2425,7 +2416,6 @@ void beamedge::client::MainWindow::buildUi()
     connect(tools_log_action, &QAction::triggered, this, &MainWindow::openLogDirectory);
     connect(tools_button, &QPushButton::clicked, this, [this, tools_button, tools_menu]()
             { tools_menu->exec(tools_button->mapToGlobal(QPoint(0, tools_button->height()))); });
-    connect(device_button, &QPushButton::clicked, this, &MainWindow::onOpenServerManagement);
 
     auto *help_menu = MakeMenu(this);
     QAction *help_cn_action = help_menu->addAction(I18N("使用说明（中文）"));
@@ -2487,6 +2477,74 @@ void beamedge::client::MainWindow::setupNetwork()
     connect(this->client_, &ControlClient::commandFinished, this, &MainWindow::onCommandFinished);
     connect(this->client_, &ControlClient::protocolError, this, &MainWindow::onProtocolError);
     this->networkThread_->start();
+    this->createDeviceManagementPanel();
+}
+
+void beamedge::client::MainWindow::createDeviceManagementPanel()
+{
+    if (this->deviceManagementPanel_ != nullptr || this->deviceManagementHost_ == nullptr ||
+        this->client_ == nullptr)
+        return;
+    const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
+    const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
+    auto *panel = new ServerManagementDialog(this->client_,
+                                             host,
+                                             port,
+                                             this->config_.updatePort,
+                                             this->config_.updateToken,
+                                             this->serverLimits_,
+                                             this->serverVersion_,
+                                             this->deviceManagementHost_);
+    this->deviceManagementPanel_ = panel;
+    if (auto *host_layout = qobject_cast<QVBoxLayout *>(
+            this->deviceManagementHost_->layout()))
+        host_layout->addWidget(panel);
+    connect(panel, &ServerManagementDialog::logMessage,
+            this, [this](const QString &message)
+            { this->logMessage(message); });
+    connect(panel, &ServerManagementDialog::updateTokenChanged,
+            this, [this](const QString &token)
+            {
+                AppConfig updated = this->config_;
+                updated.updateToken = token;
+                QString error;
+                if (!saveAppConfig(updated, &error))
+                {
+                    this->logMessage(LOG("Failed to save update token: ") + error);
+                    return;
+                }
+                this->config_ = updated;
+                this->logMessage(LOG("Update token updated"));
+            });
+    connect(panel, &ServerManagementDialog::serverUpdateActiveChanged,
+            this, [this](bool active)
+            {
+                this->boardMonitorPaused_ = active;
+                if (active)
+                {
+                    if (this->boardMonitorTimer_ != nullptr)
+                        this->boardMonitorTimer_->stop();
+                    if (this->standbyClient_ != nullptr && this->standbyClient_->isActive())
+                        this->standbyClient_->cancel();
+                }
+                else
+                {
+                    this->syncDeviceManagementTarget();
+                    this->updateBoardMonitorTimer();
+                    if (this->boardMonitorActive_)
+                        this->pollBoardStatus();
+                }
+            });
+    this->syncDeviceManagementTarget();
+}
+
+void beamedge::client::MainWindow::syncDeviceManagementTarget()
+{
+    if (this->deviceManagementPanel_ == nullptr)
+        return;
+    const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
+    const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
+    this->deviceManagementPanel_->setConnectionTarget(host, port, this->config_.updatePort);
 }
 
 void beamedge::client::MainWindow::shutdownNetwork()
@@ -2701,6 +2759,7 @@ void beamedge::client::MainWindow::requestConnection(const QString &host,
     }
     this->currentHost_ = clean_host;
     this->currentPort_ = port;
+    this->syncDeviceManagementTarget();
     this->connectSource_ = source;
     this->updaterGateRequired_ = true;
     this->connectionRequested_ = true;
@@ -2783,6 +2842,7 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
 
     this->currentHost_ = clean_host;
     this->currentPort_ = port;
+    this->syncDeviceManagementTarget();
     this->connectSource_ = source;
     this->connectionRequested_ = true;
     this->updaterGatePending_ = false;
@@ -3085,48 +3145,6 @@ void beamedge::client::MainWindow::checkForUpdates(bool manual)
 void beamedge::client::MainWindow::onCheckForUpdates()
 {
     this->checkForUpdates(true);
-}
-
-void beamedge::client::MainWindow::onOpenServerManagement()
-{
-    if (this->client_ == nullptr)
-        return;
-    const QString host = this->currentHost_.isEmpty() ? this->config_.host : this->currentHost_;
-    const quint16 port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
-    ServerManagementDialog dialog(this->client_,
-                                  host,
-                                  port,
-                                  this->config_.updatePort,
-                                  this->config_.updateToken,
-                                  this->serverLimits_,
-                                  this->serverVersion_,
-                                  this);
-    connect(&dialog, &ServerManagementDialog::logMessage,
-            this, [this](const QString &message)
-            { this->logMessage(message); });
-    connect(&dialog, &ServerManagementDialog::updateTokenChanged,
-            this, [this](const QString &token)
-            {
-                AppConfig updated = this->config_;
-                updated.updateToken = token;
-                QString error;
-                if (!saveAppConfig(updated, &error))
-                {
-                    this->logMessage(LOG("Failed to save update token: ") + error);
-                    return;
-                }
-                this->config_ = updated;
-                this->logMessage(LOG("Update token updated"));
-            });
-    this->boardMonitorPaused_ = true;
-    if (this->boardMonitorTimer_ != nullptr)
-        this->boardMonitorTimer_->stop();
-    if (this->standbyClient_ != nullptr && this->standbyClient_->isActive())
-        this->standbyClient_->cancel();
-    dialog.exec();
-    this->boardMonitorPaused_ = false;
-    this->updateBoardMonitorTimer();
-    this->pollBoardStatus();
 }
 
 void beamedge::client::MainWindow::onShowAbout()
@@ -3612,6 +3630,11 @@ void beamedge::client::MainWindow::onCommandFinished(quint32 requestId,
         this->serverVersion_ = version;
         this->serverProtocol_ = protocol;
         this->identityConfirmed_ = true;
+        if (this->deviceManagementPanel_ != nullptr)
+        {
+            this->deviceManagementPanel_->setServerVersion(version);
+            this->deviceManagementPanel_->refreshDeviceData();
+        }
         this->setConnectedUi(true);
         this->updateConnectionStatus(I18N("已连接"));
         this->updateConnectSpinnerState();
@@ -5590,6 +5613,7 @@ void beamedge::client::MainWindow::applyConfig(const AppConfig &config)
 {
     const AppConfig previous = this->config_;
     this->config_ = config;
+    this->syncDeviceManagementTarget();
 
     this->updateConnectionButtons();
 

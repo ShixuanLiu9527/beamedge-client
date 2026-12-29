@@ -91,6 +91,45 @@ QTabWidget#mainTabs QTabBar::tab:selected:hover {
     border: 2px solid #9a9a9a;
 }
 
+#deviceTabs {
+    background: transparent;
+    border: none;
+}
+
+#deviceTabs QTabBar {
+    background: transparent;
+}
+
+#deviceTabs QTabBar::tab {
+    background: #303030;
+    color: #dedede;
+    border: 1px solid #474747;
+    border-radius: 4px;
+    padding: 2px 3px;
+    margin-right: 2px;
+    margin-bottom: 4px;
+    font-size: 12px;
+}
+
+#deviceTabs QTabBar::tab:selected {
+    background: #303030;
+    color: #dedede;
+    border: 2px solid #9a9a9a;
+    padding: 1px 2px;
+}
+
+#deviceTabs QTabBar::tab:hover {
+    background: #3c3c3c;
+    border-color: #9a9a9a;
+    color: #f7f7f7;
+}
+
+#deviceTabs QTabBar::tab:selected:hover {
+    background: #303030;
+    color: #dedede;
+    border: 2px solid #9a9a9a;
+}
+
 QTabWidget#spectrumTabs {
     background: transparent;
     border: none;
@@ -168,6 +207,18 @@ QToolButton#panelHelp {
 QToolButton#panelHelp:hover {
     background: #3c3c3c;
     border-color: #7a7a7a;
+}
+
+QToolButton#panelCollapse {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0;
+}
+
+QToolButton#panelCollapse:hover {
+    background: #3c3c3c;
+    border-color: #5a5a5a;
 }
 
 QLabel[role="status"] {
@@ -688,6 +739,45 @@ QTabWidget#mainTabs QTabBar::tab:selected:hover {
     border: 2px solid #5c5c5c;
 }
 
+#deviceTabs {
+    background: transparent;
+    border: none;
+}
+
+#deviceTabs QTabBar {
+    background: transparent;
+}
+
+#deviceTabs QTabBar::tab {
+    background: #ffffff;
+    color: #333333;
+    border: 1px solid #cccccc;
+    border-radius: 4px;
+    padding: 2px 3px;
+    margin-right: 2px;
+    margin-bottom: 4px;
+    font-size: 12px;
+}
+
+#deviceTabs QTabBar::tab:selected {
+    background: #ffffff;
+    color: #333333;
+    border: 2px solid #5c5c5c;
+    padding: 1px 2px;
+}
+
+#deviceTabs QTabBar::tab:hover {
+    background: #f5f5f5;
+    border-color: #a0a0a0;
+    color: #1f1f1f;
+}
+
+#deviceTabs QTabBar::tab:selected:hover {
+    background: #ffffff;
+    color: #333333;
+    border: 2px solid #5c5c5c;
+}
+
 QTabWidget#spectrumTabs {
     background: transparent;
     border: none;
@@ -765,6 +855,18 @@ QToolButton#panelHelp {
 QToolButton#panelHelp:hover {
     background: #e8e8e8;
     border-color: #a0a0a0;
+}
+
+QToolButton#panelCollapse {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0;
+}
+
+QToolButton#panelCollapse:hover {
+    background: #ececec;
+    border-color: #c0c0c0;
 }
 
 QLabel[role="status"] {
