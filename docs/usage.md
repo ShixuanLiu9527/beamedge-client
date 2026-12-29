@@ -53,7 +53,7 @@ Note: when `--connect` is passed on the command line without `--host`, the mock 
 
 The left side is the operation area. From top to bottom:
 
-- `Connection & restart`: connect/disconnect toggle button, restart server, and connection status. Local Mock is in Settings -> `Developer`.
+- `Connection & restart`: connect/disconnect toggle button, restart server, updater/main-server status icons with small status text, and connection status. Local Mock is in Settings -> `Developer`.
 - `Algorithm parameters`: sampling rate `fs`, `Other algorithm parameters` and an `Apply` button.
 - `Beam control`: beamforming algorithm, apply algorithm, start/stop toggle button, reset, pointing angles, apply pointing, BF recording and playback. Shown only on the `Output waveform` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
 - `Scan control`: a scan toggle, scan recording, and scan playback. Shown only on the `Spatial scan` tab; `Open...` sits in the panel header to the left of `?`, and the record button is right-aligned.
@@ -104,9 +104,13 @@ Operations:
 1. Confirm that the Windows Ethernet adapter uses automatic DHCP. You can use `ipconfig /all` to check whether the DHCP server is `192.168.50.10`.
 2. Start the client. The board address and port are stored in `client_config.json` and edited through Settings; the default is `192.168.50.10:8080`.
 3. Click `Connect board` to connect. For a board-less test, open Settings -> `Developer` and click `Local Mock`.
-4. After the TCP connection is established, the client sends `ack` first to confirm the server identity. Until the server replies successfully, all parameter controls and actions remain disabled, and no other command is sent. Once the identity is confirmed, the client sends `read_algorithm_parameters` and `get_status` to fill the algorithm and running state.
-5. After connecting, the same button changes to `Disconnect`; click it again to disconnect actively. If recording is in progress when disconnecting, the client stops recording and keeps the data already written.
-6. Click `Restart server` to send `restart_server`. The server replies with `state=restarting` and restarts the `beamedge-server` process; the current connection closes and the client reconnects automatically. Use this button after changing the array configuration, FIR length or model upload to apply the changes without power-cycling the board.
+4. For a board connection the client first checks `get_standby_status` on the updater port (default 8081):
+   - reaching 8081 is enough to consider the board online; while 8081 is offline the client does not attempt to connect to 8080 and keeps polling 8081.
+   - if 8081 reports standby or a standby transition, the client does not connect to 8080 and checks standby status about once per second; it tries 8080 only after the state becomes `running` (not in standby).
+   - below the connect button, two small icons represent the updater server (8081) and main server (8080). Online icons are green and offline icons are gray; the adjacent small text shows `Running`, `Standby` or `Offline` (the main-server icon is gray and shows `Standby` while the board is in standby).
+5. After 8081 confirms the board is not in standby, the client connects to 8080. After the TCP connection is established, it sends `ack` first to confirm the server identity. Until the server replies successfully, all parameter controls and actions remain disabled, and no other command is sent. Once the identity is confirmed, the client sends `read_algorithm_parameters` and `get_status` to fill the algorithm and running state.
+6. After connecting, the same button changes to `Disconnect`; click it again to disconnect actively. If recording is in progress when disconnecting, the client stops recording and keeps the data already written.
+7. Click `Restart server` to send `restart_server`. The server replies with `state=restarting` and restarts the `beamedge-server` process; the current connection closes and the client reconnects automatically. Use this button after changing the array configuration, FIR length or model upload to apply the changes without power-cycling the board.
 
 If the board IP has been changed, or the address was modified with `setup_all.sh --ip`, update the board address/port in Settings. The port is determined by the board's `configs/server_config.json` and defaults to `8080`.
 

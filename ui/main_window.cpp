@@ -1007,6 +1007,26 @@ void beamedge::client::MainWindow::buildUi()
     connection_buttons->addWidget(this->boardButton_);
     connection_buttons->addWidget(this->restartServerButton_);
     connection_form->addRow(connection_buttons);
+
+    auto *service_status_row = new QHBoxLayout;
+    service_status_row->setContentsMargins(0, 0, 0, 0);
+    service_status_row->setSpacing(6);
+    this->updaterStatusIcon_ = new QLabel;
+    this->updaterStatusIcon_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    this->updaterStatusLabel_ = new QLabel(I18N("离线"));
+    this->updaterStatusLabel_->setProperty("role", "hint");
+    this->mainServerStatusIcon_ = new QLabel;
+    this->mainServerStatusIcon_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    this->mainServerStatusLabel_ = new QLabel(I18N("离线"));
+    this->mainServerStatusLabel_->setProperty("role", "hint");
+    service_status_row->addWidget(this->updaterStatusIcon_);
+    service_status_row->addWidget(this->updaterStatusLabel_);
+    service_status_row->addSpacing(10);
+    service_status_row->addWidget(this->mainServerStatusIcon_);
+    service_status_row->addWidget(this->mainServerStatusLabel_);
+    service_status_row->addStretch(1);
+    connection_form->addRow(service_status_row);
+
     this->connectionLabel_ = new QLabel(I18N("未连接"));
     this->serverInfoLabel_ = new QLabel;
     this->serverInfoLabel_->setWordWrap(true);
@@ -2576,7 +2596,8 @@ void beamedge::client::MainWindow::sendCommand(const QString &cmd, const QJsonOb
 
 void beamedge::client::MainWindow::connectToServer(const QString &host, quint16 port)
 {
-    this->startConnection(host, port, I18N("连接"));
+    this->updaterGateRequired_ = true;
+    this->requestConnection(host, port, I18N("连接"));
 }
 
 void beamedge::client::MainWindow::openPlayback(const QString &path)
@@ -2597,7 +2618,9 @@ void beamedge::client::MainWindow::setTabIndex(int index)
 
 void beamedge::client::MainWindow::onConnectionButtonClicked()
 {
-    if (this->boardOnline())
+    if (this->boardOnline() ||
+        (this->connectionRequested_ && this->updaterGatePending_ &&
+         !this->connected_ && !this->connecting_))
     {
         this->onDisconnectClicked();
         return;
@@ -2608,11 +2631,13 @@ void beamedge::client::MainWindow::onConnectionButtonClicked()
 void beamedge::client::MainWindow::onDisconnectClicked()
 {
     if (!this->connected_ && !this->connecting_ && !this->updaterOnline_ &&
-        !this->boardMonitorActive_)
+        !this->boardMonitorActive_ && !this->connectionRequested_)
         return;
     this->reconnectSuppressed_ = true;
     this->reconnectAttempting_ = false;
     this->reconnectAttempt_ = 0;
+    this->connectionRequested_ = false;
+    this->updaterGatePending_ = false;
     if (this->reconnectTimer_ != nullptr)
         this->reconnectTimer_->stop();
     this->restartServerPending_ = false;
@@ -2652,6 +2677,57 @@ void beamedge::client::MainWindow::onRestartServer()
     this->sendCommand(QStringLiteral("restart_server"));
 }
 
+void beamedge::client::MainWindow::requestConnection(const QString &host,
+                                                     quint16 port,
+                                                     const QString &source)
+{
+    if (this->connected_)
+    {
+        this->logMessage(LOG("Already connected; ignoring duplicate connection request"));
+        return;
+    }
+    if (this->connecting_)
+    {
+        this->logMessage(LOG("Connecting; ignoring duplicate connection request"));
+        return;
+    }
+    const QString clean_host = host.trimmed();
+    if (!isValidHost(clean_host) || port == 0)
+    {
+        this->logMessage(LOG("Invalid address or port"));
+        QMessageBox::warning(this, I18N("连接"),
+                             I18N("地址或端口无效,请在设置中检查板卡连接配置"));
+        return;
+    }
+    this->currentHost_ = clean_host;
+    this->currentPort_ = port;
+    this->connectSource_ = source;
+    this->updaterGateRequired_ = true;
+    this->connectionRequested_ = true;
+    this->updaterGatePending_ = true;
+    this->updaterOnline_ = false;
+    this->standbyState_.clear();
+    this->standbyStatusErrorLogged_ = false;
+    this->reconnectSuppressed_ = false;
+    this->reconnectAttempting_ = false;
+    this->reconnectAttempt_ = 0;
+    this->restartServerPending_ = false;
+    this->identityConfirmed_ = false;
+    if (this->reconnectTimer_ != nullptr)
+        this->reconnectTimer_->stop();
+    if (this->standbyClient_ != nullptr && this->standbyClient_->isActive())
+        this->standbyClient_->cancel();
+    this->startBoardMonitor();
+    this->pollBoardStatus();
+    this->updateConnectionStatus(I18N("正在连接升级服务..."));
+    this->statusBar()->showMessage(I18N("正在连接升级服务..."), 4000);
+    this->updateConnectionButtons();
+    this->updateConnectSpinnerState();
+    this->logMessage(QStringLiteral("%1 %2:%3: checking updater service before control connection")
+                         .arg(I18n::englishText(source), clean_host)
+                         .arg(port));
+}
+
 bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 port, const QString &source,
                                                 bool reconnect)
 {
@@ -2663,6 +2739,18 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
     if (this->connecting_)
     {
         this->logMessage(LOG("Connecting; ignoring duplicate connection request"));
+        return false;
+    }
+    if (this->updaterGateRequired_ &&
+        (!this->updaterOnline_ || this->standbyHoldsControl()))
+    {
+        this->connectionRequested_ = true;
+        this->updaterGatePending_ = !this->standbyHoldsControl();
+        this->logMessage(LOG("Updater service unavailable or board in standby; delaying control connection"));
+        this->startBoardMonitor();
+        this->updateBoardMonitorTimer();
+        this->updateConnectionButtons();
+        this->refreshConnectionStatusDisplay();
         return false;
     }
     if (this->standbyHoldsControl())
@@ -2696,11 +2784,22 @@ bool beamedge::client::MainWindow::startConnection(const QString &host, quint16 
     this->currentHost_ = clean_host;
     this->currentPort_ = port;
     this->connectSource_ = source;
+    this->connectionRequested_ = true;
+    this->updaterGatePending_ = false;
     this->reconnectAttempting_ = reconnect;
     this->identityConfirmed_ = false;
     this->connecting_ = true;
-    this->startBoardMonitor();
+    if (this->updaterGateRequired_)
+    {
+        this->startBoardMonitor();
+    }
+    else if (this->boardMonitorActive_)
+    {
+        this->stopBoardMonitor();
+    }
     this->setConnectingUi(true);
+    this->updateConnectionButtons();
+    this->updateConnectSpinnerState();
     this->logMessage(QStringLiteral("%1 %2:%3 ...").arg(I18n::englishText(source), clean_host).arg(port));
     this->client_->connectToServer(clean_host, port, this->config_.connectTimeoutMs);
     return true;
@@ -2714,12 +2813,21 @@ void beamedge::client::MainWindow::scheduleReconnect(const QString &reason)
         return;
     if (this->currentHost_.isEmpty() || this->currentPort_ == 0)
         return;
-    if (this->standbyHoldsControl())
+    if (this->standbyHoldsControl() ||
+        (this->updaterGateRequired_ && !this->updaterOnline_))
     {
         if (this->reconnectTimer_ != nullptr)
             this->reconnectTimer_->stop();
-        this->updateBoardMonitorTimer();
+        this->reconnectAttempt_ = 0;
+        if (this->updaterGateRequired_ && !this->updaterOnline_)
+        {
+            this->updaterGatePending_ = this->connectionRequested_;
+            this->updateBoardMonitorTimer();
+            this->pollBoardStatus();
+        }
+        this->updateConnectionButtons();
         this->refreshConnectionStatusDisplay();
+        this->updateConnectSpinnerState();
         return;
     }
     if (this->reconnectTimer_ == nullptr || this->reconnectTimer_->isActive())
@@ -2747,10 +2855,10 @@ void beamedge::client::MainWindow::attemptReconnect()
         return;
     if (this->currentHost_.isEmpty() || this->currentPort_ == 0)
         return;
-    if (this->standbyHoldsControl())
+    if (this->standbyHoldsControl() ||
+        (this->updaterGateRequired_ && !this->updaterOnline_))
     {
-        this->updateBoardMonitorTimer();
-        this->refreshConnectionStatusDisplay();
+        this->scheduleReconnect(I18N("等待升级服务"));
         return;
     }
     this->updateConnectionStatus(I18N("重连中..."));
@@ -3056,12 +3164,14 @@ bool beamedge::client::MainWindow::hasRecordingDiskSpace(qint64 required_bytes, 
 
 void beamedge::client::MainWindow::onMockClicked()
 {
+    this->updaterGateRequired_ = false;
     this->startConnection(QStringLiteral("127.0.0.1"), 18080, I18N("本地 Mock"));
 }
 
 void beamedge::client::MainWindow::onBoardConnectClicked()
 {
-    this->startConnection(this->config_.host, this->config_.port, I18N("连接板卡"));
+    this->updaterGateRequired_ = true;
+    this->requestConnection(this->config_.host, this->config_.port, I18N("连接板卡"));
 }
 
 void beamedge::client::MainWindow::onConnectionChanged(bool connected, const QString &detail)
@@ -6364,7 +6474,10 @@ bool beamedge::client::MainWindow::standbyHoldsControl() const
 void beamedge::client::MainWindow::startBoardMonitor()
 {
     if (this->boardMonitorActive_)
+    {
+        this->updateBoardMonitorTimer();
         return;
+    }
     this->boardMonitorActive_ = true;
     this->updateBoardMonitorTimer();
     this->pollBoardStatus();
@@ -6373,6 +6486,7 @@ void beamedge::client::MainWindow::startBoardMonitor()
 void beamedge::client::MainWindow::stopBoardMonitor()
 {
     this->boardMonitorActive_ = false;
+    this->updaterGatePending_ = false;
     if (this->boardMonitorTimer_ != nullptr)
         this->boardMonitorTimer_->stop();
     if (this->standbyClient_ != nullptr && this->standbyClient_->isActive())
@@ -6380,6 +6494,7 @@ void beamedge::client::MainWindow::stopBoardMonitor()
     this->updaterOnline_ = false;
     this->standbyState_.clear();
     this->standbyStatusErrorLogged_ = false;
+    this->updateServiceStatusIndicators();
 }
 
 void beamedge::client::MainWindow::pollBoardStatus()
@@ -6409,12 +6524,12 @@ void beamedge::client::MainWindow::updateBoardMonitorTimer()
         this->boardMonitorTimer_->stop();
         return;
     }
-    if (this->serverReady() && !this->standbyHoldsControl())
-    {
-        this->boardMonitorTimer_->stop();
-        return;
-    }
-    const int interval = StandbyStateTransitioning(this->standbyState_) ? 300 : 1000;
+    int interval = 2000;
+    if (StandbyStateTransitioning(this->standbyState_))
+        interval = 300;
+    else if (!this->updaterOnline_ || !this->serverReady() ||
+             this->standbyState_ == QStringLiteral("standby"))
+        interval = 1000;
     if (this->boardMonitorTimer_->interval() != interval)
         this->boardMonitorTimer_->setInterval(interval);
     if (!this->boardMonitorTimer_->isActive())
@@ -6436,14 +6551,68 @@ void beamedge::client::MainWindow::applyStandbyStateUpdate(const QString &newSta
         this->reconnectAttempt_ = 0;
     }
 
-    if (old_state != newState || old_updater_online != updaterReachable)
+    const bool standby_was_active =
+        old_state == QStringLiteral("entering_standby") ||
+        old_state == QStringLiteral("standby") ||
+        old_state == QStringLiteral("exiting_standby") ||
+        old_state == QStringLiteral("restarting_fpga") ||
+        old_state == QStringLiteral("error");
+
+    if (this->updaterGateRequired_ && this->connectionRequested_)
     {
-        const bool standby_was_active =
-            old_state == QStringLiteral("entering_standby") ||
-            old_state == QStringLiteral("standby") ||
-            old_state == QStringLiteral("exiting_standby") ||
-            old_state == QStringLiteral("restarting_fpga") ||
-            old_state == QStringLiteral("error");
+        if (!updaterReachable)
+        {
+            this->updaterGatePending_ = true;
+            if (this->reconnectTimer_ != nullptr)
+                this->reconnectTimer_->stop();
+            this->reconnectAttempt_ = 0;
+        }
+        else if (this->standbyHoldsControl())
+        {
+            this->updaterGatePending_ = false;
+            if (this->reconnectTimer_ != nullptr)
+                this->reconnectTimer_->stop();
+            this->reconnectAttempt_ = 0;
+        }
+        else
+        {
+            const bool was_pending = this->updaterGatePending_;
+            this->updaterGatePending_ = false;
+            if (!this->connected_ && !this->connecting_ &&
+                !this->currentHost_.isEmpty() && this->currentPort_ != 0)
+            {
+                if (was_pending)
+                {
+                    this->logMessage(LOG("Updater service online and board is not in standby; connecting control port"));
+                    const QString source = this->connectSource_.isEmpty()
+                                               ? I18N("连接板卡")
+                                               : this->connectSource_;
+                    if (!this->startConnection(this->currentHost_, this->currentPort_,
+                                               source, false))
+                    {
+                        this->scheduleReconnect(I18N("连接控制服务"));
+                    }
+                }
+                else if (newState == QStringLiteral("running") && standby_was_active &&
+                         !this->reconnectSuppressed_ && this->config_.autoReconnect &&
+                         this->boardMonitorActive_)
+                {
+                    this->reconnectAttempt_ = 0;
+                    this->logMessage(LOG("Standby exited; resuming control connection"));
+                    this->scheduleReconnect(I18N("待机已退出"));
+                }
+                else if (newState == QStringLiteral("error") &&
+                         old_state != QStringLiteral("error") &&
+                         !this->reconnectSuppressed_ && this->config_.autoReconnect &&
+                         this->boardMonitorActive_)
+                {
+                    this->scheduleReconnect(I18N("待机模式错误"));
+                }
+            }
+        }
+    }
+    else if (old_state != newState || old_updater_online != updaterReachable)
+    {
         if (newState == QStringLiteral("running") && standby_was_active &&
             updaterReachable && !this->connected_ && !this->connecting_ &&
             !this->reconnectSuppressed_ && this->config_.autoReconnect &&
@@ -6478,7 +6647,12 @@ void beamedge::client::MainWindow::refreshConnectionStatusDisplay()
     if (text.isEmpty())
         text = this->connected_ ? I18N("已连接") : I18N("未连接");
     bool online = this->serverReady();
-    if (!this->connected_ && this->updaterOnline_)
+    if (!this->connected_ && this->updaterGateRequired_ &&
+        this->connectionRequested_ && !this->updaterOnline_)
+    {
+        text = I18N("正在连接升级服务...");
+    }
+    else if (!this->connected_ && this->updaterOnline_)
     {
         online = true;
         if (this->standbyState_ == QStringLiteral("entering_standby"))
@@ -6514,6 +6688,55 @@ void beamedge::client::MainWindow::refreshConnectionStatusDisplay()
             this->serverInfoLabel_->clear();
         }
     }
+    this->updateServiceStatusIndicators();
+}
+
+void beamedge::client::MainWindow::updateServiceStatusIndicators()
+{
+    if (this->updaterStatusIcon_ == nullptr ||
+        this->updaterStatusLabel_ == nullptr ||
+        this->mainServerStatusIcon_ == nullptr ||
+        this->mainServerStatusLabel_ == nullptr)
+        return;
+
+    const bool dark = beamedge::client::darkTheme();
+    const QColor online_color = dark ? QColor(63, 185, 80) : QColor(26, 127, 55);
+    const QColor standby_color = dark ? QColor(210, 153, 34) : QColor(154, 103, 0);
+    const QColor offline_color = dark ? QColor(118, 121, 125) : QColor(150, 150, 150);
+
+    const bool updater_online = this->updaterOnline_;
+    const QString updater_status = updater_online ? I18N("运行") : I18N("离线");
+    const QColor updater_color = updater_online ? online_color : offline_color;
+    const QString updater_tooltip =
+        I18N("升级服务器 (端口 %1): %2").arg(this->config_.updatePort).arg(updater_status);
+    this->updaterStatusIcon_->setPixmap(
+        beamedge::client::makeSvgIcon(QStringLiteral(":/icons/action/updater.svg"),
+                                      updater_color, 15)
+            .pixmap(QSize(15, 15)));
+    this->updaterStatusIcon_->setToolTip(updater_tooltip);
+    this->updaterStatusLabel_->setText(updater_status);
+    this->updaterStatusLabel_->setToolTip(updater_tooltip);
+    this->updaterStatusLabel_->setStyleSheet(
+        QStringLiteral("font-size: 12px; color: %1;").arg(updater_color.name()));
+
+    const bool main_online = this->connected_ || this->serverReady();
+    const bool standby = this->standbyHoldsControl();
+    const QString main_status = main_online ? I18N("运行")
+                                            : (standby ? I18N("待机") : I18N("离线"));
+    const QColor main_color = main_online ? online_color
+                                          : (standby ? standby_color : offline_color);
+    const quint16 main_port = this->currentPort_ != 0 ? this->currentPort_ : this->config_.port;
+    const QString main_tooltip =
+        I18N("主服务器 (端口 %1): %2").arg(main_port).arg(main_status);
+    this->mainServerStatusIcon_->setPixmap(
+        beamedge::client::makeSvgIcon(QStringLiteral(":/icons/action/server.svg"),
+                                      main_online ? online_color : offline_color, 15)
+            .pixmap(QSize(15, 15)));
+    this->mainServerStatusIcon_->setToolTip(main_tooltip);
+    this->mainServerStatusLabel_->setText(main_status);
+    this->mainServerStatusLabel_->setToolTip(main_tooltip);
+    this->mainServerStatusLabel_->setStyleSheet(
+        QStringLiteral("font-size: 12px; color: %1;").arg(main_color.name()));
 }
 
 void beamedge::client::MainWindow::updateConnectionButtons()
@@ -6522,7 +6745,16 @@ void beamedge::client::MainWindow::updateConnectionButtons()
     {
         const bool spinning = this->connectSpinnerTimer_ != nullptr &&
                               this->connectSpinnerTimer_->isActive();
-        if (this->connecting_ && !this->boardOnline())
+        const bool waiting_updater = this->updaterGatePending_ &&
+                                     !this->boardOnline();
+        if (waiting_updater)
+        {
+            this->boardButton_->setText(I18N("取消"));
+            this->boardButton_->setToolTip(I18N("等待升级服务响应; 点击取消连接."));
+            if (!spinning)
+                SetButtonIcon(this->boardButton_, QStringLiteral("disconnect"), kIconOnAccent);
+        }
+        else if (this->connecting_ && !this->boardOnline())
         {
             this->boardButton_->setText(I18N("连接板卡 ..."));
             this->boardButton_->setToolTip(I18N("正在连接服务器..."));
@@ -6549,7 +6781,8 @@ void beamedge::client::MainWindow::updateConnectionButtons()
             if (!spinning)
                 SetButtonIcon(this->boardButton_, QStringLiteral("link"), kIconOnAccent);
         }
-        this->boardButton_->setEnabled(!this->connecting_ || this->boardOnline());
+        this->boardButton_->setEnabled(!this->connecting_ ||
+                                       this->boardOnline() || waiting_updater);
     }
     if (this->restartServerButton_ != nullptr)
     {
@@ -6566,6 +6799,7 @@ void beamedge::client::MainWindow::updateConnectionButtons()
                        ? I18N("录制中不可停止或重启波束形成器, 请先停止录制.")
                        : I18N("重启服务器进程以重新加载配置文件和模型; 会断开当前连接并自动重连.")));
     }
+    this->updateServiceStatusIndicators();
 }
 
 void beamedge::client::MainWindow::setConnectedUi(bool connected)

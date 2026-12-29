@@ -25,6 +25,8 @@
         <file alias="action/spectrum.svg">icons/actions/spectrum.svg</file>
         <file alias="action/sliders.svg">icons/actions/sliders.svg</file>
         <file alias="action/device.svg">icons/actions/device.svg</file>
+        <file alias="action/updater.svg">icons/actions/updater.svg</file>
+        <file alias="action/server.svg">icons/actions/server.svg</file>
         <file alias="action/file.svg">icons/actions/file.svg</file>
         <file alias="action/gear.svg">icons/actions/gear.svg</file>
         <file alias="action/help.svg">icons/actions/help.svg</file>
